@@ -1,0 +1,1511 @@
+// T3A app: el Haxball oficial adentro, con la interfaz de T3A alrededor
+// (riel a la izquierda con paneles: Jugar, Gráficos, T3A BOT y Ajustes).
+// El juego en sí no se toca: las salas, el clic en tu nick y el cartel del medio para la SS quedan igual.
+const { app, BaseWindow, BrowserWindow, WebContentsView, ipcMain, shell, dialog, nativeImage, nativeTheme, Notification, Tray, Menu, clipboard, safeStorage, screen } = require("electron");
+const path = require("path");
+const fs = require("fs");
+const net = require("net");
+const { spawn } = require("child_process");
+const crypto = require("crypto");
+const { Presencia, actividadDe } = require("./discord");
+
+const HAXBALL = process.env.RIVERHAX_URL || "https://www.haxball.com/play";  // RIVERHAX_URL solo para probar
+const BARRA = 56;  // la barra de T3A, arriba
+const PUERTO_BOT = 47555;
+const PAGINA = "";  // T3A: sin página todavía; poné la dirección acá para volver a activarla
+// Los links que vienen de la sala (el chat, un cartel) se abren en el navegador solo si son páginas web: un link con
+// otro esquema (file:, ms-settings:, un programa registrado) podría abrir cualquier cosa en la PC.
+const abrirWeb = (url) => { if (/^https?:\/\//i.test(String(url || ""))) shell.openExternal(url); };
+const DISCORD_APP = "";  // T3A: Application ID de la aplicación de Discord
+const DATOS_CLUB = process.env.RIVERHAX_DATOS || "";  // partidos, resultados y noticias: pegá acá el «Enlace para la app» de T3A BOT
+const HEADLESS = process.env.RIVERHAX_HEADLESS || "https://www.haxball.com/headless";  // la página oficial para hostear
+
+// ---------- ajustes ----------
+const AJUSTES_BASE = {
+  discordPresencia: true, discordAppId: "", discordMostrarSala: false, discordUnirse: false,
+  fuegosBienvenida: true, festejoGol: true, pirotecnia: true, escala: 1, fps: 0,
+  carpetaBot: "", nickManual: "", marcarVos: true, salasRecientes: [], sinAnuncios: true,
+  salasFavoritas: [], favoritasLista: [], perfiles: [], perfilActivo: "", limitesSala: "clasico", discordCuenta: null, fotosCancha: true, avisosPartido: true, clips: true, arrancarConWindows: false, tema: "noche", silenciados: [],
+  bienvenidaVista: false, panelGrande: false,
+  atajosChat: [{ atajo: "/e", texto: "/extrapolation" }, { atajo: ";vt", texto: "VAMOS AGUJAS" }],
+};
+
+// ---------- sin anuncios: no se descargan (los de Haxball y los que meten otras redes) ----------
+// Nunca se bloquea haxball.com ni el captcha de Google (google.com/recaptcha, gstatic.com): sin eso no se puede entrar a algunas salas.
+const REDES_DE_ANUNCIOS = [
+  "doubleclick.net", "googlesyndication.com", "googleadservices.com", "googletagservices.com", "adservice.google.com",
+  "fundingchoicesmessages.google.com", "googletagmanager.com", "google-analytics.com", "2mdn.net",
+  "amazon-adsystem.com", "adnxs.com", "pubmatic.com", "rubiconproject.com", "criteo.com", "criteo.net", "casalemedia.com",
+  "openx.net", "adsrvr.org", "taboola.com", "outbrain.com", "moatads.com", "smartadserver.com", "adinplay.com",
+  "venatus.com", "venatusmedia.com", "playwire.com", "media.net", "33across.com", "sharethrough.com", "teads.tv",
+  "yieldmo.com", "indexww.com", "quantserve.com", "scorecardresearch.com", "adform.net", "lijit.com", "sovrn.com",
+];
+const FILTRO_ANUNCIOS = { urls: REDES_DE_ANUNCIOS.map((d) => `*://*.${d}/*`) };
+const RUTA_AJUSTES = path.join(app.getPath("userData"), "ajustes.json");
+let ajustes = { ...AJUSTES_BASE };
+try { ajustes = { ...AJUSTES_BASE, ...JSON.parse(fs.readFileSync(RUTA_AJUSTES, "utf8")) }; } catch { /* primera vez */ }
+// Ya no hay límite de FPS: Chromium sin tope de cuadros (disable-frame-rate-limit + disable-gpu-vsync) hacía que las
+// teclas llegaran con segundos de delay. La cancha se dibuja siempre a la par del monitor.
+ajustes.atajosChat = (ajustes.atajosChat || []).map((a) => (a.atajo === ";vr" ? { atajo: ";vt", texto: "VAMOS AGUJAS" } : a));  // T3A
+delete ajustes.fpsIlimitados; delete ajustes.preset; delete ajustes.fpsLimite;
+// Más FPS que los del monitor: lo hace la capa de la cancha (capa_sala.js, `cuadro`), sin tocar el vsync de Chromium.
+// El «Sin límite» experimental de antes (--disable-frame-rate-limit con D3D9) pasa a 240.
+if (ajustes.fpsSinLimite) ajustes.fps = 240;
+delete ajustes.fpsSinLimite;
+if (![0, 120, 240, 480, 5000].includes(ajustes.fps)) ajustes.fps = 0;
+if (![1, 0.75, 0.5].includes(ajustes.escala)) ajustes.escala = 1;
+if (!ajustes.t3aBaja) { ajustes.fps = 0; ajustes.t3aBaja = true; }  // T3A: FPS del monitor, para que Haxball use el canvas de baja latencia (una sola vez)
+// Lo recomienda la wiki del headless de Haxball: sin esto a algunos jugadores les cuesta conectarse a la sala que hostea la PC
+app.commandLine.appendSwitch("disable-features", "WebRtcHideLocalIpsWithMdns");
+const video = require("./video"), MARCA_VIDEO = path.join(app.getPath("userData"), "probando-video");
+const arranqueVideo = video.alArrancar({ ...ajustes, grafica: ajustes.grafica || "auto" }, MARCA_VIDEO);
+if (arranqueVideo.volvio) { ajustes.grafica = "auto"; ajustes.placaPotente = false; }
+for (const i of arranqueVideo.interruptores) app.commandLine.appendSwitch(...i);
+const videoAhora = { grafica: ajustes.grafica || "auto", placaPotente: ajustes.placaPotente === true };
+const guardarAjustes = () => { try { fs.writeFileSync(RUTA_AJUSTES, JSON.stringify(ajustes, null, 2)); } catch { /* no es grave */ } };
+
+let ventana = null, interfaz = null, juego = null, panelAbierto = false, pantallaCompleta = false, visorAbierto = false;
+let enCancha = false;  // el juego avisa si estás dentro de una sala (la cancha) o en los menús
+let bandeja = null;  // el escudo al lado del reloj (si T3A app arranca con Windows)
+const RECURSO = (n) => path.join(__dirname, "recursos", n);
+const entrenar = require("./entrenar");
+const parchesJuego = require("./parches_juego");
+const cantos = require("./cantos");
+const camisetas = require("./camisetas"), colorTema = require("./color_tema"), teclas = require("./teclas"), mapas = require("./mapas");
+const ajustesPerfil = require("./ajustes_perfil");
+app.setAppUserModelId?.("app.t3a.haxball");  // sin esto Windows no muestra las notificaciones
+
+// ---------- Discord: "Jugando T3A app" en tu perfil ----------
+let estadoDiscord = "apagado";
+const presencia = new Presencia((estado) => { estadoDiscord = estado; interfaz?.webContents.send("discord", estado); });
+let partido = { enSala: false, nombre: "", desde: null, rojo: 0, azul: 0, equipo: null };
+function actualizarPresencia() {
+  if (!ventana) return presencia.poner(null);  // la ventana está cerrada (T3A app quedó en la bandeja)
+  presencia.poner(actividadDe(partido, ajustes, PAGINA));
+}
+const configurarDiscord = () => { presencia.configurar(ajustes.discordAppId, ajustes.discordPresencia); actualizarPresencia(); };
+
+const carpetaBase = () => path.join(app.getPath("documents"), "T3A app");  // ahí queda el diagnóstico
+
+// ---------- T3A BOT (habla con la app T3ABot por el puerto local) ----------
+function hablarConBot(orden) {
+  return new Promise((listo) => {
+    let respuesta = "";
+    const s = net.createConnection({ host: "127.0.0.1", port: PUERTO_BOT });
+    s.setTimeout(1500);
+    s.on("connect", () => s.write(orden + "\n"));
+    s.on("data", (d) => (respuesta += d));
+    s.on("close", () => listo(respuesta || null));
+    s.on("timeout", () => { s.destroy(); listo(null); });
+    s.on("error", () => listo(null));
+  });
+}
+async function estadoBot() {
+  const r = await hablarConBot("estado");
+  if (!r) return { estado: "cerrado" };
+  try { return JSON.parse(r); } catch { return { estado: "viejo" }; }  // contesta, pero es un T3A BOT de antes
+}
+
+// Dónde está T3A BOT: primero lo que dejó anotado él mismo al abrirse (%APPDATA%\T3ABot\ubicacion.json),
+// después la carpeta elegida en Ajustes, donde lo deja el instalador y las carpetas de al lado de esta app.
+// Sirve la carpeta del programa instalado (T3ABot.exe y bot\bot.py) o la de antes (todo suelto, con bot.py).
+const esCarpetaBot = (c) => fs.existsSync(path.join(c, "bot", "bot.py")) || fs.existsSync(path.join(c, "bot.py"));
+function ubicacionAnotada() {
+  try {
+    const u = JSON.parse(fs.readFileSync(path.join(app.getPath("appData"), "T3ABot", "ubicacion.json"), "utf8"));
+    if (u.carpeta && esCarpetaBot(u.carpeta)) return u;
+  } catch { /* todavía no se abrió nunca */ }
+  return null;
+}
+function buscarCarpetaBot() {
+  const anotada = ubicacionAnotada();
+  const instalado = process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "Programs", "T3A BOT") : null;
+  const candidatos = [ajustes.carpetaBot, anotada?.carpeta, instalado, path.dirname(app.getAppPath()), path.dirname(path.dirname(app.getAppPath())),
+                      path.dirname(process.execPath)].filter(Boolean);
+  return candidatos.find(esCarpetaBot) || null;
+}
+// La carpeta donde T3A BOT agarra las recs para subirlas: la que anotó él (Documentos\T3A BOT\Recs para subir)
+// o, en un T3A BOT de antes, recs_entrantes al lado de bot.py.
+function carpetaRecsParaSubir(c) {
+  const anotada = ubicacionAnotada();
+  if (anotada?.recs_para_subir && path.resolve(anotada.carpeta) === path.resolve(c)) return anotada.recs_para_subir;
+  return path.join(c, "recs_entrantes");
+}
+async function elegirCarpetaBot() {
+  const r = await dialog.showOpenDialog(ventana, { title: "¿Dónde está T3A BOT? (la carpeta donde está instalado)", properties: ["openDirectory"] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const c = r.filePaths[0];
+  if (!esCarpetaBot(c)) {
+    dialog.showMessageBox(ventana, { type: "warning", message: "Ahí no está T3A BOT.", detail: "Elegí la carpeta donde está instalado T3A BOT (la que tiene T3ABot.exe). Si lo instalaste con el setup, está en AppData\\Local\\Programs\\T3A BOT." });
+    return null;
+  }
+  ajustes.carpetaBot = c;
+  guardarAjustes();
+  return c;
+}
+
+// Las formas de abrir T3A BOT, de la más segura a la menos.
+function formasDeAbrir(c) {
+  const formas = [];
+  const anotada = ubicacionAnotada();
+  if (anotada && path.resolve(anotada.carpeta) === path.resolve(c) && Array.isArray(anotada.comando) && anotada.comando[0]) {
+    formas.push(anotada.comando);  // el mismo Python (o el .exe) con el que T3A BOT ya se abrió bien
+  }
+  const exe = path.join(c, "T3ABot.exe");
+  const pyw = [path.join(c, "escritorio", "T3ABot.pyw"), path.join(c, "T3ABot.pyw")].find((x) => fs.existsSync(x)) || "";
+  if (fs.existsSync(exe)) formas.push([exe]);
+  if (pyw) {
+    if (process.platform === "win32") formas.push(["pythonw", pyw], ["pyw", pyw]);
+    else formas.push(["python3", pyw]);
+  }
+  return formas;
+}
+
+function lanzar(comando, cwd) {
+  // Ojo: nada de windowsHide. En Windows eso le dice al programa nuevo que esconda su primera ventana,
+  // y T3A BOT abría sin que se viera nada.
+  return new Promise((listo) => {
+    let hijo;
+    try { hijo = spawn(comando[0], comando.slice(1), { cwd, detached: true, stdio: "ignore" }); }
+    catch (e) { return listo(e); }
+    hijo.once("error", (e) => listo(e));
+    hijo.once("spawn", () => { hijo.unref(); listo(null); });
+  });
+}
+
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function abrirT3ABot(verVentana) {
+  let c = buscarCarpetaBot();
+  if (!c) {
+    c = await elegirCarpetaBot();
+    if (!c) return { ok: false, mensaje: "No sé dónde está T3A BOT. Elegí su carpeta en Ajustes." };
+  }
+  const formas = formasDeAbrir(c);
+  if (!formas.length) return { ok: false, mensaje: `En ${c} no están T3ABot.exe ni T3ABot.pyw.` };
+  const errores = [];
+  for (const forma of formas) {
+    const error = await lanzar(verVentana ? [...forma, "--ventana"] : forma, c);
+    if (error) { errores.push(`${path.basename(forma[0])}: ${error.code || error.message}`); continue; }
+    // arrancó: esperar a que conteste (hasta 25 s; la primera vez puede tardar)
+    for (let i = 0; i < 25; i++) {
+      await esperar(1000);
+      if ((await estadoBot()).estado !== "cerrado") return { ok: true };
+    }
+    return { ok: false, mensaje: "T3A BOT no se abrió. Abrilo una vez desde su acceso directo para ver qué pasa; si hay un error queda en Documentos\\T3A BOT\\Registros\\error_app.log." };
+  }
+  return { ok: false, mensaje: "No pude abrir T3A BOT (" + errores.join(" · ") + "). Probá abrirlo desde su acceso directo, o reinstalalo con T3ABot-Setup.exe." };
+}
+
+// ---------- ventana ----------
+function acomodar() {
+  if (!ventana || ventana.isDestroyed?.() || !interfaz || !juego) return;  // cerrando la app: ya no hay nada que acomodar
+  const [ancho, alto] = ventana.getContentSize();
+  // en pantalla completa la barra se va sólo dentro de una sala (para ver la cancha entera); en la lista de salas
+  // y los demás menús sigue, porque ahí sobra lugar
+  const sinBarra = pantallaCompleta && enCancha && !entrenar.activo();
+  const arriba = sinBarra ? 0 : BARRA;
+  // con un panel, el visor o el cartel abiertos, la interfaz ocupa toda la ventana (afuera del panel es transparente
+  // y tocarlo lo cierra); si no, sólo la barra de arriba.
+  const todo = cartelAbierto || visorAbierto || (panelAbierto && !sinBarra);
+  interfaz.setBounds(todo ? { x: 0, y: 0, width: ancho, height: alto } : { x: 0, y: 0, width: sinBarra ? 0 : ancho, height: arriba });
+  const zona = { x: 0, y: arriba, width: ancho, height: Math.max(0, alto - arriba) };
+  // con la cancha de Entrenar abierta, ocupa el lugar de Haxball (Haxball queda atrás, sin tamaño)
+  if (entrenar.activo()) { juego.setBounds({ x: 0, y: arriba, width: 0, height: 0 }); entrenar.acomodar(zona); }
+  else juego.setBounds(zona);
+  aLosMarcos("completa", pantallaCompleta);
+}
+const esHaxball = (url) => { try { return /(^|\.)haxball\.com$/i.test(new URL(url).hostname) || url.startsWith(HAXBALL); } catch { return false; } };
+
+function abrirSala(texto) {
+  const t = String(texto || "").trim();
+  if (!t) return juego.webContents.loadURL(HAXBALL);
+  const codigo = t.match(/[?&]c=([\w-]+)/)?.[1] || (/^[\w-]{6,20}$/.test(t) ? t : null);
+  if (codigo) return juego.webContents.loadURL(`https://www.haxball.com/play?c=${codigo}`);
+  if (esHaxball(t)) return juego.webContents.loadURL(t);
+}
+function anotarSala(url) {
+  const codigo = String(url).match(/[?&]c=([\w-]+)/)?.[1];
+  if (!codigo) return;
+  ajustes.salasRecientes = [{ codigo, cuando: Date.now(), nombre: ajustes.salasRecientes.find((s) => s.codigo === codigo)?.nombre || "" },
+                            ...ajustes.salasRecientes.filter((s) => s.codigo !== codigo)].slice(0, 10);
+  guardarAjustes();
+  interfaz?.webContents.send("ajustes", ajustes);
+}
+// Haxball muestra el nombre de la sala recién adentro: se le pone a la sala reciente (y a la favorita) para reconocerla
+function nombrarSala(nombre) {
+  const codigo = partido.codigo || juego?.webContents.getURL().match(/[?&]c=([\w-]+)/)?.[1];
+  if (!codigo || !nombre) return;
+  let cambio = false;
+  for (const s of [...ajustes.salasRecientes, ...ajustes.salasFavoritas]) {
+    if (s.codigo === codigo && s.nombre !== nombre) { s.nombre = nombre; cambio = true; }
+  }
+  if (cambio) { guardarAjustes(); interfaz?.webContents.send("ajustes", ajustes); }
+}
+
+// F9 y F11. En el juego los atiende su propio marco (preload-juego.js) y avisa por "atajo": el juego NO tiene
+// before-input-event, porque con eso cada tecla pasaba primero por este proceso y llegaba con delay.
+function atajo(tecla) {
+  if (tecla === "clip" || tecla === "F9") return aLosMarcos("clip");
+  // se le pregunta a la ventana si está en pantalla completa (con una variable propia se desincronizaba si salías con Esc
+  // o desde Windows, y el F11 siguiente parecía no hacer nada)
+  if ((tecla === "completa" || tecla === "F11") && ventana && !ventana.isDestroyed?.()) { pantallaCompleta = !ventana.isFullScreen(); ventana.setFullScreen(pantallaCompleta); acomodar(); }
+}
+function atajos(evento, tecla) {  // sólo en la barra y el panel de T3A (no en el juego)
+  if (tecla.type !== "keyDown" || esperandoTecla || !/^F\d/.test(tecla.code) || tecla.alt) return;  // las otras se escriben
+  const que = teclas.mapa(ajustes.teclas, [])[tecla.code]?.a;
+  if (que !== "clip" && que !== "completa") return;
+  evento.preventDefault();
+  if (!tecla.isAutoRepeat) atajo(que);
+}
+let esperandoTecla = false;  // en Ajustes están eligiendo una tecla: F9 y F11 también se pueden elegir
+ipcMain.on("esperando-tecla", (e, si) => { if (interfaz && e.sender === interfaz.webContents) esperandoTecla = !!si; });
+// la barra de la sala (adentro de Haxball) abre los paneles de T3A
+ipcMain.on("abrir-panel-juego", (e, nombre) => { if (["perfiles", "ajustes", "jugar", "sala"].includes(nombre)) interfaz?.webContents.send("abrir-panel", nombre); });
+ipcMain.on("atajo", (e, tecla) => { if (juego && e.sender === juego.webContents) atajo(String(tecla)); });
+
+function aLosMarcos(canal, dato) {
+  if (canal === "ajustes") dato = ajustesParaJuego();  // el juego vive en un iframe: hay que mandarle a cada marco
+  if (!juego) return;
+  for (const marco of juego.webContents.mainFrame.framesInSubtree) { try { marco.send(canal, dato); } catch { /* se fue */ } }
+}
+
+// «Sólo la red principal»: que Haxball no use los adaptadores de VPN, Hamachi, Radmin, máquinas virtuales, etc.
+function ponerConexion() {
+  try { juego?.webContents.setWebRTCIPHandlingPolicy(ajustes.conexion === "principal" ? "default_public_interface_only" : "default"); }
+  catch (e) { console.error("conexión:", e.message); }
+}
+function crearVentana() {
+  nativeTheme.themeSource = "dark";  // Windows dibuja la barra de arriba negra (no blanca ni del color de acento)
+  const antes = video.dondeEstaba(ajustes.ventanaDonde, screen.getAllDisplays());
+  ventana = new BaseWindow({ width: 1440, height: 860, ...(antes || {}), minWidth: 1000, minHeight: 620, backgroundColor: "#120304",
+                             title: "T3A app", autoHideMenuBar: true,
+                             icon: nativeImage.createFromPath(path.join(__dirname, "recursos", "icono.png")) });
+  ventana.setMenu?.(null);
+  if (ajustes.ventanaDonde?.maximizada) ventana.maximize();
+  if (ajustes.abrirCompleta === true) { pantallaCompleta = true; ventana.setFullScreen(true); }
+  // para abrir la próxima vez donde la dejaste
+  let anotar = null;
+  const donde = () => { clearTimeout(anotar); anotar = setTimeout(() => { if (!ventana || ventana.isDestroyed?.() || ventana.isFullScreen() || ventana.isMinimized()) return;
+    ajustes.ventanaDonde = { ...ventana.getNormalBounds(), maximizada: ventana.isMaximized() }; guardarAjustes(); }, 800); };
+  for (const q of ["resize", "move", "maximize", "unmaximize"]) ventana.on(q, donde);
+  interfaz = new WebContentsView({ webPreferences: { preload: path.join(__dirname, "preload-interfaz.js"), contextIsolation: true, sandbox: true,
+                                                     backgroundThrottling: false } });  // los fundidos siguen aunque la ventana quede atrás
+  interfaz.setBackgroundColor("#00000000");
+  juego = new WebContentsView({ webPreferences: { preload: path.join(__dirname, "preload-juego.js"), contextIsolation: true, sandbox: true,
+                                                  nodeIntegrationInSubFrames: true, backgroundThrottling: false } });
+  ponerConexion();
+  juego.setBackgroundColor("#120304");  // mientras carga Haxball se ve el negro de T3A, no un blanco
+  ventana.contentView.addChildView(juego);
+  ventana.contentView.addChildView(interfaz);
+  interfaz.webContents.loadFile(path.join(__dirname, "interfaz.html"));
+  vigilarDescargas(juego.webContents.session);
+  // las mejoras de T3A adentro del juego (parches_juego.js): sólo toca game-min.js; todo lo demás pasa igual
+  try { parchesJuego.instalar(juego.webContents.session, { activo: () => ajustes.parchesJuego !== false }); }
+  catch (e) { console.error("parches del juego:", e.message); }
+  juego.webContents.session.webRequest.onBeforeRequest(FILTRO_ANUNCIOS, (detalle, responder) =>
+    responder({ cancel: ajustes.sinAnuncios !== false }));
+  juego.webContents.loadURL(HAXBALL);
+  acomodar();
+  ventana.on("resize", acomodar);
+  ventana.on("focus", () => ventana?.flashFrame(false));
+  ventana.on("closed", () => {
+    // con BaseWindow, Electron no cierra solo lo de adentro: si no, Haxball seguiría en la sala de fondo
+    try { entrenar.cerrar(); } catch { /* que el cierre nunca quede a medias */ }
+    for (const vista of [juego, interfaz]) { try { vista?.webContents.close(); } catch { /* ya estaba cerrada */ } }
+    ventana = interfaz = juego = null;
+    cartelAbierto = false;
+    partido = { enSala: false, nombre: "", desde: null, rojo: 0, azul: 0, equipo: null };
+    actualizarPresencia();
+    if (!bandeja) app.quit();  // con «Arrancar con Windows» queda en la bandeja y sigue avisando de los partidos
+  });
+  ponerBarraDeTareas();
+
+  const afuera = (url) => { if (!esHaxball(url)) { abrirWeb(url); return true; } return false; };
+  juego.webContents.setWindowOpenHandler(({ url }) => { if (!afuera(url)) juego.webContents.loadURL(url); return { action: "deny" }; });
+  juego.webContents.on("will-navigate", (e, url) => { if (afuera(url)) e.preventDefault(); });
+  juego.webContents.on("did-navigate", (e, url) => { anotarSala(url); if (enCancha) { enCancha = false; acomodar(); } });
+  juego.webContents.on("did-navigate-in-page", (e, url) => anotarSala(url));
+  interfaz.webContents.setWindowOpenHandler(({ url }) => { abrirWeb(url); return { action: "deny" }; });
+  interfaz.webContents.on("before-input-event", atajos);
+  juego.webContents.on("page-title-updated", (e) => { e.preventDefault(); ventana.setTitle("T3A app"); });
+}
+
+// ---------- lo que piden la interfaz y el juego ----------
+// el juego (Haxball) recibe los ajustes sin las claves de identidad de los perfiles: esas sólo las ve la interfaz de T3A
+const kitsParaJuego = () => { const k = camisetas.paraCapa(ajustes.camisetas); if (!k) return null; const l = camisetas.limpiar(ajustes.camisetas); return { ...k, fondoRojo: camisetas.degrade(l.rojo), fondoAzul: camisetas.degrade(l.azul) }; };
+const ajustesParaJuego = () => ({ ...ajustes, acento: colorTema.acento(ajustes.colorTema), kits: kitsParaJuego(), mapaTeclas: teclas.mapa(ajustes.teclas, ajustes.macros), perfiles: (ajustes.perfiles || []).map(({ clave, ...resto }) => ({ ...resto, conClave: !!clave })) });
+const esDelJuego = (e) => juego && e.sender === juego.webContents;
+ipcMain.handle("ajustes", (e) => (esDelJuego(e) ? ajustesParaJuego() : { ...ajustes }));
+ipcMain.handle("video-ahora", () => ({ ...videoAhora, volvio: arranqueVideo.volvio }));
+ipcMain.handle("reiniciar-app", () => { video.anduvo(MARCA_VIDEO); app.relaunch(); app.exit(0); });
+ipcMain.on("ajustes-ya", (e) => { e.returnValue = ajustesParaJuego(); });  // el juego, antes de que arranque Haxball
+ipcMain.handle("version", () => app.getVersion());
+// modo Entrenar: partido contra la IA de T3A en una ventana aparte, con el nick y el avatar del perfil activo
+entrenar.registrar({
+  mapas: () => misMapas,
+  atajo: (tecla) => atajo(tecla),
+  ventana: () => ventana,
+  alCambiar: () => { acomodar(); },  // al abrir o cerrar la cancha de Entrenar, Haxball se esconde o vuelve
+  perfil: () => {
+    const p = (ajustes.perfiles || []).find((x) => x.id === ajustes.perfilActivo);
+    return p ? { nombre: p.nombre, avatar: p.avatar } : {};
+  },
+  // las teclas, la extrapolación y los sonidos que tenés en Haxball (si Haxball no cargó todavía, los de siempre)
+  haxball: async () => {
+    const marco = marcosHaxball()[0];
+    const crudos = marco ? await marco.executeJavaScript(`(() => { const o = {}; for (const k of ${JSON.stringify(ajustesHaxball.CLAVES)}) o[k] = localStorage.getItem(k); return o; })()`).catch(() => null) : null;
+    const v = ajustesHaxball.leer(crudos || {});
+    return { teclas: v.player_keys, extrapolacion: v.extrapolation, sonido: { volumen: v.sound_volume, juego: v.sound_main, hinchada: v.sound_crowd } };
+  },
+  // las imágenes y los sonidos de Haxball, de la misma carpeta de haxball.com de donde los carga el juego
+  archivosHaxball: () => archivosHaxball(),
+});
+ipcMain.on("riel-ya", (e) => { e.returnValue = 0; });  // con la barra arriba, los menús de Haxball ya quedan al medio
+ipcMain.on("completa-ya", (e) => { e.returnValue = pantallaCompleta; });
+ipcMain.on("en-cancha", (e, si) => {
+  if (!juego || e.sender !== juego.webContents) return;
+  si = !!si;
+  if (si === enCancha) return;
+  enCancha = si;
+  if (ventana && interfaz) acomodar();
+});
+let logoRiver = null;  // el logo de T3A app para la pantalla de inicio de Haxball
+ipcMain.on("logo-river", (e) => {
+  if (logoRiver === null) { try { logoRiver = "data:image/png;base64," + fs.readFileSync(RECURSO("logo.png")).toString("base64"); } catch { logoRiver = ""; } }
+  e.returnValue = logoRiver;
+});
+let fuentesRiver = null;  // las letras de T3A app para el tema de Haxball (se leen una vez)
+ipcMain.on("fuentes-river", (e) => {
+  if (!fuentesRiver) {
+    fuentesRiver = {};
+    for (const peso of [600, 800]) {
+      try { fuentesRiver[peso] = fs.readFileSync(RECURSO(`BarlowCondensed-${peso}.ttf`)).toString("base64"); } catch { /* sin esa letra */ }
+    }
+  }
+  e.returnValue = fuentesRiver;
+});
+ipcMain.handle("guardar-ajustes", (e, cambios) => {
+  Object.assign(ajustes, cambios);
+  guardarAjustes();
+  if (["discordPresencia", "discordAppId", "discordMostrarSala", "discordUnirse"].some((k) => k in cambios)) configurarDiscord();
+  if ("arrancarConWindows" in cambios) ponerArranque();
+  if ("conexion" in cambios) ponerConexion();
+  if ("teclas" in cambios) ajustes.teclas = teclas.limpiarTeclas(ajustes.teclas);
+  if ("macros" in cambios) ajustes.macros = teclas.limpiarMacros(ajustes.macros);
+  if ("camisetas" in cambios) ajustes.camisetas = camisetas.limpiar(ajustes.camisetas);
+  if ("cantos" in cambios) { ajustes.cantos = cantos.limpiar(ajustes.cantos); if (!ajustes.cantos.partido && !ajustes.cantos.gol) callar(); }
+  aLosMarcos("ajustes", ajustesParaJuego());
+  if (esDelJuego(e)) interfaz?.webContents.send("ajustes", ajustes);  // que el panel no se quede con lo viejo y lo pise
+  return esDelJuego(e) ? ajustesParaJuego() : { ...ajustes };
+});
+ipcMain.handle("abrir-carpeta", () => { fs.mkdirSync(carpetaBase(), { recursive: true }); return shell.openPath(carpetaBase()); });
+ipcMain.handle("estado-bot", () => estadoBot());
+async function accionBot(orden) {
+  const { estado } = await estadoBot();
+  if (estado === "cerrado") {
+    if (orden !== "prender" && orden !== "mostrar") return { ok: false, mensaje: "T3A BOT está cerrado." };
+    return abrirT3ABot(orden === "mostrar");
+  }
+  if (estado === "viejo" && orden !== "mostrar") {
+    return { ok: false, mensaje: "Tu T3A BOT es de una versión vieja y no entiende esta orden. Cerralo (clic derecho en el escudo, al lado del reloj → Salir) y abrilo de nuevo." };
+  }
+  const r = await hablarConBot(orden);
+  return r ? { ok: true } : { ok: false, mensaje: "T3A BOT no contestó." };
+}
+ipcMain.handle("accion-bot", (e, orden) => accionBot(orden));
+ipcMain.handle("elegir-carpeta-bot", async () => (await elegirCarpetaBot()) || ajustes.carpetaBot || "");
+ipcMain.handle("carpeta-bot", () => buscarCarpetaBot() || "");
+ipcMain.handle("sala", (e, texto) => { entrenar.cerrar(); interfaz?.webContents.send("cerrar-inicio"); abrirSala(texto); juego.webContents.focus(); });
+ipcMain.handle("panel", (e, abierto) => { panelAbierto = !!abierto; acomodar();
+  if (!abierto) entrenar.activo() ? entrenar.enfocar() : juego.webContents.focus(); });
+ipcMain.handle("enfocar-juego", () => juego.webContents.focus());
+ipcMain.handle("pagina-club", () => PAGINA && shell.openExternal(PAGINA));
+ipcMain.handle("estado-discord", () => estadoDiscord);
+ipcMain.handle("proximo-partido", async () => {
+  await traerProximos();
+  return proximos.find((p) => p.ts * 1000 > Date.now() - 3 * 3600 * 1000) || null;
+});
+// el server de Discord como se ve en las invitaciones (ícono, nombre, descripción, en línea y miembros): lo da la
+// API pública de invitaciones de Discord, sin bot ni clave. Se pide como mucho cada 10 minutos.
+let servidorDiscord = null, servidorPedido = 0;
+async function traerServidor(invitacion) {
+  const codigo = String(invitacion || "").match(/(?:discord\.gg|discord\.com\/invite)\/([\w-]+)/i)?.[1];
+  if (!codigo) return null;
+  if (servidorDiscord && Date.now() - servidorPedido < 10 * 60 * 1000) return servidorDiscord;
+  servidorPedido = Date.now();
+  try {
+    const r = await fetch(`https://discord.com/api/v10/invites/${encodeURIComponent(codigo)}?with_counts=true`, { cache: "no-store" });
+    if (!r.ok) return servidorDiscord;
+    const d = await r.json();
+    const g = d.guild || {};
+    servidorDiscord = {
+      nombre: g.name || null, descripcion: g.description || null,
+      icono: g.id && g.icon ? `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.${g.icon.startsWith("a_") ? "gif" : "png"}?size=128` : null,
+      enLinea: d.approximate_presence_count ?? null, miembros: d.approximate_member_count ?? null,
+    };
+  } catch { /* sin internet: queda lo de antes */ }
+  return servidorDiscord;
+}
+
+// ---------- noticias: las de T3A (Google Noticias, sin clave) y las del club (#noticias, vía T3A BOT) ----------
+// De las de T3A sólo se muestran el título, el medio y la hora; al tocarla se abre la nota en el navegador.
+const RSS_RIVER = "https://news.google.com/rss/search?q=%22River+Plate%22+when:7d&hl=es-419&gl=AR&ceid=AR:es-419";
+let noticiasRiver = [], noticiasPedidas = 0;
+const entidades = (t) => String(t || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+  .replace(/&#(\d+);/g, (x, n) => String.fromCodePoint(Number(n))).replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+  .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").trim();
+function leerRss(xml) {
+  const items = [];
+  for (const [, item] of String(xml).matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+    const campo = (n) => entidades(item.match(new RegExp(`<${n}[^>]*>([\\s\\S]*?)</${n}>`))?.[1]);
+    const medio = campo("source");
+    let titulo = campo("title");
+    if (medio && titulo.endsWith(` - ${medio}`)) titulo = titulo.slice(0, -(medio.length + 3));  // Google le suma « - Medio»
+    const link = campo("link"), ts = Date.parse(campo("pubDate"));
+    if (titulo && /^https:\/\//.test(link)) items.push({ titulo, medio, link, ts: Number.isFinite(ts) ? Math.round(ts / 1000) : null });
+  }
+  return items.sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 20);
+}
+async function traerNoticiasRiver() {
+  return [];  // T3A: sin noticias de T3A
+  if (Date.now() - noticiasPedidas < 15 * 60 * 1000 && noticiasRiver.length) return noticiasRiver;
+  noticiasPedidas = Date.now();
+  try {
+    const r = await fetch(RSS_RIVER, { headers: { "Accept-Language": "es-AR,es;q=0.9" } });
+    if (r.ok) { const lista = leerRss(await r.text()); if (lista.length) noticiasRiver = lista; }
+  } catch { /* sin internet: quedan las de antes */ }
+  return noticiasRiver;
+}
+ipcMain.handle("noticias", async () => {
+  const [river] = await Promise.all([traerNoticiasRiver(), traerProximos()]);
+  return { river, club: (datosClub?.noticias || []).map(({ texto, ts, autor, link, imagen }) => ({ texto, ts, autor, link, imagen })) };
+});
+ipcMain.handle("abrir-noticia", (e, url) => {
+  // sólo notas de Google Noticias o mensajes del Discord del club
+  if (/^https:\/\/(news\.google\.com|discord\.com)\//i.test(String(url || ""))) shell.openExternal(url);
+});
+
+// para la columna de T3A al lado de la lista de salas: lo mismo que muestra la página del club
+ipcMain.handle("club-resumen", async () => {
+  await traerProximos();
+  if (!datosClub) return null;
+  const d = datosClub;
+  const servidor = await traerServidor(d.invitacion);
+  return {
+    servidor,
+    proximo: proximos.find((p) => p.ts * 1000 > Date.now() - 3 * 3600 * 1000) || null,
+    resultados: (d.resultados || []).slice(0, 5).map((r) => ({ gf: r.gf, gc: r.gc, rival: r.rival, ts: r.ts })),
+    record: d.record || null, invitacion: d.invitacion || null, miembros: d.discord?.miembros || null,
+  };
+});
+ipcMain.handle("abrir-discord", () => {
+  const link = datosClub?.invitacion;
+  if (link && /^https:\/\/(discord\.gg|discord\.com\/invite)\//i.test(link)) shell.openExternal(link);
+});
+ipcMain.handle("favorita", (e, codigo) => {
+  const ya = ajustes.salasFavoritas.some((s) => s.codigo === codigo);
+  if (ya) ajustes.salasFavoritas = ajustes.salasFavoritas.filter((s) => s.codigo !== codigo);
+  else {
+    const reciente = ajustes.salasRecientes.find((s) => s.codigo === codigo);
+    ajustes.salasFavoritas = [...ajustes.salasFavoritas, { codigo, nombre: reciente?.nombre || "" }].slice(0, 20);
+  }
+  guardarAjustes();
+  return ajustes;
+});
+ipcMain.handle("auth", (e, accion) => manejarAuth(accion));
+ipcMain.handle("probar-festejo", (e, tipo) => aLosMarcos("festejo", { tipo }));
+ipcMain.handle("diagnostico", async () => {
+  // Guarda cómo arma Haxball la pantalla (HTML) y qué dibuja en la cancha durante unos segundos.
+  // Con eso se puede cambiar la cara de las pantallas de Haxball y hacer pelotas, avatar con imagen, estadio y palo.
+  const partes = [`<!-- T3A app · diagnóstico · ${new Date().toISOString()} -->`];
+  for (const marco of juego.webContents.mainFrame.framesInSubtree) {
+    try { partes.push(`<!-- MARCO ${marco.url} -->\n` + await marco.executeJavaScript("document.documentElement.outerHTML.slice(0, 400000)")); }
+    catch (err) { partes.push(`<!-- MARCO ${marco.url}: ${err} -->`); }
+    try { partes.push(`<!-- DIBUJO ${marco.url} -->\n` + await marco.executeJavaScript(GRABADOR, true)); }
+    catch (err) { partes.push(`<!-- DIBUJO ${marco.url}: ${err} -->`); }
+  }
+  const archivo = path.join(carpetaBase(), "diagnostico.html");
+  fs.mkdirSync(carpetaBase(), { recursive: true });
+  fs.writeFileSync(archivo, partes.join("\n\n"));
+  shell.showItemInFolder(archivo);
+  return archivo;
+});
+// ---------- los cantos de la hinchada (cantos.js) ----------
+let ultimoCanto = "", cantosDe = { carpeta: null, lista: [], cuando: 0 };
+function listaCantos() {
+  const { carpeta } = cantos.limpiar(ajustes.cantos);
+  if (cantosDe.carpeta !== carpeta || Date.now() - cantosDe.cuando > 60000) cantosDe = { carpeta, lista: cantos.listar(carpeta), cuando: Date.now() };
+  return cantosDe.lista;
+}
+function cantar(motivo) {
+  const c = cantos.limpiar(ajustes.cantos);
+  if (!c[motivo]) return;
+  const x = cantos.elegir(listaCantos(), c.apagados, ultimoCanto);
+  if (!x) return;
+  ultimoCanto = x.archivo;
+  interfaz?.webContents.send("canto", { motivo, url: x.url, nombre: x.nombre, volumen: c.volumen, segundos: motivo === "gol" ? c.segundos : 0 });
+}
+const callar = () => interfaz?.webContents.send("canto", { motivo: "nada" });
+ipcMain.handle("cantos", () => { cantosDe.cuando = 0; const c = cantos.limpiar(ajustes.cantos); return { ...c, lista: listaCantos().map(({ nombre, archivo, url }) => ({ nombre, archivo, url })) }; });
+ipcMain.handle("cantos-carpeta", async () => {
+  const r = await dialog.showOpenDialog(ventana, { title: "¿Dónde están tus cantos?", defaultPath: cantos.limpiar(ajustes.cantos).carpeta || app.getPath("music"), properties: ["openDirectory"] });
+  if (!r.canceled && r.filePaths[0]) { ajustes.cantos = { ...cantos.limpiar(ajustes.cantos), carpeta: r.filePaths[0], apagados: [] }; guardarAjustes(); }
+  return true;
+});
+ipcMain.on("canto-termino", () => { if (partido.enSala) cantar("partido"); });  // el que sigue, mientras estés en la sala
+
+ipcMain.on("juego", (e, evento) => {
+  if (process.env.RIVERHAX_DEBUG) console.log("[juego]", JSON.stringify(evento));
+  interfaz?.webContents.send("juego", evento);
+  if (evento.tipo === "silenciar") return silenciar(evento.nick, evento.quitar);
+  if (evento.tipo === "sala" || evento.tipo === "nombre") nombrarSala(evento.nombre);
+  if (evento.tipo === "gol" && evento.nuestro) cantar("gol");
+  if (evento.tipo === "sala") cantar("partido");
+  if (evento.tipo === "salir") callar();
+  if (evento.tipo === "empezo") {  // arrancó el partido y estás en otra ventana
+    if (!ventana || ventana.isFocused() || !evento.equipo) return;
+    if (ajustes.alEmpezar === "parpadea") ventana.flashFrame(true);
+    else if (ajustes.alEmpezar === "frente") { if (ventana.isMinimized()) ventana.restore(); ventana.show(); ventana.focus(); juego.webContents.focus(); }
+    return;
+  }
+  if (evento.tipo === "sala") partido = { enSala: true, codigo: null, nombre: evento.nombre || "", desde: Date.now(), rojo: 0, azul: 0, equipo: partido.equipo };
+  else if (evento.tipo === "salir") {
+    partido = { enSala: false, nombre: "", desde: null, rojo: 0, azul: 0, equipo: null };
+    if (cartelPendiente) setTimeout(ofrecerActualizacion, 1500);  // la versión nueva se ofrece al salir de la sala, no en el medio
+  }
+  else if (evento.tipo === "marcador") Object.assign(partido, { rojo: evento.rojo, azul: evento.azul, equipo: evento.equipo || partido.equipo });
+  else if (evento.tipo === "equipo") partido.equipo = evento.equipo;
+  else if (evento.tipo === "nombre") partido.nombre = evento.nombre || partido.nombre;
+  else if (evento.tipo === "codigo" && partido.enSala) {  // en qué sala estás, entres por link o por la lista
+    const codigo = /^[\w-]{6,30}$/.test(evento.codigo || "") ? evento.codigo : null;
+    if (partido.codigo && partido.codigo !== codigo) partido.nombre = "";  // pasaste a otra: el nombre llega enseguida
+    if (codigo && codigo !== partido.codigo && ajustes.salasRecientes[0]?.codigo !== codigo) anotarSala(`?c=${codigo}`);
+    Object.assign(partido, { codigo, conClave: evento.conClave === true });
+    nombrarSala(partido.nombre);
+  }
+  else return;
+  actualizarPresencia();
+});
+
+// Graba ~4 segundos de lo que Haxball dibuja en el canvas (círculos, textos, líneas, colores).
+// Corre en el mundo de la página porque ahí es donde Haxball llama al canvas. Después deja todo como estaba.
+const GRABADOR = `new Promise((listo) => {
+  if (!document.querySelector("canvas")) return listo("sin canvas");
+  const P = CanvasRenderingContext2D.prototype, nombres = ["arc","fillText","strokeText","moveTo","lineTo","drawImage",
+    "setTransform","translate","scale","rotate","fill","stroke","beginPath","save","restore","clearRect","fillRect","bezierCurveTo","arcTo"];
+  const orig = {}, log = []; let cuadro = 0;
+  const redondo = (v) => typeof v === "number" ? Math.round(v * 100) / 100 : (typeof v === "string" ? v.slice(0, 40) : (v && v.constructor ? v.constructor.name : v));
+  for (const n of nombres) { orig[n] = P[n]; P[n] = function (...a) {
+    if (log.length < 60000) log.push([cuadro, n, this.canvas.width + "x" + this.canvas.height, String(this.fillStyle), String(this.strokeStyle),
+      this.lineWidth, this.font, ...a.map(redondo)]);
+    return orig[n].apply(this, a); }; }
+  const contar = () => { cuadro++; if (cuadro < 240) requestAnimationFrame(contar); else terminar(); };
+  const terminar = () => { for (const n of nombres) P[n] = orig[n]; listo(JSON.stringify({ cuadros: cuadro, llamadas: log.length, log })); };
+  requestAnimationFrame(contar);
+  setTimeout(terminar, 8000);
+})`;
+
+// ---------- la ventana, la bandeja y las tareas de la barra de Windows ----------
+function mostrarVentana() {
+  if (!ventana || ventana.isDestroyed?.()) { ventana = null; return crearVentana(); }  // si quedó una ventana cerrada a medias, se arma otra
+  if (ventana.isMinimized()) ventana.restore();
+  ventana.show();
+  ventana.focus();
+}
+
+// «Arrancar con Windows»: arranca sin ventana, con el escudo al lado del reloj
+function ponerArranque() {
+  if (process.platform === "win32" || process.platform === "darwin") {
+    const args = app.isPackaged ? ["--bandeja"] : [app.getAppPath(), "--bandeja"];
+    app.setLoginItemSettings({ openAtLogin: !!ajustes.arrancarConWindows, path: process.execPath, args });
+  }
+  if (ajustes.arrancarConWindows) crearBandeja();
+  else if (bandeja && ventana) { bandeja.destroy(); bandeja = null; }
+}
+function crearBandeja() {
+  if (bandeja) return;
+  bandeja = new Tray(nativeImage.createFromPath(RECURSO("icono.png")).resize({ width: 16, height: 16 }));
+  bandeja.setToolTip("T3A app");
+  bandeja.setContextMenu(Menu.buildFromTemplate([
+    { label: "Abrir T3A app", click: mostrarVentana },
+    { label: "Volver a la última sala", click: () => hacerTarea(["--tarea=ultima-sala"]) },
+    { label: "Prender T3A BOT", click: () => accionBot("prender") },
+    { type: "separator" },
+    { label: "Salir", click: () => { bandeja?.destroy(); bandeja = null; app.quit(); } },
+  ]));
+  bandeja.on("click", mostrarVentana);
+}
+
+// Clic derecho en T3A app en la barra de tareas: tres atajos
+const tareaDe = (argv) => (argv || []).find((a) => String(a).startsWith("--tarea="))?.slice(8) || null;
+async function hacerTarea(argv) {
+  const tarea = tareaDe(argv);
+  if (!tarea) return false;
+  if (tarea === "pagina") { if (PAGINA) shell.openExternal(PAGINA); }
+  else if (tarea === "bot") await accionBot("prender");
+  else if (tarea === "ultima-sala") {
+    mostrarVentana();
+    const ultima = ajustes.salasRecientes[0];
+    if (ultima) abrirSala(ultima.codigo);
+  } else return false;
+  return true;
+}
+function ponerBarraDeTareas() {
+  if (process.platform !== "win32") return;
+  const programa = process.execPath, base = app.isPackaged ? [] : [`"${app.getAppPath()}"`];
+  const tarea = (t, titulo, descripcion) => ({ program: programa, arguments: [...base, `--tarea=${t}`].join(" "),
+                                              iconPath: programa, iconIndex: 0, title: titulo, description: descripcion });
+  app.setUserTasks([
+    tarea("ultima-sala", "Volver a la última sala", "Entra a la última sala de Haxball en la que estuviste"),
+  ]);
+  pintarEstadoBot();
+}
+
+// El estado de T3A BOT en el ícono de la barra de tareas (puntito) y un botón en la miniatura
+const PUNTOS = { conectado: "punto-verde.png", prendiendo: "punto-ambar.png", reconectando: "punto-ambar.png",
+                 caido: "punto-rojo.png", error: "punto-rojo.png" };
+const DICE = { conectado: "T3A BOT conectado", prendiendo: "T3A BOT conectando", reconectando: "T3A BOT reconectando",
+               caido: "T3A BOT se cayó", error: "T3A BOT no pudo arrancar" };
+let ultimoEstadoBot = null;
+async function pintarEstadoBot() {
+  if (!ventana || process.platform !== "win32") return;
+  const { estado } = await estadoBot();
+  if (!ventana || estado === ultimoEstadoBot) return;
+  ultimoEstadoBot = estado;
+  ventana.setOverlayIcon?.(PUNTOS[estado] ? nativeImage.createFromPath(RECURSO(PUNTOS[estado])) : null, DICE[estado] || "");
+  const vivo = ["conectado", "prendiendo", "reconectando"].includes(estado);
+  ventana.setThumbarButtons?.([
+    { tooltip: vivo ? "Abrir la ventana de T3A BOT" : "Prender T3A BOT", icon: nativeImage.createFromPath(RECURSO("barra-bot.png")),
+      click: () => accionBot(vivo ? "mostrar" : "prender").then(() => { ultimoEstadoBot = null; pintarEstadoBot(); }) },
+  ]);
+}
+
+// ---------- avisos antes de los partidos (30 y 5 minutos antes) ----------
+const CLUB_VACIO = { invitacion: "https://discord.gg/595ndgbZE", resultados: [], noticias: [] };
+let proximos = [], datosClub = null;
+const avisados = new Set();
+async function traerProximos() {
+  datosClub = datosClub || CLUB_VACIO;
+  if (!DATOS_CLUB) return proximos;  // todavía no se puso el enlace que da T3A BOT
+  try {
+    const r = await fetch(DATOS_CLUB, { cache: "no-store" });
+    if (r.ok) { datosClub = { ...CLUB_VACIO, ...(await r.json()) }; proximos = datosClub.proximos || []; }
+  } catch { /* sin internet: quedan los de antes */ }
+  return proximos;
+}
+function revisarAvisos() {
+  const ahora = Date.now();
+  for (const p of proximos) {
+    const faltan = (p.ts * 1000 - ahora) / 60000;
+    for (const min of [30, 5]) {
+      const clave = `${p.ts}|${p.rival}|${min}`;
+      // se avisa sólo si se llega a tiempo (no un aviso de «en 30 minutos» cuando faltan 10)
+      if (faltan <= min && faltan > min - 4 && !avisados.has(clave)) {
+        avisados.add(clave);
+        if (ajustes.avisosPartido) avisarPartido(p, min);
+      }
+    }
+  }
+}
+function avisarPartido(p, min) {
+  if (process.env.RIVERHAX_DEBUG) console.log("[aviso]", min, p.rival);
+  if (min === 5 && ventana && !ventana.isFocused()) ventana.flashFrame(true);  // el ícono titila hasta que vuelvas
+  if (!Notification.isSupported()) return;
+  const tipo = p.liga || (p.tipo === "ofi" ? "Oficial" : "Amistoso");
+  const n = new Notification({
+    title: `En ${min} minutos: T3A vs ${p.rival || "rival a confirmar"}`,
+    body: `${tipo}${p.modo ? " · " + p.modo : ""}. ${min === 5 ? "Entrá a la sala." : "Andá preparándote."}`,
+    icon: RECURSO("icono.png"),
+  });
+  n.on("click", () => { mostrarVentana(); setTimeout(() => interfaz?.webContents.send("abrir-panel", "jugar"), 800); });
+  n.show();
+}
+
+// ---------- la rec del partido: cuando Haxball la baja, la app pregunta qué hacer ----------
+// En la PC donde corre T3A BOT, la deja en su carpeta «Recs para subir» y el bot la sube a #recs y la analiza.
+// En las demás abre #recs en Discord y la carpeta con la rec, para arrastrarla (la app no lleva ninguna clave).
+const carpetaRecs = () => path.join(carpetaBase(), "Recs");
+const TITULOS_REC = { ofi: "🏆 Rec del ofi", amistoso: "🤝 Rec del amistoso", entrenamiento: "🏋️ Rec del entrenamiento" };
+let descargasVigiladas = false;
+function vigilarDescargas(sesion) {
+  if (descargasVigiladas) return;
+  descargasVigiladas = true;
+  sesion.on("will-download", (e, item) => {
+    const nombre = item.getFilename();
+    if (!/\.hbr2?$/i.test(nombre)) return;  // sólo las recs; lo demás se baja como siempre
+    fs.mkdirSync(carpetaRecs(), { recursive: true });
+    let destino = path.join(carpetaRecs(), nombre);
+    for (let n = 2; fs.existsSync(destino); n++) destino = path.join(carpetaRecs(), nombre.replace(/(\.hbr2?)$/i, ` (${n})$1`));
+    item.setSavePath(destino);  // sin el cartel de "Guardar como"
+    item.once("done", (ev, estado) => {
+      if (estado !== "completed") return;
+      if (process.env.RIVERHAX_DEBUG) console.log("[rec]", destino);
+      interfaz?.webContents.send("rec", { ruta: destino, nombre: path.basename(destino) });
+      if (ventana && !ventana.isFocused()) ventana.flashFrame(true);
+    });
+  });
+}
+async function miNickEnHaxball() {
+  if (ajustes.nickManual) return ajustes.nickManual;
+  const m = (await marcosDelJuego()).find((x) => x.nick);
+  try { const v = JSON.parse(m.nick); if (typeof v === "string") return v; } catch { /* no era JSON */ }
+  return m ? m.nick : "";
+}
+async function mandarRec(ruta, tipo) {
+  if (!ruta || !fs.existsSync(ruta) || !carpetaBase() || !path.resolve(ruta).startsWith(path.resolve(carpetaRecs()))) {
+    return { ok: false, mensaje: "No encontré la rec." };
+  }
+  if (tipo === "guardar") { shell.showItemInFolder(ruta); return { ok: true, mensaje: "Quedó guardada en Documentos\\T3A app\\Recs." }; }
+  if (!TITULOS_REC[tipo]) return { ok: false };
+  const quien = (await miNickEnHaxball()) || "alguien";
+  const c = buscarCarpetaBot(), { estado } = await estadoBot();
+  if (c && ["conectado", "prendiendo", "reconectando"].includes(estado)) {
+    const entrantes = carpetaRecsParaSubir(c);
+    fs.mkdirSync(entrantes, { recursive: true });
+    const destino = path.join(entrantes, path.basename(ruta));
+    fs.writeFileSync(destino + ".json", JSON.stringify({ tipo, quien }));
+    fs.copyFileSync(ruta, destino + ".parte");  // primero con otro nombre: el bot no la agarra a medio copiar
+    fs.renameSync(destino + ".parte", destino);
+    return { ok: true, mensaje: "Listo: T3A BOT la sube a #recs y la analiza en unos segundos." };
+  }
+  // a mano: el título copiado, la carpeta con la rec y #recs abierto en Discord
+  if (!datosClub) await traerProximos();
+  clipboard.writeText(TITULOS_REC[tipo]);
+  shell.showItemInFolder(ruta);
+  const g = datosClub?.discord?.id, r = datosClub?.discord?.recs;
+  if (g && r && /^\d+$/.test(g) && /^\d+$/.test(r)) {
+    await shell.openExternal(`discord://-/channels/${g}/${r}`).catch(() => shell.openExternal(`https://discord.com/channels/${g}/${r}`));
+    return { ok: true, manual: true, mensaje: "Te abrí #recs en Discord y la carpeta con la rec: arrastrala al canal y pegá el título con Ctrl+V (ya está copiado)." };
+  }
+  return { ok: true, manual: true, mensaje: "Te abrí la carpeta con la rec: subila a #recs en Discord y pegá el título con Ctrl+V (ya está copiado)." };
+}
+ipcMain.handle("mandar-rec", (e, ruta, tipo) => mandarRec(ruta, tipo));
+
+// ---------- la sala de T3A (script de host) ----------
+// Se abre la página headless oficial en una ventana chica para que la persona pase el captcha; cuando aparece el link,
+// la ventana se esconde y la sala sigue andando mientras T3A app esté abierta. Una sola sala a la vez.
+let ventanaSala = null, sala = null;
+const TIPO_DE_MODO = { ofis: "ofi", amis: "amistoso", trains: "entrenamiento" };
+const avisarSala = () => interfaz?.webContents.send("sala", sala);
+const fechaRec = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}-${String(d.getHours()).padStart(2, "0")}h${String(d.getMinutes()).padStart(2, "0")}m`;
+
+const NOMBRE_FIJO = { ofis: "T3A vs ??? · Ofi", amis: "T3A vs ??? x5", trains: "Train T3A interno" };
+async function crearSala(pedido) {
+  if (ventanaSala) return { ok: false, mensaje: "Ya hay una sala abierta: cerrala antes de crear otra." };
+  const modo = ["ofis", "amis", "trains", "gana", "sin"].includes(pedido.modo) ? pedido.modo : "sin";
+  if (!datosClub) await traerProximos();
+  const config = {
+    // ofis, amis y trains llevan siempre el mismo nombre (así se reconocen en la lista de salas)
+    modo, nombre: NOMBRE_FIJO[modo] || String(pedido.nombre || "").trim().slice(0, 60) || "T3A",
+    clave: String(pedido.clave || "").trim().slice(0, 30) || null, publica: !!pedido.publica,
+    maxJugadores: Math.max(2, Math.min(30, parseInt(pedido.maxJugadores, 10) || 16)),
+    riverEs: pedido.riverEs === "azul" ? "azul" : "rojo",
+    porEquipo: Math.max(1, Math.min(8, parseInt(pedido.porEquipo, 10) || 5)),
+    claveAdmin: String(1000 + require("crypto").randomInt(9000)),
+    plantel: (datosClub?.plantel || []).map((j) => ({ nombre: j.nombre, posiciones: j.posiciones || [] })),
+    discord: typeof datosClub?.invitacion === "string" ? datosClub.invitacion : null,  // para !dc
+  };
+  ventanaSala = new BrowserWindow({
+    width: 480, height: 680, title: "T3A app · pasá el captcha para crear la sala", autoHideMenuBar: true,
+    backgroundColor: "#1c0608", icon: nativeImage.createFromPath(RECURSO("icono.png")),
+    webPreferences: { preload: path.join(__dirname, "preload-sala.js"), contextIsolation: true, sandbox: true, backgroundThrottling: false },
+  });
+  ventanaSala.setMenu?.(null);
+  ventanaSala.webContents.on("page-title-updated", (e) => e.preventDefault());
+  ventanaSala.webContents.setWindowOpenHandler(({ url }) => { abrirWeb(url); return { action: "deny" }; });
+  ventanaSala.on("closed", () => { ventanaSala = null; sala = null; avisarSala(); });
+  sala = { modo, nombre: config.nombre, clave: config.clave, claveAdmin: config.claveAdmin, link: null, jugadores: 0, riverEs: config.riverEs };
+  avisarSala();
+  try {
+    await ventanaSala.loadURL(HEADLESS);
+    await ventanaSala.webContents.executeJavaScript(`new Promise((listo, error) => { let n = 0;
+      (function esperar() { if (window.HBInit) return listo(true); if (++n > 300) return error(new Error("no cargó")); setTimeout(esperar, 100); })(); })`);
+    const fuente = fs.readFileSync(path.join(__dirname, "anfitrion.js"), "utf8");
+    await ventanaSala.webContents.executeJavaScript(`${fuente}\nriverCampHost(${JSON.stringify(config)}); true`);
+  } catch (e) {
+    ventanaSala?.destroy();
+    return { ok: false, mensaje: "No pude abrir la página de Haxball para hostear. ¿Hay internet? Probá de nuevo en un rato." };
+  }
+  return { ok: true };
+}
+
+async function cerrarSala() {
+  if (!ventanaSala) return;
+  try { await ventanaSala.webContents.executeJavaScript("window.riverCerrar ? window.riverCerrar() : false"); } catch { /* ya no anda */ }
+  await esperar(600);  // que llegue la rec
+  ventanaSala?.destroy();
+}
+
+function guardarRecDeSala(datos, modo) {
+  if (!(datos instanceof Uint8Array) || datos.length < 200 || datos.length > 60 * 1024 * 1024) return;
+  fs.mkdirSync(carpetaRecs(), { recursive: true });
+  // el mismo formato de nombre que usa Haxball (el bot saca la fecha de ahí)
+  let ruta = path.join(carpetaRecs(), `HBReplay-${fechaRec()}-${modo}.hbr2`);
+  for (let n = 2; fs.existsSync(ruta); n++) ruta = path.join(carpetaRecs(), `HBReplay-${fechaRec()}-${modo} (${n}).hbr2`);
+  fs.writeFileSync(ruta, Buffer.from(datos));
+  if (process.env.RIVERHAX_DEBUG) console.log("[sala] rec", ruta, datos.length);
+  interfaz?.webContents.send("rec", { ruta, nombre: path.basename(ruta), tipo: TIPO_DE_MODO[modo] || null });
+}
+
+ipcMain.on("sala-evento", (e, evento) => {
+  if (!ventanaSala || e.sender !== ventanaSala.webContents || !sala || !evento) return;  // sólo la ventana de la sala
+  if (process.env.RIVERHAX_DEBUG && evento.tipo !== "rec") console.log("[sala]", JSON.stringify(evento));
+  if (evento.tipo === "link" && typeof evento.link === "string" && esHaxball(evento.link)) {
+    sala.link = evento.link;
+    ventanaSala.hide();  // la sala sigue andando escondida
+    mostrarVentana();
+    avisarSala();
+  } else if (evento.tipo === "jugadores") {
+    sala.jugadores = Number(evento.cantidad) || 0;
+    avisarSala();
+  } else if (evento.tipo === "rec") {
+    guardarRecDeSala(evento.datos, sala.modo);
+  }
+});
+ipcMain.handle("crear-sala", (e, pedido) => crearSala(pedido || {}));
+
+// ---------- clips: el juego manda los últimos 30 segundos ya comprimidos y acá se arma el MP4 ----------
+const carpetaClips = () => path.join(carpetaBase(), "Clips");
+ipcMain.on("clip-datos", (e, clip) => {
+  if (!juego || e.sender !== juego.webContents) return;
+  let ok = false, segundos = 0;
+  try {
+    const { Muxer, ArrayBufferTarget } = require("mp4-muxer");
+    const ancho = Number(clip.ancho) || 1280, alto = Number(clip.alto) || 720;
+    const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: "avc", width: ancho, height: alto }, fastStart: "in-memory" });
+    const codec = /^avc1\.[0-9a-f]{6}$/i.test(clip.codec || "") ? clip.codec : "avc1.4d0028";
+    const pedazos = (clip.pedazos || []).filter((p) => p && p.datos instanceof Uint8Array).slice(0, 4000);
+    pedazos.forEach((p, i) => muxer.addVideoChunkRaw(p.datos, p.tipo === "key" ? "key" : "delta", Number(p.ts) || 0, Number(p.dur) || 33333,
+      i === 0 ? { decoderConfig: { codec, codedWidth: ancho, codedHeight: alto, description: clip.descripcion } } : undefined));
+    muxer.finalize();
+    fs.mkdirSync(carpetaClips(), { recursive: true });
+    const archivo = path.join(carpetaClips(), `T3A-${fechaRec()}${String(new Date().getSeconds()).padStart(2, "0")}${clip.gol ? "-gol" : ""}.mp4`);
+    fs.writeFileSync(archivo, Buffer.from(muxer.target.buffer));
+    segundos = pedazos.length ? Math.round((pedazos[pedazos.length - 1].ts + pedazos[pedazos.length - 1].dur) / 1e6) : 0;
+    ok = true;
+    if (process.env.RIVERHAX_DEBUG) console.log("[clip]", archivo, pedazos.length, segundos);
+    interfaz?.webContents.send("clip-nuevo");
+  } catch (err) {
+    console.error("No pude armar el clip:", err);
+  }
+  try { e.senderFrame?.send("clip-listo", { ok, segundos }); } catch { /* el marco se fue */ }
+});
+ipcMain.handle("abrir-clips", () => { fs.mkdirSync(carpetaClips(), { recursive: true }); return shell.openPath(carpetaClips()); });
+// ---------- el visor de clips: verlos sin abrir la carpeta ----------
+// La interfaz ocupa toda la ventana mientras el visor está abierto (como el cartel de versión nueva).
+ipcMain.handle("visor", (e, abierto) => { visorAbierto = !!abierto; acomodar(); if (!abierto && !panelAbierto) juego?.webContents.focus(); }); // con el Inicio abierto, el teclado sigue en el Inicio
+const clipDe = (nombre) => {
+  const base = path.basename(String(nombre || ""));
+  return /\.mp4$/i.test(base) ? path.join(carpetaClips(), base) : null;
+};
+ipcMain.handle("clips", () => {
+  try {
+    return fs.readdirSync(carpetaClips()).filter((n) => /\.mp4$/i.test(n)).map((nombre) => {
+      const ruta = path.join(carpetaClips(), nombre), st = fs.statSync(ruta);
+      return { nombre, url: require("url").pathToFileURL(ruta).href, tam: st.size, fecha: st.mtimeMs };
+    }).sort((a, b) => b.fecha - a.fecha).slice(0, 300);
+  } catch { return []; }
+});
+ipcMain.handle("clip-carpeta", (e, nombre) => { const r = clipDe(nombre); if (r && fs.existsSync(r)) shell.showItemInFolder(r); });
+ipcMain.handle("clip-borrar", async (e, nombre) => {
+  const r = clipDe(nombre);
+  if (!r || !fs.existsSync(r)) return false;
+  try { await shell.trashItem(r); return true; } catch { return false; }  // a la papelera: se puede recuperar
+});
+ipcMain.on("ver-clips", (e) => {
+  if (!juego || e.sender !== juego.webContents) return;
+  mostrarVentana();
+  interfaz?.webContents.send("abrir-visor");
+});
+ipcMain.handle("cerrar-sala", async () => { await cerrarSala(); return true; });
+ipcMain.handle("sala-actual", () => sala);
+ipcMain.handle("copiar", (e, texto) => { clipboard.writeText(String(texto || "").slice(0, 500)); return true; });
+
+// ---------- actualización automática ----------
+// Sólo en la app instalada: busca en GitHub Releases (repo público t3a-app). Cuando hay una versión nueva aparece
+// el cartel «Se detectó una nueva versión… ¿Actualizar ahora?» (nunca en el medio de una sala: espera a que salgas).
+// «Actualizar ahora» la baja, la instala y vuelve a abrir la app; «Más tarde» la baja igual y se instala al cerrar.
+let estadoActualizacion = { estado: app.isPackaged ? "desconocido" : "sin-instalar" }, actualizador = null;
+let cartelAbierto = false, cartelPendiente = false, instalarAlBajar = false, bajando = false;
+const yaOfrecidas = new Set();
+let buscadaAMano = false;  // si la búsqueda la pidió la persona (Buscar ahora), el cartel sale aunque ya lo haya visto
+function avisarActualizacion(e) {
+  estadoActualizacion = { ...e, version: app.getVersion() };
+  interfaz?.webContents.send("actualizacion", estadoActualizacion);
+}
+function ofrecerActualizacion(aMano = false) {
+  if (!["disponible", "lista"].includes(estadoActualizacion.estado) || !interfaz) return;
+  if (partido.enSala && aMano !== true) { cartelPendiente = true; return; }
+  cartelPendiente = false;
+  yaOfrecidas.add(estadoActualizacion.nueva);
+  cartelAbierto = true;
+  acomodar();
+  interfaz.webContents.send("cartel-actualizacion", estadoActualizacion);
+  interfaz.webContents.focus();
+}
+function cerrarCartel() {
+  if (!cartelAbierto) return;
+  cartelAbierto = false;
+  acomodar();
+  juego?.webContents.focus();
+}
+function bajarActualizacion() {
+  if (estadoActualizacion.estado === "lista") {
+    if (instalarAlBajar) setTimeout(() => actualizador.quitAndInstall(true, true), 600);
+    return;
+  }
+  if (bajando || !actualizador) return;
+  bajando = true;
+  actualizador.downloadUpdate().catch(() => { bajando = false; });
+}
+function buscarActualizaciones(aMano = false) {
+  return avisarActualizacion({ estado: "al-dia" });  // T3A: sin actualizaciones automáticas
+  if (!app.isPackaged) return avisarActualizacion({ estado: "sin-instalar" });
+  if (!actualizador) {
+    try { actualizador = require("electron-updater").autoUpdater; } catch { return; }
+    actualizador.autoDownload = false;          // primero se pregunta (el cartel)
+    actualizador.autoInstallOnAppQuit = true;   // con «Más tarde», se instala al cerrar
+    actualizador.on("checking-for-update", () => { if (!bajando) avisarActualizacion({ estado: "buscando" }); });
+    actualizador.on("update-not-available", () => avisarActualizacion({ estado: "al-dia" }));
+    actualizador.on("update-available", (i) => {
+      if (bajando || estadoActualizacion.estado === "lista") return;
+      avisarActualizacion({ estado: "disponible", nueva: i.version });
+      if (buscadaAMano || !yaOfrecidas.has(i.version)) ofrecerActualizacion(buscadaAMano);
+    });
+    actualizador.on("download-progress", (p) => {
+      ventana?.setProgressBar(p.percent / 100);
+      avisarActualizacion({ estado: "bajando", nueva: estadoActualizacion.nueva, porcentaje: Math.round(p.percent) });
+    });
+    actualizador.on("update-downloaded", (i) => {
+      bajando = false;
+      ventana?.setProgressBar(-1);
+      avisarActualizacion({ estado: "lista", nueva: i.version });
+      if (instalarAlBajar) setTimeout(() => actualizador.quitAndInstall(true, true), 600);  // se instala y vuelve a abrir sola
+    });
+    actualizador.on("error", (err) => {
+      bajando = false; instalarAlBajar = false;
+      ventana?.setProgressBar(-1);
+      avisarActualizacion({ estado: "error", mensaje: String((err && err.message) || err).slice(0, 160) });
+    });
+  }
+  buscadaAMano = aMano === true;
+  if (buscadaAMano && ["disponible", "lista"].includes(estadoActualizacion.estado)) return ofrecerActualizacion(true);
+  if (bajando) return;
+  actualizador.checkForUpdates().catch(() => { /* el evento "error" ya avisó */ });
+}
+ipcMain.handle("actualizacion", () => ({ ...estadoActualizacion, version: app.getVersion() }));
+ipcMain.handle("buscar-actualizacion", () => { buscarActualizaciones(true); return true; });
+ipcMain.handle("instalar-actualizacion", () => { instalarAlBajar = true; bajarActualizacion(); });
+ipcMain.handle("responder-actualizacion", (e, respuesta) => {
+  if (respuesta === "ahora") { instalarAlBajar = true; bajarActualizacion(); return true; }  // el cartel queda con la barra
+  cerrarCartel();
+  if (respuesta === "despues") bajarActualizacion();  // se baja igual y se instala al cerrar la app
+  return true;
+});
+
+// ---------- tu clave de Haxball (auth): verla, copiarla, guardarla y restaurarla ----------
+// Haxball la guarda en el navegador de la app. Si se borra, Haxball te da una nueva y las salas con
+// registro (las de las ligas) dejan de reconocerte. Por eso conviene tener una copia.
+const CLAVE = "player_auth_key";
+async function marcosDelJuego() {
+  if (!juego) return [];
+  const marcos = [];
+  for (const marco of juego.webContents.mainFrame.framesInSubtree) {
+    try {
+      const datos = await marco.executeJavaScript(`({ clave: localStorage.getItem(${JSON.stringify(CLAVE)}), nick: localStorage.getItem("player_name") })`);
+      marcos.push({ marco, ...datos });
+    } catch { /* un marco de otro lado */ }
+  }
+  return marcos;
+}
+const claveValida = (t) => /^[\w.+/=-]{20,600}$/.test(t);
+async function manejarAuth(accion) {
+  const marcos = await marcosDelJuego();
+  const conClave = marcos.find((m) => m.clave);
+  const clave = conClave?.clave || null;
+  if (accion === "ver") return { clave };
+  if (accion === "copiar") { if (clave) clipboard.writeText(clave); return { ok: !!clave }; }
+  if (accion === "guardar") {
+    if (!clave) return { ok: false, mensaje: "Todavía no hay clave: entrá una vez a Haxball." };
+    fs.mkdirSync(carpetaBase(), { recursive: true });
+    const r = await dialog.showSaveDialog(ventana, { title: "Guardar una copia de tu clave de Haxball",
+      defaultPath: path.join(carpetaBase(), "clave-haxball.txt"), filters: [{ name: "Texto", extensions: ["txt"] }] });
+    if (r.canceled || !r.filePath) return { ok: false };
+    fs.writeFileSync(r.filePath, clave + "\n");
+    return { ok: true, mensaje: "Copia guardada. No se la pases a nadie: con eso pueden entrar como vos." };
+  }
+  if (accion === "restaurar") {
+    const r = await dialog.showOpenDialog(ventana, { title: "Elegí el archivo con tu clave de Haxball", defaultPath: carpetaBase(),
+      properties: ["openFile"], filters: [{ name: "Texto", extensions: ["txt"] }] });
+    if (r.canceled || !r.filePaths[0]) return { ok: false };
+    const nueva = fs.readFileSync(r.filePaths[0], "utf8").trim();
+    if (!claveValida(nueva)) return { ok: false, mensaje: "Ese archivo no tiene una clave de Haxball." };
+    if (nueva === clave) return { ok: true, mensaje: "Esa ya es tu clave." };
+    const ok = await dialog.showMessageBox(ventana, { type: "warning", buttons: ["Restaurar", "Cancelar"], defaultId: 1, cancelId: 1,
+      message: "¿Cambiar tu clave de Haxball por la del archivo?",
+      detail: clave ? "La de ahora se guarda antes en Documentos\\T3A app por si te arrepentís." : "Haxball se vuelve a cargar." });
+    if (ok.response !== 0) return { ok: false };
+    if (clave) {
+      fs.mkdirSync(carpetaBase(), { recursive: true });
+      fs.writeFileSync(path.join(carpetaBase(), `clave-anterior-${new Date().toISOString().slice(0, 10)}.txt`), clave + "\n");
+    }
+    // donde Haxball la guarda: el marco que ya la tenía, o el del juego (el que guarda tu nick)
+    const destino = conClave || marcos.find((m) => m.nick) || marcos.find((m) => /game/i.test(m.marco.url)) || marcos[marcos.length - 1];
+    if (!destino) return { ok: false, mensaje: "Abrí la lista de salas de Haxball y probá de nuevo." };
+    await destino.marco.executeJavaScript(`localStorage.setItem(${JSON.stringify(CLAVE)}, ${JSON.stringify(nueva)})`);
+    juego.webContents.reload();
+    return { ok: true, mensaje: "Listo: ya tenés tu clave de antes." };
+  }
+  return { ok: false };
+}
+
+// ---------- perfiles: varios nicks (con avatar, bandera, extrapolación y su propia clave) para cambiar con un clic ----------
+// Haxball guarda todo eso en el localStorage de haxball.com: «Usar perfil» lo escribe ahí y vuelve a cargar Haxball.
+const PAISES = (() => { try { return JSON.parse(fs.readFileSync(RECURSO("paises.json"), "utf8")); } catch { return []; } })();
+ipcMain.handle("paises", () => PAISES);
+const marcosHaxball = () => (juego ? juego.webContents.mainFrame.framesInSubtree.filter((f) => esHaxball(f.url)) : []);
+async function leerDeHaxball() {
+  for (const marco of marcosHaxball()) {
+    try {
+      const d = await marco.executeJavaScript(`(() => { const g = (k) => localStorage.getItem(k);
+        return { nombre: g("player_name"), avatar: g("avatar"), geo: g("geo_override"), extrapolacion: g("extrapolation"), clave: g("player_auth_key") }; })()`);
+      if (d && (d.nombre || d.clave)) return d;
+    } catch { /* ese marco no */ }
+  }
+  return null;
+}
+// ---------- los ajustes de Haxball (vista, sonido, chat, teclas) desde el panel de T3A ----------
+// Se leen y escriben en el localStorage de haxball.com con el formato exacto de Haxball (ajustes_haxball.js) y
+// Haxball los toma al volver a cargar (si estás en una sala, antes se pregunta).
+const ajustesHaxball = require("./ajustes_haxball");
+// ---------- las texturas y los sonidos de Haxball para Entrenar ----------
+// No vienen con la app: se bajan de haxball.com (como hace el juego) la primera vez y quedan en memoria.
+const ARCHIVOS_HAXBALL = { grass: "images/grass.png", concrete: "images/concrete.png", concrete2: "images/concrete2.png", typing: "images/typing.png",
+  kick: "sounds/kick.wav", goal: "sounds/goal.wav", crowd: "sounds/crowd.ogg" };
+let archivosHx = null;
+async function carpetaJuegoHaxball() {
+  const marco = marcosHaxball().find((f) => /__cache_static__\/g\/game\.html/.test(f.url));
+  if (marco) return marco.url.replace(/game\.html.*$/, "");
+  const r = await fetch(HAXBALL).catch(() => null);
+  const html = r && r.ok ? await r.text() : "";
+  const ruta = html.match(/src="(\/[^"]*__cache_static__\/g\/)game\.html/);
+  return ruta ? "https://www.haxball.com" + ruta[1] : null;
+}
+async function archivosHaxball() {
+  if (archivosHx) return archivosHx;
+  const carpeta = await carpetaJuegoHaxball();
+  if (!carpeta) return null;
+  const out = {};
+  await Promise.all(Object.entries(ARCHIVOS_HAXBALL).map(async ([k, ruta]) => {
+    try { const r = await fetch(carpeta + ruta); if (r.ok) out[k] = new Uint8Array(await r.arrayBuffer()); } catch { /* sin ese archivo */ }
+  }));
+  if (Object.keys(out).length) archivosHx = out;
+  return out;
+}
+
+// ---------- la lista de salas de Haxball (para la pantalla Jugar, como la de HaxOfi) ----------
+let apiSalas = null, cacheSalas = null;
+function motorSalas() {
+  if (apiSalas) return apiSalas;
+  const init = require("./vendor/haxball-api.js");
+  const nada = () => { throw new Error("sin conexión de juego"); };
+  apiSalas = init({ setTimeout, clearTimeout, setInterval, clearInterval, console, performance,
+    requestAnimationFrame: (cb) => setTimeout(cb, 16), cancelAnimationFrame: clearTimeout,
+    JSON5: { parse: JSON.parse, stringify: JSON.stringify }, pako: null, crypto: globalThis.crypto, fetch: (...a) => fetch(...a),
+    WebSocket: nada, RTCPeerConnection: nada, RTCIceCandidate: nada, RTCSessionDescription: nada }, { proxy: { WebSocketChangeOriginAllowed: true } });
+  return apiSalas;
+}
+ipcMain.handle("salas-lista", async (e, forzar) => {
+  if (!forzar && cacheSalas && Date.now() - cacheSalas.t < 8000) return cacheSalas.r;
+  const U = motorSalas().Utils;
+  const [lista, geo] = await Promise.all([U.getRoomList(), U.getGeo().catch(() => null)]);
+  if (geo) try { U.calculateAllRoomDistances(geo, lista); } catch { /* sin distancias */ }
+  const salas = lista.map((r) => ({ id: r.id, nombre: r.data.name, bandera: String(r.data.flag || "").toLowerCase(), jugadores: r.data.players,
+    max: r.data.maxPlayers, clave: !!r.data.password, dist: Number.isFinite(r.dist) ? Math.round(r.dist) : null }));
+  const r = { salas, yo: geo ? { bandera: String(geo.flag || "").toLowerCase() } : null, t: Date.now() };
+  cacheSalas = { t: Date.now(), r };
+  return r;
+});
+
+// ---------- Inicio (el menú principal): fondo con la IA jugando en vivo ----------
+ipcMain.handle("inicio-fondo", (e, prendido) => {
+  try { return entrenar.fondoInicio(prendido && interfaz ? interfaz.webContents : null); }
+  catch (err) { console.error("Fondo del Inicio:", err); return null; }
+});
+// ---------- la fuente que cargó cada uno (Ajustes → General → Fuente) ----------
+// Se copia a la carpeta de la app y se le pasa a la interfaz como bytes (no sale de la PC).
+ipcMain.handle("fuente-propia", async (e, accion) => {
+  const ruta = ajustes.fuentePropia ? path.join(app.getPath("userData"), ajustes.fuentePropia) : null;
+  if (accion === "leer") return ruta && fs.existsSync(ruta) ? new Uint8Array(fs.readFileSync(ruta)) : null;
+  if (accion === "elegir") {
+    const r = await dialog.showOpenDialog(ventana, { title: "Elegí tu fuente", properties: ["openFile"], filters: [{ name: "Fuentes", extensions: ["ttf", "otf", "woff", "woff2"] }] });
+    if (r.canceled || !r.filePaths[0]) return { ok: false };
+    const origen = r.filePaths[0], ext = path.extname(origen).toLowerCase();
+    if (fs.statSync(origen).size > 8 * 1024 * 1024) return { ok: false, mensaje: "Esa fuente pesa demasiado (más de 8 MB)." };
+    const nombre = "fuente-propia" + ext;
+    fs.copyFileSync(origen, path.join(app.getPath("userData"), nombre));
+    ajustes.fuentePropia = nombre; ajustes.fuentePropiaNombre = path.basename(origen);
+    guardarAjustes();
+    return { ok: true };
+  }
+  return null;
+});
+async function leerAjustesHaxball(marco) {
+  const crudos = await marco?.executeJavaScript(`(() => { const o = {}; for (const k of ${JSON.stringify(ajustesHaxball.CLAVES)}) o[k] = localStorage.getItem(k); return o; })()`).catch(() => null);
+  return crudos ? ajustesHaxball.leer(crudos) : null;
+}
+// ---------- la configuración en un archivo, para pasarla a otra PC o a otro del club (ajustes_perfil.js dice qué va) ----------
+// ---------- mapas (mapas.js): guardarlos, ponerlos en la sala y usarlos en Entrenar ----------
+let motorMapas = null;
+const misMapas = mapas.crear(path.join(carpetaBase(), "Mapas"), () => (motorMapas ||= entrenar.nucleoHaxball()));
+const pedidosMapa = new Map(); let numPedido = 0;
+// se le pide a todos los marcos y contesta el que está en la sala
+function alMarcoDeLaSala(canal, dato, ms) {
+  return new Promise((listo) => {
+    const id = ++numPedido, fin = (r) => { clearTimeout(t); pedidosMapa.delete(id); listo(r); }, t = setTimeout(() => fin(null), ms);
+    pedidosMapa.set(id, fin); aLosMarcos(canal, { id, ...dato });
+  });
+}
+ipcMain.on("mapa-respuesta", (e, id, r) => { if (esDelJuego(e)) pedidosMapa.get(id)?.(r); });
+const ponerMapa = async (archivo) => (await alMarcoDeLaSala("poner-mapa", { nombre: archivo.replace(/\.[^.]+$/, ""), texto: misMapas.texto(archivo) }, 6000)) || { ok: false, mensaje: "Entrá primero a una sala." };
+ipcMain.handle("mapas", async (e, accion, archivo, dato) => {
+  if (esDelJuego(e) && !["nombres", "texto"].includes(accion)) return { ok: false };
+  try {
+    if (accion === "listar") return { ok: true, mapas: misMapas.listar() };
+    if (accion === "nombres") return misMapas.listar().filter((m) => !m.error).map(({ archivo, nombre }) => ({ archivo, nombre }));
+    if (accion === "texto") return misMapas.texto(archivo);
+    if (accion === "nota") { misMapas.anotar(archivo, dato); return { ok: true }; }
+    if (accion === "renombrar") return { ok: true, archivo: misMapas.renombrar(archivo, dato) };
+    if (accion === "poner") return await ponerMapa(archivo);
+    if (accion === "carpeta") { fs.mkdirSync(path.join(carpetaBase(), "Mapas"), { recursive: true }); shell.openPath(path.join(carpetaBase(), "Mapas")); return { ok: true }; }
+    if (accion === "borrar") { await shell.trashItem(misMapas.ruta(archivo)); return { ok: true }; }  // a la papelera
+    if (accion === "de-la-sala") {
+      const r = await alMarcoDeLaSala("leer-mapa", {}, 3000);
+      if (!r || r.error === "sala") return { ok: false, mensaje: "Entrá primero a una sala." };
+      if (r.error) return { ok: false, mensaje: "El que hizo ese mapa no deja guardarlo." };
+      return { ok: true, ...misMapas.guardar(r.texto) };
+    }
+    if (accion === "importar") {
+      const r = await dialog.showOpenDialog(ventana, { title: "Importar mapas", properties: ["openFile", "multiSelections"], filters: [{ name: "Mapas de Haxball", extensions: ["hbs", "json", "json5"] }] });
+      if (r.canceled) return { ok: false };
+      let hechos = 0; const mal = [];
+      for (const f of r.filePaths.slice(0, 200)) { try { misMapas.guardar(fs.readFileSync(f, "utf8"), path.basename(f).replace(/\.[^.]+$/, "")); hechos++; } catch (err) { mal.push(`${path.basename(f)}: ${err.message}`); } }
+      return { ok: hechos > 0, hechos, mensaje: mal.length ? (mal.length === 1 ? mal[0] : `${mal.length} archivos no se pudieron importar. ${mal[0]}`) : "" };
+    }
+  } catch (err) { return { ok: false, mensaje: err.code === "ENOENT" ? "Ese mapa ya no está en la carpeta." : err.message }; }
+  return { ok: false };
+});
+ipcMain.handle("ajustes-fabrica", () => ajustesPerfil.fabrica());
+ipcMain.handle("ajustes-archivo", async (e, accion) => {
+  if (esDelJuego(e)) return { ok: false };
+  const filters = [{ name: "Configuración de T3A app", extensions: ["json"] }];
+  try {
+    if (accion === "guardar") {
+      const haxball = await leerAjustesHaxball(marcosHaxball()[0]);
+      const r = await dialog.showSaveDialog(ventana, { title: "Guardar mi configuración", defaultPath: path.join(app.getPath("documents"), "Mi T3A app.json"), filters });
+      if (r.canceled || !r.filePath) return { ok: false };
+      fs.writeFileSync(r.filePath, ajustesPerfil.exportar(ajustes, haxball, app.getVersion()));
+      return { ok: true, sinHaxball: !haxball };
+    }
+    if (accion === "cargar") {
+      const r = await dialog.showOpenDialog(ventana, { title: "Cargar una configuración", properties: ["openFile"], filters });
+      if (r.canceled || !r.filePaths[0]) return { ok: false };
+      if (fs.statSync(r.filePaths[0]).size > 200000) return { ok: false, mensaje: "Ese archivo no es una configuración de T3A app." };
+      return ajustesPerfil.importar(fs.readFileSync(r.filePaths[0], "utf8"));
+    }
+  } catch (err) { return { ok: false, mensaje: `No pude ${accion === "guardar" ? "guardarlo" : "abrirlo"}: ${err.message}` }; }
+  return { ok: false };
+});
+ipcMain.handle("haxball-ajustes", async (e, accion, cambios) => {
+  const marco = marcosHaxball()[0];
+  if (!marco) return { ok: false, mensaje: "Esperá a que cargue Haxball y probá de nuevo." };
+  if (accion === "leer") {
+    const valores = await leerAjustesHaxball(marco);
+    return valores ? { ok: true, valores } : { ok: false, mensaje: "No pude leer los ajustes de Haxball." };
+  }
+  if (accion === "aplicar") {
+    const escribir = ajustesHaxball.serializar(cambios);
+    if (!Object.keys(escribir).length) return { ok: false, mensaje: "No había nada para cambiar." };
+    const enSala = !!(await marco.executeJavaScript(`!!document.querySelector(".game-view")`).catch(() => false));
+    if (enSala) {
+      const r = await dialog.showMessageBox(ventana, { type: "question", buttons: ["Aplicar y recargar", "Cancelar"], defaultId: 0, cancelId: 1,
+        message: "¿Aplicar los ajustes de Haxball?", detail: "Haxball se vuelve a cargar, así que salís de la sala en la que estás." });
+      if (r.response !== 0) return { ok: false };
+    }
+    await marco.executeJavaScript(`(() => { const d = ${JSON.stringify(escribir)}; for (const [k, v] of Object.entries(d)) localStorage.setItem(k, v); })()`);
+    juego.webContents.loadURL(HAXBALL);
+    return { ok: true };
+  }
+  return { ok: false };
+});
+function nuevaClave() {
+  // como la arma Haxball: una clave ECDSA P-256 → «idkey.x.y.d»
+  const { privateKey } = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const jwk = privateKey.export({ format: "jwk" });
+  return `idkey.${jwk.x}.${jwk.y}.${jwk.d}`;
+}
+const claveDeHaxball = (t) => /^idkey\.[\w-]+\.[\w-]+\.[\w-]+$/.test(String(t || "").trim());
+function limpiarPerfil(p) {
+  const n = (v, max) => String(v ?? "").trim().slice(0, max);
+  const bandera = PAISES.some(([c]) => c === p.bandera) ? p.bandera : "auto";
+  const extra = Number.isFinite(Number(p.extrapolacion)) && String(p.extrapolacion).trim() !== "" ? Math.max(0, Math.min(1000, Math.round(Number(p.extrapolacion)))) : null;
+  return { id: n(p.id, 40) || crypto.randomUUID(), nombre: n(p.nombre, 25), avatar: [...n(p.avatar, 8)].slice(0, 2).join(""), bandera,
+           extrapolacion: extra, nota: n(p.nota, 200), clave: claveDeHaxball(p.clave) ? String(p.clave).trim() : null,
+           foto: ["discord", "propia"].includes(p.foto) ? p.foto : "",
+           fotoPropia: /^data:image\/png;base64,[\w+/=]+$/.test(String(p.fotoPropia || "")) && p.fotoPropia.length < 200000 ? p.fotoPropia : null };
+}
+ipcMain.handle("perfiles", async (e, accion, dato) => {
+  if (esDelJuego(e) && accion !== "usar") return { ok: false };  // desde Haxball sólo se puede elegir un perfil (la pantalla de inicio)
+  ajustes.perfiles = Array.isArray(ajustes.perfiles) ? ajustes.perfiles : [];
+  const guardarYAvisar = () => { guardarAjustes(); aLosMarcos("ajustes"); interfaz?.webContents.send("ajustes", ajustes); return { ...ajustes }; };
+  if (accion === "clave-nueva") return nuevaClave();
+  if (accion === "clave-valida") return claveDeHaxball(dato);
+  if (accion === "importar") {
+    // el primer perfil: lo que Haxball ya tiene guardado
+    const d = await leerDeHaxball();
+    if (!d) return { ok: false, mensaje: "Entrá una vez a Haxball (con tu nick) y probá de nuevo." };
+    let bandera = "auto";
+    try { bandera = JSON.parse(d.geo || "null")?.code?.toLowerCase() || "auto"; } catch { /* sin bandera elegida */ }
+    const p = limpiarPerfil({ nombre: d.nombre || "Mi perfil", avatar: d.avatar || "", bandera, extrapolacion: d.extrapolacion, clave: d.clave });
+    ajustes.perfiles = [...ajustes.perfiles, p].slice(0, 30);
+    ajustes.perfilActivo = p.id;
+    guardarYAvisar();
+    return { ok: true, id: p.id };
+  }
+  if (accion === "guardar") {
+    const p = limpiarPerfil(dato || {});
+    if (!p.nombre) return { ok: false, mensaje: "Ponele un nombre." };
+    const i = ajustes.perfiles.findIndex((x) => x.id === p.id);
+    if (i >= 0) ajustes.perfiles[i] = p; else ajustes.perfiles = [...ajustes.perfiles, p].slice(0, 30);
+    guardarYAvisar();
+    return { ok: true, id: p.id };
+  }
+  if (accion === "borrar") {
+    ajustes.perfiles = ajustes.perfiles.filter((x) => x.id !== dato);
+    if (ajustes.perfilActivo === dato) ajustes.perfilActivo = "";
+    guardarYAvisar();
+    return { ok: true };
+  }
+  if (accion === "usar") {
+    const p = ajustes.perfiles.find((x) => x.id === dato);
+    if (!p) return { ok: false, mensaje: "Ese perfil ya no está." };
+    const marco = marcosHaxball().find((f) => /\/game\.html/i.test(f.url)) || marcosHaxball()[0];
+    if (!marco) return { ok: false, mensaje: "Esperá a que cargue Haxball y probá de nuevo." };
+    const enSala = !!(await marco.executeJavaScript(`!!document.querySelector(".game-view")`).catch(() => false));
+    if (enSala) {
+      const r = await dialog.showMessageBox(ventana, { type: "question", buttons: ["Cambiar de perfil", "Cancelar"], defaultId: 0, cancelId: 1,
+        message: `¿Usar el perfil «${p.nombre}»?`, detail: "Haxball se vuelve a cargar, así que salís de la sala en la que estás." });
+      if (r.response !== 0) return { ok: false };
+    }
+    const pais = PAISES.find(([c]) => c === p.bandera);
+    const escribir = {
+      player_name: p.nombre, avatar: p.avatar || null,
+      geo_override: pais ? JSON.stringify({ lat: pais[2], lon: pais[3], code: pais[0] }) : null,
+      extrapolation: p.extrapolacion === null ? null : String(p.extrapolacion),
+    };
+    if (p.clave) escribir.player_auth_key = p.clave;  // sin clave propia, queda la que ya tenía Haxball
+    await marco.executeJavaScript(`(() => { const d = ${JSON.stringify(escribir)};
+      for (const [k, v] of Object.entries(d)) { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } })()`);
+    ajustes.perfilActivo = p.id;
+    ajustes.nickManual = "";
+    guardarYAvisar();
+    juego.webContents.loadURL(HAXBALL);
+    return { ok: true };
+  }
+  return { ok: false };
+});
+
+// ---------- Discord: vincular la cuenta (sólo nombre y foto) y las fotos en la cancha ----------
+// «Vincular Discord» abre el permiso de Discord (scope identify) con la app del bot del club; con el permiso se leen
+// tu nombre y tu foto y la llave se tira enseguida (no se guarda). Para que ande, la app de Discord tiene que tener
+// http://127.0.0.1/callback en OAuth2 → Redirects.
+const PUERTO_VUELTA = 53134;
+const VUELTA_DISCORD = `http://127.0.0.1:${PUERTO_VUELTA}/callback`;  // la que hay que agregar en OAuth2 → Redirects
+const FALTA_REDIRECT = `Si Discord dijo «redirect_uri no válido»: en discord.com/developers → la app de T3A BOT → OAuth2 → Redirects, agregá ${VUELTA_DISCORD} y guardá.`;
+async function aDatoUrl(url, lado = 128) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const img = nativeImage.createFromBuffer(Buffer.from(await r.arrayBuffer()));
+  if (img.isEmpty()) throw new Error("no es una imagen");
+  return img.resize({ width: lado, height: lado, quality: "best" }).toDataURL();
+}
+// lo que vuelve de Discord (en la ventana de la app o en el navegador): la llave se usa una vez y se tira
+async function cuentaDesdeVuelta(params, estado, usar) {
+  if (params.get("state") !== estado) return { ok: false, mensaje: "La respuesta de Discord no coincide. Probá de nuevo." };
+  const llave = params.get("access_token");
+  if (!llave) return { ok: false, mensaje: params.get("error") === "access_denied" ? "Cancelaste el permiso." : FALTA_REDIRECT };
+  if (usar) return usar(llave);
+  try {
+    const r = await fetch("https://discord.com/api/v10/users/@me", { headers: { Authorization: `Bearer ${llave}` } });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const u = await r.json();
+    const fotoUrl = u.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=128`
+      : `https://cdn.discordapp.com/embed/avatars/${Number(BigInt(u.id) >> 22n) % 6}.png`;
+    let foto = null;
+    try { foto = await aDatoUrl(fotoUrl); } catch { /* sin foto */ }
+    ajustes.discordCuenta = { id: u.id, usuario: u.username, nombre: u.global_name || u.username, foto };
+    guardarAjustes(); aLosMarcos("ajustes"); interfaz?.webContents.send("ajustes", ajustes);
+    return { ok: true };
+  } catch { return { ok: false, mensaje: "No pude leer tu cuenta de Discord. Probá de nuevo." }; }
+}
+// permiso: qué se le pide a Discord. usar: qué hacer con la llave (si no, sólo se leen nombre y foto)
+function vincularDiscord(modo, { permiso = "identify", usar = null } = {}) {
+  // para vincular se usa la app de T3A BOT (la del club, que tiene el redirect); el «Application ID» de Ajustes es
+  // otra cosa: la app de «Jugando T3A app» en tu perfil, y sólo se usa si todavía no se sabe la del club
+  const app = String(DISCORD_APP || datosClub?.discord?.app || ajustes.discordAppId || "").trim();
+  if (!/^\d{15,22}$/.test(app)) return Promise.resolve({ ok: false, mensaje: "Todavía no sé la app de Discord del club: abrí la lista de salas un momento y probá de nuevo." });
+  const estado = crypto.randomBytes(12).toString("hex");
+  const q = new URLSearchParams({ client_id: app, response_type: "token", scope: permiso, redirect_uri: VUELTA_DISCORD, state: estado, prompt: "consent" });
+  const url = `https://discord.com/oauth2/authorize?${q}`;
+  if (modo === "navegador") return vincularEnNavegador(url, estado, usar);
+  return new Promise((listo) => {
+    const ventanaLogin = new BrowserWindow({ width: 520, height: 820, title: "Vincular Discord",
+      autoHideMenuBar: true, backgroundColor: "#1c0608", webPreferences: { sandbox: true, contextIsolation: true, partition: "vincular-discord" } });
+    let terminado = false;
+    const terminar = (r) => { if (terminado) return; terminado = true; try { ventanaLogin.close(); } catch { /* ya */ } listo(r); };
+    const mirar = async (e, destino) => {
+      if (!String(destino).startsWith(VUELTA_DISCORD)) return;
+      e.preventDefault();
+      terminar(await cuentaDesdeVuelta(new URLSearchParams(String(destino).split("#")[1] || String(destino).split("?")[1] || ""), estado, usar));
+    };
+    ventanaLogin.webContents.on("will-redirect", mirar);
+    ventanaLogin.webContents.on("will-navigate", mirar);
+    ventanaLogin.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    ventanaLogin.on("closed", () => terminar({ ok: false, mensaje: FALTA_REDIRECT }));
+    ventanaLogin.loadURL(url);
+  });
+}
+// con el navegador: Discord vuelve a http://127.0.0.1:53134/callback, donde la app escucha un ratito (5 minutos, sólo
+// en esta PC). La llave viene después del #, que el navegador no manda: una paginita la lee y se la pasa a la app.
+let servidorVuelta = null;
+function vincularEnNavegador(url, estado, usar) {
+  const http = require("http");
+  try { servidorVuelta?.close(); } catch { /* ya */ }
+  return new Promise((listo) => {
+    let terminado = false;
+    const terminar = (r) => { if (terminado) return; terminado = true; clearTimeout(reloj); setTimeout(() => { try { servidor.close(); } catch { /* ya */ } }, 1500); listo(r); };
+    const pagina = (titulo, texto) => `<!doctype html><meta charset="utf-8"><title>T3A app</title><body style="margin:0;height:100vh;display:grid;place-items:center;background:#120304;color:#f3e6cc;font:16px 'Segoe UI',sans-serif;text-align:center"><div><h1 style="font-size:34px;margin:0 0 10px">${titulo}</h1><p style="color:#9b9ea6;margin:0">${texto}</p></div>`;
+    const servidor = servidorVuelta = http.createServer(async (pedido, resp) => {
+      const u = new URL(pedido.url, `http://127.0.0.1:${PUERTO_VUELTA}`);
+      resp.setHeader("Content-Type", "text/html; charset=utf-8");
+      if (u.pathname === "/callback") {
+        // la paginita: manda lo que hay después del # a /listo (sin la llave en el historial del navegador)
+        return resp.end(`<!doctype html><meta charset="utf-8"><script>const h=location.hash.slice(1)||location.search.slice(1);history.replaceState(null,"","/callback");location.replace("/listo?"+h);</script>`);
+      }
+      if (u.pathname === "/listo") {
+        const r = await cuentaDesdeVuelta(u.searchParams, estado, usar);
+        resp.end(r.ok ? pagina("¡Listo!", "Tu Discord quedó vinculado. Podés cerrar esta pestaña y volver a T3A app.")
+                      : pagina("No se pudo", r.mensaje || ""));
+        if (r.ok) mostrarVentana();
+        return terminar(r);
+      }
+      resp.statusCode = 404; resp.end("");
+    });
+    const reloj = setTimeout(() => terminar({ ok: false, mensaje: "Pasaron 5 minutos sin respuesta de Discord. Probá de nuevo." }), 5 * 60 * 1000);
+    servidor.on("error", () => terminar({ ok: false, mensaje: `No pude escuchar en el puerto ${PUERTO_VUELTA}: cerrá otra T3A app abierta y probá de nuevo.` }));
+    servidor.listen(PUERTO_VUELTA, "127.0.0.1", () => shell.openExternal(url));
+  });
+}
+ipcMain.handle("discord-cuenta", async (e, accion) => {
+  if (esDelJuego(e)) return null;
+  if (accion === "vincular" || accion === "vincular-navegador") {
+    await traerProximos();
+    return vincularDiscord(accion === "vincular-navegador" ? "navegador" : "app");
+  }
+  if (accion === "desvincular") {
+    ajustes.discordCuenta = null;
+    for (const p of ajustes.perfiles || []) if (p.foto === "discord") p.foto = "";
+    guardarAjustes(); aLosMarcos("ajustes"); interfaz?.webContents.send("ajustes", ajustes);
+    return { ok: true };
+  }
+  return null;
+});
+ipcMain.handle("elegir-foto", async (e) => {
+  if (esDelJuego(e)) return null;
+  const r = await dialog.showOpenDialog(ventana, { title: "Elegí una foto para tu avatar", properties: ["openFile"],
+    filters: [{ name: "Imágenes", extensions: ["png", "jpg", "jpeg", "webp", "gif", "bmp"] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const img = nativeImage.createFromPath(r.filePaths[0]);
+  if (img.isEmpty()) return { ok: false, mensaje: "Esa imagen no se pudo abrir." };
+  const { width: w, height: h } = img.getSize(), lado = Math.min(w, h);
+  const cuadrada = img.crop({ x: Math.floor((w - lado) / 2), y: Math.floor((h - lado) / 2), width: lado, height: lado });  // el centro, cuadrado
+  return { ok: true, foto: cuadrada.resize({ width: 128, height: 128, quality: "best" }).toDataURL() };
+});
+// las fotos para la cancha: la tuya (la del perfil activo) y las del club (/foto), ya bajadas como data: para que el
+// lienzo de Haxball no quede «manchado» (si no, los clips con F9 dejan de andar)
+const fotosBajadas = new Map();
+async function fotoDe(url) {
+  if (!fotosBajadas.has(url)) fotosBajadas.set(url, aDatoUrl(url, 64).catch(() => null));
+  return fotosBajadas.get(url);
+}
+function miFoto() {
+  const p = (ajustes.perfiles || []).find((x) => x.id === ajustes.perfilActivo);
+  const cual = p ? p.foto : (ajustes.discordCuenta ? "discord" : "");
+  if (cual === "propia" && p?.fotoPropia) return p.fotoPropia;
+  if (cual === "discord" && ajustes.discordCuenta?.foto) return ajustes.discordCuenta.foto;
+  return null;
+}
+ipcMain.handle("fotos-cancha", async () => {
+  if (ajustes.fotosCancha === false) return { mia: null, club: {} };
+  await traerProximos();
+  const club = {};
+  for (const f of (datosClub?.fotos || []).slice(0, 200)) {
+    if (!f?.nick || !/^https:\/\/cdn\.discordapp\.com\//.test(f.foto || "")) continue;
+    const dato = await fotoDe(f.foto);
+    if (dato) club[f.nick] = dato;
+  }
+  return { mia: miFoto(), club };
+});
+
+// ---------- silenciar a alguien en el chat (sólo para vos: los demás lo siguen viendo) ----------
+function silenciar(nick, quitar) {
+  const n = String(nick || "").trim().slice(0, 40);
+  if (!n) return;
+  ajustes.silenciados = quitar ? ajustes.silenciados.filter((x) => x !== n) : [...new Set([...ajustes.silenciados, n])];
+  guardarAjustes();
+  aLosMarcos("ajustes", ajustes);
+  interfaz?.webContents.send("ajustes", ajustes);
+}
+
+// ---------- arranque ----------
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  // otra vez abierto (doble clic, o una tarea del clic derecho en la barra de tareas): se usa la que ya está
+  app.on("second-instance", (e, argv) => { if (process.env.RIVERHAX_DEBUG) console.log("[segunda]", argv.join(" ")); if (tareaDe(argv)) hacerTarea(argv); else mostrarVentana(); });
+  app.whenReady().then(async () => {
+    configurarDiscord();
+    ponerArranque();
+    if (ajustes.arrancarConWindows) crearBandeja();
+    const tarea = tareaDe(process.argv);
+    const soloBandeja = process.argv.includes("--bandeja") && bandeja;
+    if (tarea === "pagina" || tarea === "bot") {  // desde la barra de tareas, sin T3A app abierto
+      await hacerTarea(process.argv);
+      if (!bandeja) return app.quit();
+    } else if (!soloBandeja) {
+      crearVentana();
+      if (tarea) hacerTarea(process.argv);
+    }
+    traerProximos().then(revisarAvisos);
+    setInterval(traerProximos, 5 * 60 * 1000);
+    setInterval(revisarAvisos, 30 * 1000);
+    setInterval(pintarEstadoBot, 10 * 1000);
+    if (arranqueVideo.volvio) guardarAjustes();
+    if (arranqueVideo.interruptores.length) { video.probar(MARCA_VIDEO); setTimeout(() => video.anduvo(MARCA_VIDEO), 20000); }
+    setTimeout(buscarActualizaciones, 15 * 1000);  // al rato de abrir, y después cada 6 horas
+    if (process.env.RIVERHAX_CARTEL) setTimeout(() => { avisarActualizacion({ estado: "disponible", nueva: process.env.RIVERHAX_CARTEL }); ofrecerActualizacion(true); }, 6000);  // sólo para probar
+    setInterval(buscarActualizaciones, 6 * 3600 * 1000);
+  });
+  let saliendo = false;
+  app.on("before-quit", (e) => {
+    video.anduvo(MARCA_VIDEO);  // se cerró bien
+    presencia.cerrar();
+    if (ventanaSala && !saliendo) {  // primero se guarda la rec de la sala
+      e.preventDefault();
+      saliendo = true;
+      cerrarSala().finally(() => app.quit());
+    }
+  });
+  app.on("window-all-closed", () => { if (!bandeja) app.quit(); });
+}

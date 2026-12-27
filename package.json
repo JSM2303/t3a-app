@@ -1,0 +1,81 @@
+{
+  "name": "t3a-app",
+  "productName": "T3A app",
+  "version": "0.1.0",
+  "description": "T3A app",
+  "main": "main.js",
+  "author": "T3A",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "armar": "electron-builder --win nsis --publish never",
+    "publicar": "electron-builder --win nsis --publish always"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "app.t3a.haxball",
+    "productName": "T3A app",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "discord.js",
+      "preload-interfaz.js",
+      "preload-juego.js",
+      "preload-sala.js",
+      "anfitrion.js",
+      "interfaz.html",
+      "recursos/**",
+      "entrenar.js",
+      "entrenar_motor.js",
+      "entrenar.html",
+      "preload-entrenar.js",
+      "vendor/**",
+      "ajustes_haxball.js",
+      "ajustes_perfil.js",
+      "buscar_ajustes.js",
+      "inicio.css",
+      "pantallas.css",
+      "inicio.js",
+      "parches_juego.js",
+      "capa_sala.js",
+      "cantos.js",
+      "estadio.js",
+      "camisetas.js",
+      "teclas.js",
+      "mapas.js",
+      "video.js",
+      "color_tema.js",
+      "entrenador_ia.js",
+      "ia/**"
+    ],
+    "asarUnpack": [
+      "ia/**",
+      "vendor/haxball-api.js"
+    ],
+    "win": {
+      "icon": "recursos/icono.ico",
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "artifactName": "T3A-app-Setup-${version}.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "T3A app",
+      "installerIcon": "recursos/icono.ico",
+      "uninstallerIcon": "recursos/icono.ico"
+    }
+  },
+  "dependencies": {
+    "mp4-muxer": "^5.2.2",
+    "electron-updater": "^6.6.2"
+  },
+  "repository": "https://github.com/JSM2303/t3a-app"
+}

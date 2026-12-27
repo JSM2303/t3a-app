@@ -1,0 +1,44 @@
+# Repo público t3a-app: cuando llega una etiqueta v1.2.3 (la crea el repo privado al subir la versión),
+# GitHub arma el instalador en Windows y lo publica en Releases. De ahí se actualiza sola la app de cada uno.
+name: Armar T3A app
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  armar:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      # se arma sin publicar y después se sube todo junto a una release ya publicada: si lo sube electron-builder,
+      # la deja como borrador (y a veces en dos), y así la actualización sola no la encuentra
+      - run: npm run armar
+      - name: Publicar en Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $v = node -p "require('./package.json').version"
+          $archivos = @(Get-ChildItem dist -File | Where-Object { $_.Name -like '*.exe' -or $_.Name -like '*.blockmap' -or $_.Name -eq 'latest.yml' } | ForEach-Object { $_.FullName })
+          if ($archivos.Count -lt 3) { throw "Faltan archivos en dist: $($archivos -join ', ')" }
+          # borradores de esta versión que dejaron intentos anteriores (la actualización sola no ve los borradores)
+          $borradores = gh api "repos/${{ github.repository }}/releases" --jq '.[] | select(.draft) | [.id, .tag_name] | @tsv'
+          foreach ($linea in $borradores) {
+            $id, $tag = $linea -split "`t"
+            if ($tag -eq "v$v") { gh api -X DELETE "repos/${{ github.repository }}/releases/$id" | Out-Null }
+          }
+          gh api "repos/${{ github.repository }}/releases/tags/v$v" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload "v$v" @archivos --clobber
+          } else {
+            gh release create "v$v" @archivos --title "T3A app $v" --notes "T3A app $v" --latest
+          }
+          if ($LASTEXITCODE -ne 0) { throw "No pude publicar la release" }

@@ -1,0 +1,19 @@
+// Lo que la cancha de Entrenar (entrenar.html) puede pedirle a la app: empezar, mandar tus teclas, pausar y salir.
+const { contextBridge, ipcRenderer } = require("electron");
+
+contextBridge.exposeInMainWorld("entrenador", {
+  empezar: (cfg) => ipcRenderer.invoke("entrenar-empezar", cfg),
+  preferencias: () => ipcRenderer.invoke("entrenar-preferencias"),
+  recursos: () => ipcRenderer.invoke("entrenar-recursos"),
+  mapas: (archivo) => ipcRenderer.invoke("entrenar-mapas", archivo),
+  archivosHaxball: () => ipcRenderer.invoke("entrenar-archivos-haxball"),
+  iaPC: (accion) => ipcRenderer.invoke("entrenar-ia-pc", accion),
+  alCambiarIaPC: (fn) => ipcRenderer.on("entrenar-ia-pc-estado", (e, est) => fn(est)),
+  atajo: (tecla) => ipcRenderer.send("entrenar-atajo", tecla),
+  fuentePropia: () => ipcRenderer.invoke("fuente-propia", "leer"),
+  teclas: (n) => ipcRenderer.send("entrenar-teclas", n),
+  pausa: (si) => ipcRenderer.send("entrenar-pausa", si),
+  parar: () => ipcRenderer.send("entrenar-parar"),
+  salir: () => ipcRenderer.send("entrenar-salir"),
+  alCuadro: (fn) => ipcRenderer.on("entrenar-cuadro", (e, c) => fn(c)),
+});

@@ -1,0 +1,2233 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src file: 'self'; img-src 'self' data: https://cdn.discordapp.com; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self'">
+<title>T3A app</title>
+<style>
+.filtros-salas{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.filtros-salas input{flex:1;min-width:180px;padding:10px 12px;border-radius:10px;border:1px solid var(--linea);background:var(--tarjeta);color:var(--blanco);font:inherit}
+.chips-salas{display:flex;gap:4px}
+.paises-salas{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 10px}
+.paises-salas .chip{padding:4px 8px;font-size:12px}
+.tabla-salas{border-radius:14px;background:var(--fondo);box-shadow:0 3px 0 #000;max-height:52vh;overflow-y:auto;scrollbar-width:thin}
+.sala-fila{display:grid;grid-template-columns:28px minmax(0,1fr) 120px 70px 22px;gap:10px;align-items:center;width:100%;padding:9px 14px;text-align:left;
+  border-bottom:1px solid var(--linea);font:inherit;color:inherit;background:none}
+.sala-fila:hover{background:var(--tarjeta)}
+.sala-fila .nom{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.sala-fila .jug{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--gris)}
+.sala-fila .jug i{flex:1;height:5px;border-radius:3px;background:var(--linea);overflow:hidden}
+.sala-fila .jug i b{display:block;height:100%;background:var(--verde)}
+.sala-fila.llena .jug i b{background:var(--rojo);color:var(--sobre-rojo)}
+.sala-fila .km{font-size:12px;color:var(--gris);text-align:right}
+.sala-fila .candado{opacity:.7}
+/* lo escondido se esconde siempre, aunque su clase le ponga display (pasaba con la fila del link de la sala) */
+[hidden]{display:none!important}
+@font-face{font-family:"Barlow Condensed";font-weight:800;src:url("recursos/BarlowCondensed-800.ttf")}
+@font-face{font-family:"Barlow Condensed";font-weight:600;src:url("recursos/BarlowCondensed-600.ttf")}
+@font-face{font-family:"T3A";font-weight:100 900;size-adjust:84%;src:url("recursos/RiverCamp.ttf")}
+@font-face{font-family:"Oswald River";font-weight:200 700;src:url("recursos/oswald-latin-wght-normal.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Oswald River";font-weight:200 700;src:url("recursos/oswald-latin-ext-wght-normal.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+:root{
+  --f-titulos:"Oswald River","Barlow Condensed",sans-serif; --f-menu:"Oswald River","Barlow Condensed",sans-serif;
+  --negro:#120304; --fondo:#1c0608; --tarjeta:#25090c; --tarjeta2:#2e0d10; --linea:#381114;
+  --rojo:#a5121a; --rojo2:#7a0a0f; --rojo-rgb:165,18,26; --sobre-rojo:#fff; --riel-rojo:#750a0e; --blanco:#f3e6cc; --gris:#9b9ea6; --gris2:#7f838c;
+  --verde:#23a559; --ambar:#f0b232; --riel:0px; --barra:56px; --panel:400px; --r:12px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:transparent;overflow:hidden;color:var(--blanco);
+  font:14px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:2px solid var(--rojo);outline-offset:2px}
+.titulo{font-family:var(--f-titulos);font-weight:800;letter-spacing:.2px}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.lleno{fill:currentColor;stroke:none}
+
+/* ---------- barra de arriba ---------- */
+.riel{position:fixed;left:0;right:0;top:0;height:var(--barra);background:var(--negro);display:flex;flex-direction:row;align-items:stretch;
+  padding:0 10px 0 14px;gap:2px;border-bottom:1px solid #000;z-index:3}
+.escudo{display:flex;align-items:center;gap:10px;margin-right:14px;padding-right:18px;position:relative}
+.escudo::after{content:"";position:absolute;right:0;top:8px;bottom:8px;width:9px;background:var(--rojo);transform:skewX(-22deg)}
+.escudo img{width:34px;height:34px}
+.escudo b{font:800 22px/1 var(--f-titulos);letter-spacing:.4px;white-space:nowrap}
+.version-riel{align-self:center;margin:0 14px 0 2px;font-size:10.5px;color:var(--gris2);letter-spacing:.2px;font-variant-numeric:tabular-nums}
+.nav{position:relative;height:var(--barra);padding:0 14px;border-radius:0;display:flex;align-items:center;gap:8px;color:var(--gris);
+  font:700 16px var(--f-titulos);letter-spacing:.6px;text-transform:uppercase;transition:background .15s,color .15s}
+.nav svg{width:19px;height:19px}
+.nav:hover{background:var(--tarjeta);color:var(--blanco)}
+.nav.activo{color:var(--blanco);background:var(--tarjeta)}
+.nav.activo::before{content:"";position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--rojo)}
+.nav .punto{position:absolute;right:6px;top:12px;width:10px;height:10px;border-radius:50%;border:2px solid var(--negro);background:var(--gris2)}
+.nav.solo-icono{padding:0 16px}
+@media (max-width:1100px){.nav .txt{display:none}.escudo b{display:none}}
+.espacio{flex:1}
+.punto.conectado{background:var(--verde)}.punto.prendiendo,.punto.reconectando{background:var(--ambar)}
+.punto.caido,.punto.error{background:var(--rojo);color:var(--sobre-rojo)}.punto.viejo{background:var(--ambar)}
+
+/* ---------- panel ---------- */
+.fondo-panel{position:fixed;left:0;right:0;bottom:0;top:var(--barra);z-index:1}
+.fondo-panel[hidden]{display:none}
+.panel{position:fixed;left:0;top:var(--barra);bottom:0;width:var(--panel);background:var(--fondo);border-right:1px solid #000;
+  display:flex;flex-direction:column;box-shadow:12px 0 32px rgba(0,0,0,.45);z-index:2}
+.panel[hidden]{display:none}
+.cabeza{position:relative;padding:26px 24px 16px;overflow:hidden;flex:none}
+.cabeza::after{content:"";position:absolute;top:-30px;right:28px;width:22px;height:140px;background:var(--rojo);transform:skewX(-33deg);opacity:.95}
+.cabeza h2{margin:0;font:800 38px/1 var(--f-titulos)}
+.cabeza p{margin:6px 0 0;color:var(--gris);max-width:30ch}
+.cerrar{position:absolute;top:18px;right:62px;width:34px;height:34px;border-radius:8px;color:var(--gris);display:grid;place-items:center;z-index:1}
+.cerrar:hover{background:var(--tarjeta);color:var(--blanco)}
+.maximizar{position:absolute;top:18px;right:100px;width:34px;height:34px;border-radius:8px;color:var(--gris);display:grid;place-items:center;z-index:1}
+.maximizar:hover{background:var(--tarjeta);color:var(--blanco)}
+.maximizar svg{width:18px;height:18px}
+.maximizar .chico,.panel.max .maximizar .grande{display:none}.panel.max .maximizar .chico{display:block}
+/* los paneles que se abren desde los botones de la derecha (tu perfil, T3A bot, Ajustes) salen de la derecha */
+.panel.derecha{left:auto;right:0;border-right:0;border-left:1px solid #000;box-shadow:-12px 0 32px rgba(0,0,0,.45)}
+body.panel-der .aviso{left:auto;right:24px}
+.cuerpo{flex:1;overflow-y:auto;padding:6px 24px 28px;scrollbar-width:thin;scrollbar-color:var(--linea) transparent}
+.cantos-lista{list-style:none;margin:8px 0 0;padding:0;max-height:300px;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--linea) transparent}
+.cantos-lista li{display:flex;align-items:center;gap:10px;min-height:36px}
+.cantos-lista button{flex:1;text-align:left;padding:7px 10px;border-radius:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--blanco)}
+.cantos-lista button:hover,.cantos-lista button.suena{background:var(--tarjeta2)}
+.cantos-lista button.suena{color:var(--rojo)}
+.cantos-lista input{accent-color:var(--rojo);width:17px;height:17px}
+.seccion{display:none}.seccion.activa{display:block}
+h3{margin:22px 0 10px;font:600 20px/1.1 var(--f-titulos);display:flex;align-items:center;gap:8px}
+h3 .cuenta{color:var(--gris2);font-size:16px}
+h3 .acc{margin-left:auto;font:600 13px "Segoe UI",system-ui,sans-serif}
+.tarjeta{background:var(--tarjeta);border-radius:var(--r);padding:16px}
+.nota{color:var(--gris);font-size:12.5px}
+
+.btn{height:36px;padding:0 14px;border-radius:9px;background:var(--tarjeta2);display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.btn:hover{background:#3a1215}
+.btn.rojo{background:var(--rojo);font-weight:600;color:var(--sobre-rojo)}.btn.rojo:hover{background:var(--rojo2)}
+.btn.chico{height:30px;padding:0 10px;font-size:13px}
+.btn[disabled]{opacity:.4;cursor:default}
+.btn[hidden]{display:none}
+.btn svg{width:17px;height:17px}
+.fila-btns{display:flex;gap:8px;flex-wrap:wrap}
+.campo{display:flex;gap:8px}
+.campo input,.entrada{flex:1;min-width:0;height:40px;border-radius:9px;border:1px solid var(--linea);background:var(--negro);padding:0 12px}
+.campo input::placeholder,.entrada::placeholder{color:var(--gris2)}
+
+/* interruptores */
+.opcion{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid var(--linea);cursor:pointer}
+.opcion:last-child{border-bottom:0}
+.opcion .txt{flex:1}.opcion b{display:block;font-weight:600}.opcion small{display:block;color:var(--gris);font-size:12.5px;margin-top:2px}
+.switch{position:relative;width:40px;height:23px;flex:none;margin-top:1px}
+.switch input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.switch span{position:absolute;inset:0;border-radius:12px;background:#4a1c1f;transition:background .15s}
+.switch span::after{content:"";position:absolute;left:3px;top:3px;width:17px;height:17px;border-radius:50%;background:#fff;transition:transform .15s}
+.switch input:checked+span{background:var(--rojo);color:var(--sobre-rojo)}
+.switch input:checked+span::after{transform:translateX(17px)}
+.switch input:focus-visible+span{outline:2px solid var(--blanco);outline-offset:2px}
+input[type=range]{accent-color:var(--rojo);width:100%}
+
+/* gráficos */
+.presets{display:grid;gap:8px}
+.preset{display:flex;align-items:center;gap:12px;text-align:left;width:100%;padding:13px 14px;border-radius:var(--r);background:var(--tarjeta);border:1.5px solid transparent}
+.preset:hover{background:var(--tarjeta2)}
+.preset[aria-pressed=true]{border-color:var(--rojo);background:var(--tarjeta2)}
+.preset .marca{width:14px;height:14px;border-radius:50%;border:2px solid var(--gris2);flex:none}
+.preset[aria-pressed=true] .marca{border-color:var(--rojo);background:radial-gradient(circle,var(--rojo) 45%,transparent 50%)}
+.preset b{display:block;font:600 19px/1.1 var(--f-titulos)}
+.preset small{color:var(--gris);font-size:12.5px}
+.reiniciar{display:none;align-items:center;gap:10px;margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(var(--rojo-rgb),.12);border:1px solid rgba(var(--rojo-rgb),.4);font-size:13px}
+.reiniciar.visible{display:flex}
+.reiniciar span{flex:1}
+
+/* jugar */
+.proximo{position:relative;overflow:hidden;border-radius:16px;padding:16px 18px;margin-bottom:18px;background:#120304;border:1px solid var(--linea)}
+.proximo::after{content:"";position:absolute;top:-20px;bottom:-20px;right:34px;width:26px;background:var(--rojo);transform:skewX(-33deg)}
+.proximo .que{position:relative;z-index:1;color:var(--gris);font-size:12.5px}
+.proximo .vs{position:relative;z-index:1;font:800 30px/1.05 var(--f-titulos);margin:4px 0 6px;padding-right:60px}
+.proximo .cuando{position:relative;z-index:1;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.proximo .falta{font:600 18px var(--f-titulos);color:var(--sobre-rojo);background:var(--rojo);padding:1px 8px;border-radius:5px}
+.estado-discord.bien{color:var(--verde)}.estado-discord.mal{color:#ff6b73}
+.lista{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.lista li{display:flex;align-items:center;gap:10px;padding:6px 6px 6px 12px;border-radius:10px;background:var(--tarjeta);min-height:42px}
+.lista li:hover{background:var(--tarjeta2)}
+.lista li.vacia{background:none;padding:2px 0;min-height:0}
+.lista .ico{color:var(--gris2);display:grid}
+.lista .nom{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lista .nom.click{cursor:pointer}
+.salas li .nom small{color:var(--gris2);margin-left:6px}
+.estrella,.quitar{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--gris2);flex:none}
+.estrella:hover,.quitar:hover{color:var(--blanco);background:#3a1215}
+.estrella svg,.quitar svg{width:17px;height:17px}
+.estrella[aria-pressed=true]{color:var(--rojo)}.estrella[aria-pressed=true] svg{fill:currentColor}
+
+/* river bot */
+.estado-bot{display:flex;align-items:center;gap:14px}
+.estado-bot .grande{width:16px;height:16px;border-radius:50%;background:var(--gris2);flex:none;box-shadow:0 0 0 5px rgba(255,255,255,.04)}
+.estado-bot .grande.conectado{background:var(--verde);box-shadow:0 0 0 5px rgba(35,165,89,.18)}
+.estado-bot .grande.prendiendo,.estado-bot .grande.reconectando,.estado-bot .grande.viejo{background:var(--ambar);box-shadow:0 0 0 5px rgba(240,178,50,.15)}
+.estado-bot .grande.caido,.estado-bot .grande.error{background:var(--rojo);box-shadow:0 0 0 5px rgba(var(--rojo-rgb),.18);color:var(--sobre-rojo)}
+.estado-bot b{display:block;font:800 28px/1 var(--f-titulos)}
+.estado-bot small{color:var(--gris)}
+.aviso-bot{margin:14px 0 0;padding:10px 12px;border-radius:10px;background:rgba(var(--rojo-rgb),.12);color:#ffb3b8;font-size:13px;line-height:1.4}
+.aviso-bot.esperando{background:rgba(240,178,50,.12);color:#ffe2a6}
+.carpeta-bot{display:flex;align-items:center;gap:10px}
+.carpeta-bot span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--gris);font-size:13px;direction:rtl;text-align:left}
+.grilla{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.grilla .btn{justify-content:center}
+
+/* sala */
+.modos{display:grid;gap:8px}
+.campos{display:grid;gap:12px}
+.campos label{display:grid;gap:6px;font-size:13px;color:var(--gris)}
+.campos label[hidden]{display:none}
+.campos label.opcion{display:flex;color:var(--blanco);font-size:14px}
+.campos .entrada{width:100%;color:var(--blanco)}
+.fila-campos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+select.entrada{appearance:none;background:var(--negro) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%239b9ea6' fill='none' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 12px center}
+
+/* perfiles */
+.perfiles{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.perfiles li{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:var(--tarjeta);border:1.5px solid transparent;cursor:pointer}
+.perfiles li:hover{background:var(--tarjeta2)}
+.perfiles li.elegido{border-color:var(--rojo);background:var(--tarjeta2)}
+.perfiles .ava{width:38px;height:38px;font-size:14px}
+.perfiles .datos{flex:1;min-width:0}
+.perfiles .datos b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.perfiles .datos small{display:block;color:var(--gris);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.perfiles .activo{flex:none;padding:2px 8px;border-radius:9px;background:rgba(35,165,89,.16);color:color-mix(in srgb,#23a559 50%,var(--blanco));font:700 11px "Segoe UI",sans-serif;letter-spacing:.8px}
+.perfiles li.vacia{cursor:default;background:none;border:0;padding:2px 0}
+.acciones-perfil{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+.acciones-perfil .btn{justify-content:center}
+.btn.peligro{color:#ff6b73}.btn.peligro.seguro{background:var(--rojo);color:var(--sobre-rojo)}
+
+/* ajustes: más ancho, con los temas a la izquierda (como los ajustes de Discord) */
+.panel.ancho{width:min(700px,calc(100vw - 32px))}
+.ajustes{display:grid;grid-template-columns:158px minmax(0,1fr);gap:22px;align-items:start}
+.cats{position:sticky;top:0;display:flex;flex-direction:column;gap:2px;padding-top:2px}
+.cats button{display:flex;align-items:center;gap:10px;height:38px;padding:0 12px;border-radius:9px;color:var(--gris);font:600 14px "Segoe UI",sans-serif;text-align:left;white-space:nowrap}
+.cats button svg{width:17px;height:17px}
+.cats button:hover{background:var(--tarjeta);color:var(--blanco)}
+.cats button[aria-selected=true]{background:var(--tarjeta2);color:var(--blanco);box-shadow:inset 3px 0 0 var(--rojo)}
+.cats button[hidden]{display:none}
+.cats hr{border:0;border-top:1px solid var(--linea);margin:8px 6px}
+.cat{display:none}.cat.activa{display:block}
+.hx-aplicar{position:sticky;bottom:0;margin-top:14px}
+.hx-aplicar .barra-hx{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--tarjeta2);border:1px solid var(--rojo);font-size:13px;box-shadow:0 -10px 24px rgba(0,0,0,.35)}
+.hx-aplicar .barra-hx span{flex:1}
+.hx-valor{font-weight:600;color:color-mix(in srgb,var(--rojo) 55%,var(--blanco));margin-left:4px}
+.hx-accion{display:grid;grid-template-columns:96px 1fr;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--linea)}
+.hx-accion:last-child{border-bottom:0}
+.hx-accion b{font-size:14px}
+.hx-tecla{display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 10px;border-radius:7px;background:var(--negro);border:1px solid var(--linea);font:600 12px "Segoe UI",sans-serif}
+.hx-tecla button{width:18px;height:18px;border-radius:5px;color:var(--gris);line-height:1}
+.hx-tecla button:hover{background:var(--rojo);color:var(--sobre-rojo)}
+.hx-mas{padding:4px 10px;border-radius:7px;border:1px dashed var(--gris2);color:var(--gris);font-size:12px}
+.hx-mas.esperando{border-style:solid;border-color:var(--rojo);color:var(--blanco);animation:latido 1s infinite}
+@keyframes latido{50%{background:rgba(var(--rojo-rgb),.2)}}
+/* panel agrandado (el botón de al lado de la X): ocupa toda la ventana, con el contenido al medio */
+.panel.max{left:0;right:0;width:auto;border:0;box-shadow:none}
+.panel.max .cabeza,.panel.max .cuerpo{padding-left:max(24px,calc(50% - 470px));padding-right:max(24px,calc(50% - 470px))}
+.panel.max .cabeza p{max-width:none}
+.panel.max .ajustes{grid-template-columns:190px minmax(0,1fr);gap:34px}
+.cat>h3:first-child{margin-top:4px}
+@media (max-width:760px){
+  .ajustes{grid-template-columns:1fr;gap:12px}
+  .cats{flex-direction:row;overflow-x:auto;background:var(--fondo);z-index:1;padding-bottom:6px;scrollbar-width:none}
+  .cats hr{display:none}
+}
+
+/* bienvenida (la primera vez que abrís la app) */
+.bienvenida{position:fixed;inset:0;z-index:19;display:grid;place-items:center;background:rgba(0,0,0,.66)}
+.bienvenida[hidden]{display:none}
+.caja-bien{position:relative;overflow:hidden;width:min(560px,calc(100vw - 40px));padding:30px 30px 24px;border-radius:18px;background:var(--fondo);border:1px solid var(--linea);box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.caja-bien::after{content:"";position:absolute;top:-40px;right:46px;width:30px;height:190px;background:var(--rojo);transform:skewX(-33deg)}
+.caja-bien h2{position:relative;z-index:1;margin:0;font:800 40px/1 var(--f-titulos)}
+.caja-bien>p{position:relative;z-index:1;margin:8px 0 18px;color:var(--gris);max-width:36ch}
+.presets+.tarjeta{margin-top:12px}
+.pasos{list-style:none;margin:0 0 22px;padding:0;display:grid;gap:10px}
+.pasos li{display:flex;gap:14px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:var(--tarjeta)}
+.pasos svg{width:22px;height:22px;color:var(--rojo);margin-top:1px}
+.pasos b{display:block;font-weight:600}.pasos small{display:block;color:var(--gris);font-size:12.5px;margin-top:2px}
+
+/* tu perfil en la barra y la cuenta de Discord */
+.yo{display:flex;align-items:center;gap:9px;margin:0 6px;padding:0 12px 0 8px;height:40px;align-self:center;border-radius:20px;
+  background:var(--tarjeta);font:600 13.5px "Segoe UI",sans-serif;color:var(--blanco);max-width:220px}
+.yo:hover{background:var(--tarjeta2)}
+.riel button:focus{outline:none}
+.riel button:focus-visible{box-shadow:inset 0 0 0 2px var(--rojo)}
+.yo #yoNombre{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ava{width:30px;height:30px;box-sizing:border-box;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:var(--negro);
+  border:2px solid var(--linea);font:900 11px/1 'Arial Black','Arial Bold',Gadget,sans-serif;letter-spacing:0;text-align:center;overflow:hidden;white-space:nowrap}
+.ava img{width:100%;height:100%;object-fit:cover}
+.ava.grande{width:58px;height:58px;font-size:20px}
+.cuenta-discord{display:flex;align-items:center;gap:12px;padding:12px 14px;margin-bottom:12px;border-radius:12px;background:#5865f21f;border:1px solid #5865f255}
+.cuenta-discord .ava{width:40px;height:40px;border-color:#5865f2}
+.cuenta-discord .txt{flex:1;min-width:0}
+.cuenta-discord .txt>b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cuenta-discord small b{color:var(--blanco)}
+.cuenta-discord small{display:block;color:var(--gris);font-size:12px;line-height:1.4}
+.cuenta-discord .btn.discord,.amigos .btn.discord{color:#fff;background:#4e5ae0;font-weight:600}.cuenta-discord .btn.discord:hover{background:#4752c4}
+.campo-foto{display:flex;align-items:center;gap:14px}
+.campo-foto .elegir{margin-top:6px}
+
+/* ajustes */
+kbd{display:inline-block;min-width:30px;text-align:center;padding:2px 6px;border-radius:5px;background:var(--tarjeta2);border-bottom:2px solid #000;font:600 12px "Segoe UI",sans-serif}
+.atajos{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center;color:var(--gris)}
+textarea.entrada{display:block;width:100%;height:auto;padding:8px 12px;resize:vertical;line-height:1.5}
+.clave{display:flex;gap:8px;align-items:center}
+.clave code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--negro);border:1px solid var(--linea);
+  border-radius:8px;padding:6px 10px;font:12px Consolas,monospace;color:var(--gris)}
+.temas{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tema{display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:var(--r);background:var(--tarjeta);border:1.5px solid transparent;text-align:left}
+.tema:hover{background:var(--tarjeta2)}
+.tema[aria-pressed=true]{border-color:var(--rojo)}
+.tema .muestra{height:34px;border-radius:7px;display:flex;overflow:hidden;border:1px solid #000}
+.tema .muestra i{display:block}
+.tema b{font:600 17px/1 var(--f-titulos)}
+
+/* temas de la interfaz */
+body[data-tema=carbon]{--negro:#25090c;--fondo:#2b0b0e;--tarjeta:#381114;--tarjeta2:#46181b;--linea:#4d1e21}
+/* Claro: el mismo diseño con fondo blanco (y el Inicio de día) */
+body[data-tema=claro]{--negro:#ffffff;--fondo:#f5ead3;--tarjeta:#ffffff;--tarjeta2:#eadbbd;--linea:#dccba9;--blanco:#1c0608;--gris:#4a4c53;--gris2:#8a8c93}
+body[data-tema=claro] .riel{border-bottom-color:#dccba9;box-shadow:0 2px 12px rgba(0,0,0,.06)}
+body[data-tema=claro] .panel{box-shadow:0 12px 40px rgba(0,0,0,.18)}
+body[data-tema=rojo] .riel{background:var(--riel-rojo);border-bottom-color:color-mix(in srgb,var(--riel-rojo) 62%,#000)}
+body[data-tema=rojo] .escudo::after{background:#fff}
+body[data-tema=rojo] .nav{color:rgba(255,255,255,.78)}
+body[data-tema=rojo] .nav:hover,body[data-tema=rojo] .nav.activo{background:rgba(0,0,0,.24);color:#fff}
+body[data-tema=rojo] .nav.activo::before{background:#fff}
+body[data-tema=rojo] .nav .punto{border-color:var(--riel-rojo)}
+body[data-tema=rojo] .nav.activo{background:rgba(0,0,0,.24)}
+
+/* aviso */
+.aviso{position:fixed;left:24px;bottom:22px;width:calc(var(--panel) - 48px);padding:11px 14px;border-radius:10px;
+  background:#26262b;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.5);transform:translateY(12px);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:5}
+.aviso.visible{opacity:1;transform:none}
+/* ---------- el cartel de versión nueva ---------- */
+.cartel-act{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:rgba(0,0,0,.62)}
+/* visor de clips */
+.visor{position:fixed;inset:0;z-index:15;display:grid;place-items:center;background:rgba(0,0,0,.66);backdrop-filter:blur(3px)}
+.visor[hidden]{display:none}
+.caja-visor{width:min(1040px,94vw);height:min(880px,90vh);display:flex;flex-direction:column;background:var(--fondo);border:1px solid #000;
+  border-top:3px solid var(--rojo);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6);overflow:hidden}
+.cabeza-visor{display:flex;align-items:center;gap:16px;padding:16px 18px 0 22px;border-bottom:1px solid var(--linea);flex:none;flex-wrap:wrap}
+.cabeza-visor h2{margin:0 6px 10px 0;font:800 32px/1 var(--f-titulos)}
+.pestanas-visor{display:flex;gap:4px;align-self:flex-end}
+.pestanas-visor button{padding:8px 12px 10px;font:600 17px var(--f-titulos);letter-spacing:.3px;color:var(--gris);border-bottom:2px solid transparent;margin-bottom:-1px}
+.pestanas-visor button:hover{color:var(--blanco)}
+.pestanas-visor button[aria-selected=true]{color:var(--blanco);border-bottom-color:var(--rojo)}
+.pestanas-visor b{font:600 12px "Segoe UI",sans-serif;color:var(--rojo);margin-left:6px}
+.cabeza-visor .espacio{flex:1}
+.cabeza-visor .nota,.cabeza-visor .btn{margin-bottom:10px}
+.cerrar-visor{width:36px;height:36px;border-radius:9px;display:grid;place-items:center;color:var(--gris);margin-bottom:10px}
+.cerrar-visor:hover{background:var(--tarjeta2);color:var(--blanco)}
+.cuerpo-visor{flex:1;overflow-y:auto;padding:18px 22px 22px;display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:14px;align-content:start;
+  scrollbar-width:thin;scrollbar-color:var(--linea) transparent}
+.clip{background:var(--tarjeta);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.clip .arriba{display:flex;align-items:center;gap:10px}
+.clip .arriba svg{color:var(--rojo);flex:none}
+.clip .arriba b{display:block;font:800 19px/1 var(--f-titulos)}
+.clip .arriba small{display:block;color:var(--gris2);font-size:12px;margin-top:3px}
+.clip video{width:100%;aspect-ratio:16/9;border-radius:10px;background:#000;display:block}
+.clip .acciones{display:flex;gap:8px}
+.clip .acciones .btn.peligro{margin-left:auto}
+.visor-vacio{grid-column:1/-1;display:grid;place-items:center;text-align:center;padding:80px 20px;color:var(--gris)}
+.visor-vacio b{display:block;font:800 26px var(--f-titulos);color:var(--blanco);margin-bottom:6px}
+.cartel-act[hidden]{display:none}
+.caja-act{width:min(400px,calc(100vw - 40px));padding:28px 26px 22px;border-radius:16px;background:var(--fondo);
+  border:1px solid var(--linea);box-shadow:0 24px 60px rgba(0,0,0,.6);text-align:center}
+.caja-act img{width:76px;height:76px;margin-bottom:12px}
+.caja-act h2{margin:0 0 6px;font:800 28px/1.05 var(--f-titulos)}
+.caja-act p{margin:0 0 4px;font-size:14.5px;line-height:1.45}
+.caja-act small{display:block;color:var(--gris);font-size:12.5px;margin-bottom:18px}
+.caja-act .fila-btns{justify-content:center}
+.barra-act{height:6px;border-radius:3px;background:var(--tarjeta2);overflow:hidden;margin:4px 0 18px}
+.barra-act span{display:block;height:100%;width:0;background:var(--rojo);transition:width .3s;color:var(--sobre-rojo)}
+.barra-act[hidden]{display:none}
+.elegir{display:flex;flex-wrap:wrap;gap:6px}
+.chip{padding:7px 11px;border-radius:999px;background:var(--negro);border:1.5px solid var(--linea);font-size:13px}
+.chip:hover{background:var(--tarjeta2)}
+.chip[aria-pressed=true]{border-color:var(--rojo);background:var(--tarjeta2)}
+.opcion-col{display:block;padding:12px 0;border-bottom:1px solid var(--linea)}
+.opcion-col:last-child{border-bottom:0}
+.opcion-col .txt{display:block;margin-bottom:8px}
+.opcion-col .txt b{display:block;font-size:14px}
+.opcion-col .txt small{color:var(--gris);font-size:12.5px}
+
+/* ---------- movimiento: los paneles entran, la banda cruza, lo que se toca responde ---------- */
+.panel{animation:entrar-izq .26s cubic-bezier(.2,.8,.2,1)}
+.panel.derecha{animation-name:entrar-der}
+.panel.max{animation:none}
+.panel .cabeza::after{animation:cruza-banda .55s .06s cubic-bezier(.2,.8,.2,1) both}
+.panel .cabeza h2,.panel .cabeza p{animation:subir .4s .08s cubic-bezier(.2,.8,.2,1) both}
+.panel .cabeza p{animation-delay:.14s}
+.seccion.activa{animation:aparecer .22s ease both}
+/* las listas se redibujan al marcar una favorita: esas no se animan, para que no parpadeen */
+.preset,.clip,.tarjeta,.proximo{animation:subir .32s cubic-bezier(.2,.8,.2,1) both}
+.preset:nth-child(2){animation-delay:.04s}.preset:nth-child(3){animation-delay:.08s}.preset:nth-child(4){animation-delay:.12s}
+.clip:nth-child(2){animation-delay:.05s}.clip:nth-child(3){animation-delay:.1s}.clip:nth-child(n+4){animation-delay:.14s}
+.nav.activo::before{animation:subrayar .3s cubic-bezier(.2,.8,.2,1) both}
+.btn,.chip,.preset,.lista li,.estrella,.quitar,.cerrar,.maximizar{transition:background .15s,border-color .15s,color .15s,transform .12s}
+.btn:active,.chip:active,.nav:active,.preset:active,.estrella:active,.quitar:active{transform:scale(.96)}
+.btn.rojo{box-shadow:0 6px 16px -10px rgba(var(--rojo-rgb),.9)}
+.btn.rojo:hover{box-shadow:0 8px 20px -10px rgba(var(--rojo-rgb),1)}
+.lista li:hover{transform:translateX(2px)}
+.estrella[aria-pressed=true] svg{animation:latido .35s cubic-bezier(.3,1.6,.5,1)}
+.estado-bot .grande.conectado,.nav .punto.conectado{animation:pulso 2.4s ease-out infinite}
+.proximo .falta{animation:subir .4s .15s both}
+.caja-act,.caja-visor{animation:abrir-caja .28s cubic-bezier(.2,.8,.2,1)}
+.visor,.cartel-act{animation:aparecer .2s ease}
+.fondo-panel:not([hidden]){animation:aparecer .2s ease}
+@keyframes entrar-izq{from{transform:translateX(-26px);opacity:0}}
+@keyframes entrar-der{from{transform:translateX(26px);opacity:0}}
+@keyframes cruza-banda{from{transform:skewX(-33deg) translateY(-110%)}}
+@keyframes subir{from{opacity:0;transform:translateY(8px)}}
+@keyframes aparecer{from{opacity:0}}
+@keyframes subrayar{from{transform:scaleX(0)}}
+@keyframes latido{50%{transform:scale(1.35)}}
+@keyframes pulso{0%{box-shadow:0 0 0 0 rgba(35,165,89,.55)}70%,100%{box-shadow:0 0 0 7px rgba(35,165,89,0)}}
+@keyframes abrir-caja{from{opacity:0;transform:translateY(10px) scale(.98)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<link rel="stylesheet" href="inicio.css">
+<link rel="stylesheet" href="pantallas.css">
+<style>#catBot,#navBot,.opcion:has(#kitDaltonico){display:none!important}</style>
+<style>#paginaClub{display:none!important}</style>
+</head>
+<body>
+<nav class="riel" aria-label="T3A app">
+  <button class="escudo" title="Inicio" aria-label="Ir al Inicio"><img src="recursos/logo.png" alt=""><b>T3A app</b></button>
+  <div class="version-riel" id="versionRiel" title="Versión de T3A app"></div>
+  <button class="nav" data-panel="jugar" title="Jugar" aria-label="Jugar">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5l3.6 2.6-1.4 4.2H9.8L8.4 10.1z"/><path d="M12 3v4.5M20.5 9.5l-4.9.6M17.3 19.3l-3.1-5M6.7 19.3l3.1-5M3.5 9.5l4.9.6"/></svg><span class="txt">Jugar</span></button>
+  <button class="nav" data-panel="perfiles" title="Perfiles" aria-label="Perfiles">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20a7.5 7.5 0 0115 0"/></svg><span class="txt">Perfiles</span></button>
+  <button class="nav" id="navClips" title="Clips" aria-label="Clips">
+    <svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg><span class="txt">Clips</span></button>
+  <button class="nav" data-panel="sala" title="Crear sala" aria-label="Crear sala">
+    <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14M3 9.5h3v5H3M21 9.5h-3v5h3"/><circle cx="12" cy="12" r="2.2"/></svg><span class="txt">Crear sala</span>
+    <span class="punto" id="puntoSala" hidden></span></button>
+  <button class="nav" id="navEntrenar" title="Entrenar contra la IA (sin internet)" aria-label="Entrenar contra la IA">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v4l3.5 2.5M12 7.5 8.5 10l1.3 4h4.4l1.3-4M9.8 14l-2.3 3.2M14.2 14l2.3 3.2M3.6 11l4.9-1M20.4 11l-4.9-1"/></svg><span class="txt">Entrenar</span></button>
+  <div class="espacio"></div>
+  <button class="nav solo-icono" data-panel="bot" id="navBot" hidden title="T3A bot" aria-label="T3A bot">
+    <svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9.5 16.5h5"/></svg>
+    <span class="punto" id="puntoRiel"></span></button>
+  <button class="yo" id="yo" title="Tu perfil"><span class="ava" id="yoAva"></span><span id="yoNombre"></span></button>
+  <button class="nav solo-icono" data-panel="ajustes" title="Ajustes" aria-label="Ajustes">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg></button>
+</nav>
+<!-- INICIO: el menú principal (inicio.css / inicio.js) -->
+<section class="inicio" id="inicio" hidden tabindex="-1" role="listbox" aria-label="Menú principal">
+  <canvas class="capa-ini" id="tribunaIni" aria-hidden="true"></canvas>
+  <div class="estadio" aria-hidden="true"><canvas id="estadioIni"></canvas></div>
+  <canvas class="capa-ini" id="papelitosIni" aria-hidden="true" style="z-index:1"></canvas>
+  <div class="menu-ini">
+    <p class="saludo-ini" id="saludoIni">¿Qué jugamos hoy?</p>
+    <ul class="opciones-ini" id="opcionesIni"><div class="banda-ini" id="bandaIni"></div></ul>
+  </div>
+  <div class="centro-ini">
+    <div class="tarjeta-ini" id="tarjetaIni">
+      <h2 id="tituloIni">Jugar</h2>
+      <p id="descIni"></p>
+      <div class="extra-ini" id="extraIni"></div>
+      <div class="acciones-ini"><button class="cta-ini" id="ctaIni"><span id="ctaTxt">Entrar</span><kbd>Enter</kbd></button></div>
+    </div>
+  </div>
+  <aside class="club-ini" aria-label="T3A">
+    <div class="bloque-ini"><h3>Últimos resultados <small id="recordIni"></small></h3><div class="resultados-ini" id="resultadosIni"></div></div>
+    <div class="bloque-ini"><h3>Novedades</h3><div class="noticias-ini" id="noticiasIni"></div></div>
+  </aside>
+  <div class="pie-ini">
+    <button class="yo-ini" id="yoIni"><span class="disco-ini" id="discoIni">?</span><span><b id="nickIni">Tu perfil</b><small id="subYoIni"></small></span></button>
+    <button class="sonido-ini" id="sonidoIni" aria-pressed="true" title="Sonidos del menú" aria-label="Sonidos del menú"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16.5 9a4 4 0 010 6M19 6.5a7.5 7.5 0 010 11"/></svg></button>
+    <span class="espacio-ini"></span>
+  </div>
+</section>
+
+<div class="visor" id="visor" hidden>
+  <div class="caja-visor" role="dialog" aria-modal="true" aria-labelledby="visorTitulo">
+    <header class="cabeza-visor">
+      <h2 id="visorTitulo">Clips</h2>
+      <div class="pestanas-visor" role="tablist">
+        <button data-vp="recientes" role="tab">Últimas 24 h<b id="cuentaRecientes"></b></button>
+        <button data-vp="todos" role="tab">Todos<b id="cuentaTodos"></b></button>
+      </div>
+      <span class="espacio"></span>
+      <span class="nota"><kbd data-tecla="clip">F9</kbd> en un partido guarda los últimos <span data-clip-seg>30</span> s</span>
+      <button class="btn" id="visorCarpeta">Abrir carpeta</button>
+      <button class="cerrar-visor" id="visorCerrar" title="Cerrar (Esc)" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="cuerpo-visor" id="visorCuerpo"></div>
+  </div>
+</div>
+
+<div class="cartel-act" id="cartelAct" hidden>
+  <div class="caja-act" role="dialog" aria-modal="true" aria-labelledby="cartelActTitulo" aria-describedby="cartelActTexto">
+    <img src="recursos/logo.png" alt="">
+    <h2 id="cartelActTitulo">Versión nueva</h2>
+    <p id="cartelActTexto"></p>
+    <small id="cartelActDetalle"></small>
+    <div class="barra-act" id="cartelActBarra" hidden><span></span></div>
+    <div class="fila-btns" id="cartelActBotones">
+      <button class="btn rojo" id="cartelActAhora">Actualizar ahora</button>
+      <button class="btn" id="cartelActDespues">Más tarde</button>
+    </div>
+  </div>
+</div>
+
+<div class="bienvenida" id="bienvenida" hidden>
+  <div class="caja-bien" role="dialog" aria-modal="true" aria-labelledby="bienTitulo">
+    <h2 id="bienTitulo">Bienvenido a T3A app</h2>
+    <p>Es Haxball, con cosas del club arriba. Tres cosas para arrancar:</p>
+    <ul class="pasos">
+      <li><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20a7.5 7.5 0 0115 0"/></svg><span><b>Armá tu perfil</b><small>Nick, avatar, bandera y foto. Si tenés más de un nick, cambiás con un clic.</small></span></li>
+      <li><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span><b>Elegí una sala</b><small>Arriba de la lista filtrás por las salas 24/7, la modalidad (futsal, real…) y el formato (x3, x4…).</small></span></li>
+      <li><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg><span><b>Guardá tus jugadas</b><small>En un partido tocá <kbd data-tecla="clip">F9</kbd> y se guardan los últimos <span data-clip-seg>30</span> segundos. Los ves en Clips.</small></span></li>
+    </ul>
+    <div class="fila-btns">
+      <button class="btn rojo" id="bienPerfil">Armar mi perfil</button>
+      <button class="btn" id="bienJugar">Ir a las salas</button>
+      <span class="espacio"></span>
+      <span class="nota" style="align-self:center">Todo lo demás está en Ajustes <svg viewBox="0 0 24 24" style="width:14px;height:14px;vertical-align:-2px"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></span>
+    </div>
+  </div>
+</div>
+
+<div class="fondo-panel" id="fondoPanel" hidden></div>
+<aside class="panel" id="panel" hidden aria-labelledby="panelTitulo">
+  <div class="cabeza"><h2 id="panelTitulo">Jugar</h2><p id="panelSub"></p>
+    <button class="maximizar" id="maximizar" aria-label="Agrandar el panel" title="Agrandar (verlo en toda la ventana)" aria-pressed="false">
+      <svg class="grande" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+      <svg class="chico" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
+    <button class="cerrar" id="cerrar" aria-label="Cerrar panel" title="Cerrar (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="cuerpo">
+
+    <!-- JUGAR -->
+    <section class="seccion" data-seccion="jugar" data-titulo="Jugar" data-sub="Entrá a una sala con el link o el código.">
+      <div class="proximo" id="proximo" hidden></div>
+      <form class="campo" id="formSala">
+        <input id="link" placeholder="Link o código de la sala" spellcheck="false" aria-label="Link o código de la sala">
+        <button class="btn rojo" type="submit">Entrar</button>
+      </form>
+      <div class="fila-btns" style="margin-top:10px">
+        <button class="btn" id="verSalas"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Lista de salas</button>
+        <button class="btn" id="verClips"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg>Mis clips</button>
+        <button class="btn" id="paginaClub"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/></svg>Página del club</button>
+      </div>
+      <div id="bloqueFavoritas" hidden><h3>Favoritas</h3><ul class="lista salas" id="favoritas"></ul></div>
+      <h3>Todas las salas</h3>
+      <div class="filtros-salas">
+        <input id="buscarSala" placeholder="Buscar por nombre…" spellcheck="false" aria-label="Buscar sala">
+        <div class="chips-salas" role="group" aria-label="Filtros">
+          <button class="chip" data-fs="clave" aria-pressed="true">Con clave</button>
+          <button class="chip" data-fs="llenas" aria-pressed="true">Llenas</button>
+          <button class="chip" data-fs="vacias" aria-pressed="false">Vacías</button>
+        </div>
+        <div class="chips-salas" role="group" aria-label="Orden">
+          <button class="chip" data-orden="dist" aria-pressed="true">Más cerca</button>
+          <button class="chip" data-orden="jug" aria-pressed="false">Más gente</button>
+        </div>
+        <button class="btn" id="actualizarSalas" title="Actualizar"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 11-2.3-5.6M20 4v5h-5"/></svg></button>
+      </div>
+      <div class="paises-salas" id="paisesSalas" role="group" aria-label="País"></div>
+      <div class="tabla-salas" id="tablaSalas"><p class="vacio">Cargando las salas de Haxball…</p></div>
+      <h3>Salas recientes</h3>
+      <ul class="lista salas" id="salas"></ul>
+    </section>
+
+    <!-- SALA (script de host de T3A) -->
+    <!-- PERFILES -->
+    <section class="seccion" data-seccion="perfiles" data-titulo="Perfiles" data-sub="Tus nicks, con avatar, bandera y clave, para cambiar con un clic.">
+      <div class="cuenta-discord" id="cuentaDiscord"></div>
+      <ul class="perfiles" id="listaPerfiles"></ul>
+      <div class="fila-btns" style="margin-top:10px">
+        <button class="btn" id="crearPerfil"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Crear perfil</button>
+        <button class="btn" id="importarPerfil">Traer el de Haxball</button>
+      </div>
+      <p class="nota" id="avisoPerfil" style="margin:10px 0 0" hidden></p>
+      <div class="editor-perfil" id="editorPerfil" hidden>
+        <h3 id="editorTitulo">Perfil</h3>
+        <div class="tarjeta campos">
+          <label>Nombre<input class="entrada" id="pNombre" maxlength="25" spellcheck="false"></label>
+          <div class="fila-campos">
+            <label>Avatar<input class="entrada" id="pAvatar" maxlength="8" spellcheck="false" placeholder="2 letras o un emoji"></label>
+            <label>Extrapolación (ms)<input class="entrada" id="pExtra" type="number" min="0" max="1000" step="5" placeholder="La de Haxball"></label>
+          </div>
+          <div class="campo-foto"><span class="ava grande" id="pFotoVista"></span>
+            <div><span class="nota">Foto (en vez de las 2 letras, en tu jugador y en la app)</span>
+              <div class="elegir" id="pFoto" role="group" aria-label="Foto">
+                <button class="chip" data-foto="">Ninguna</button><button class="chip" data-foto="discord">Discord</button>
+                <button class="chip" data-foto="propia">Una mía…</button></div></div></div>
+          <label>Bandera<select class="entrada" id="pBandera"></select></label>
+          <label>Nota<input class="entrada" id="pNota" maxlength="200" spellcheck="false" placeholder="Para qué lo usás (opcional)"></label>
+        </div>
+        <h3>Clave de identidad</h3>
+        <div class="tarjeta">
+          <p class="nota" style="margin:0 0 10px">Las salas con registro te reconocen por esta clave. Sin clave propia, el perfil usa la que ya tiene Haxball.</p>
+          <div class="clave"><code id="pClave">Sin clave propia</code><button class="btn chico" id="pVerClave" aria-pressed="false">Ver</button></div>
+          <div class="fila-btns" style="margin-top:10px">
+            <button class="btn chico" id="pCopiarClave">Copiar</button>
+            <button class="btn chico" id="pNuevaClave">Generar otra</button>
+            <button class="btn chico" id="pSinClave">Sin clave propia</button>
+          </div>
+          <div class="campo" style="margin-top:10px">
+            <input class="entrada" id="pPegarClave" placeholder="Pegar una clave (idkey…)" spellcheck="false">
+            <button class="btn" id="pUsarClave">Usar</button>
+          </div>
+        </div>
+        <div class="acciones-perfil">
+          <button class="btn rojo" id="pUsar">Usar perfil</button>
+          <button class="btn" id="pGuardar">Guardar</button>
+          <button class="btn" id="pDuplicar">Duplicar</button>
+          <button class="btn peligro" id="pBorrar">Borrar</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="seccion" data-seccion="sala" data-titulo="Crear sala" data-sub="Una sala hosteada desde tu PC, con el script de T3A.">
+      <form id="formCrearSala">
+        <div class="modos" role="radiogroup" aria-label="Modo de la sala">
+          <button type="button" class="preset" data-modo="ofis" aria-pressed="true"><span class="marca"></span><span><b>Ofis</b><small>Equipos bloqueados, camiseta de T3A y la rec de todo el partido.</small></span></button>
+          <button type="button" class="preset" data-modo="amis" aria-pressed="false"><span class="marca"></span><span><b>Amis</b><small>Igual que Ofis, para los amistosos.</small></span></button>
+          <button type="button" class="preset" data-modo="trains" aria-pressed="false"><span class="marca"></span><span><b>Trains</b><small>!armar reparte equipos parejos por posición, con un arquero en cada uno.</small></span></button>
+          <button type="button" class="preset" data-modo="gana" aria-pressed="false"><span class="marca"></span><span><b>Gana sigue</b><small>El que pierde sale y entran los que esperan, solo. !afk para no entrar.</small></span></button>
+          <button type="button" class="preset" data-modo="sin" aria-pressed="false"><span class="marca"></span><span><b>Sin script</b><small>Una sala común, sin grabar ni anunciar nada.</small></span></button>
+        </div>
+        <h3>La sala</h3>
+        <div class="tarjeta campos">
+          <label>Nombre<input class="entrada" id="salaNombre" maxlength="60" spellcheck="false"></label>
+          <label><span>Contraseña <span class="nota">(opcional)</span></span><input class="entrada" id="salaClave" maxlength="30" spellcheck="false" autocomplete="off"></label>
+          <div class="fila-campos">
+            <label>Lugares<input class="entrada" id="salaMax" type="number" min="2" max="30" value="16"></label>
+            <label id="campoRiver">T3A juega de<select class="entrada" id="salaRiver"><option value="rojo">Rojo</option><option value="azul">Azul</option></select></label>
+            <label id="campoPorEquipo" hidden>Por equipo<select class="entrada" id="salaPorEquipo"><option>3</option><option>4</option><option selected>5</option><option>7</option></select></label>
+          </div>
+          <label class="opcion" style="border:0;padding-bottom:0"><span class="txt"><b>Pública</b><small>Que aparezca en la lista de salas de Haxball.</small></span>
+            <span class="switch"><input type="checkbox" id="salaPublica"><span></span></span></label>
+        </div>
+        <button class="btn rojo" type="submit" id="crearSala" style="margin-top:14px;width:100%;justify-content:center;height:42px">Crear sala</button>
+        <p class="nota" style="margin-top:10px">Se abre una ventanita de Haxball: pasá el captcha y listo. La sala vive mientras T3A app esté abierto, y Haxball deja hostear pocas salas por conexión.</p>
+      </form>
+      <div id="salaAbierta" hidden>
+        <div class="tarjeta">
+          <div class="estado-bot"><span class="grande" id="salaPunto"></span><span><b id="salaTitulo">Esperando el captcha</b><small id="salaDetalle"></small></span></div>
+          <div class="clave" id="salaLinkFila" hidden style="margin-top:14px"><code id="salaLink"></code><button class="btn chico" id="copiarLink">Copiar</button></div>
+          <div class="grilla" id="salaBotones">
+            <button class="btn rojo" id="entrarSala" disabled>Entrar a mi sala</button>
+            <button class="btn" id="cerrarSala">Cerrar sala</button>
+          </div>
+          <p class="aviso-bot esperando" id="salaAdmin" hidden></p>
+        </div>
+        <h3>Comandos en el chat</h3>
+        <p class="nota" id="salaComandos" style="margin:0"></p>
+      </div>
+    </section>
+
+    <!-- REC NUEVA (se abre sola cuando Haxball baja una rec) -->
+    <section class="seccion" data-seccion="rec" data-titulo="Rec del partido" data-sub="Haxball bajó la rec. ¿Qué hacemos con ella?">
+      <div class="tarjeta">
+        <p class="nota" id="recNombre" style="margin:0 0 12px;overflow-wrap:anywhere"></p>
+        <p style="margin:0 0 4px">Mandala a T3A bot para que la analice y publique el resultado:</p>
+        <div class="grilla">
+          <button class="btn rojo" data-rec="ofi">Ofi</button>
+          <button class="btn" data-rec="amistoso">Amistoso</button>
+          <button class="btn" data-rec="entrenamiento">Entrenamiento</button>
+          <button class="btn" data-rec="guardar">Solo guardarla</button>
+        </div>
+        <p class="aviso-bot esperando" id="recAviso" hidden></p>
+      </div>
+      <p class="nota" style="margin-top:12px">Los entrenamientos se analizan pero no se publican como resultado. Todas las recs quedan en Documentos\T3A app\Recs.</p>
+    </section>
+
+    <!-- GRÁFICOS -->
+
+    <!-- T3A BOT -->
+    <section class="seccion" data-seccion="bot" data-titulo="T3A bot" data-sub="El bot del club en Discord.">
+      <div class="tarjeta">
+        <div class="estado-bot"><span class="grande" id="puntoBot"></span><span><b id="botTitulo">Buscando…</b><small id="botDetalle"></small></span></div>
+        <div class="grilla">
+          <button class="btn rojo" data-orden="prender">Prender</button>
+          <button class="btn" data-orden="reiniciar">Reiniciar</button>
+          <button class="btn" data-orden="apagar">Apagar</button>
+          <button class="btn" data-orden="mostrar">Abrir ventana</button>
+        </div>
+        <p class="aviso-bot" id="botAviso" hidden></p>
+      </div>
+      <h3>Carpeta de T3A bot</h3>
+      <div class="carpeta-bot"><span id="carpetaBot">Buscando…</span><button class="btn" id="cambiarCarpetaBot">Cambiar…</button></div>
+      <p class="nota" style="margin-top:12px">T3A bot es una app aparte: sigue andando aunque cierres T3A app.</p>
+    </section>
+
+    <!-- AJUSTES -->
+    <!-- AJUSTES (con Gráficos adentro: todo lo que se configura, en un solo lugar y por temas) -->
+    <section class="seccion" data-seccion="ajustes" data-titulo="Ajustes" data-sub="">
+    <div class="ajustes">
+      <div class="cats" role="tablist" aria-label="Temas de ajustes" aria-orientation="vertical">
+        <button role="tab" data-ir="general"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>General</button>
+        <button role="tab" data-ir="cancha"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/><circle cx="12" cy="12" r="2.2"/></svg>Cancha</button>
+        <button role="tab" data-ir="camisetas"><svg viewBox="0 0 24 24"><path d="M8.5 4L3 7l2 4 2-1v10h10V10l2 1 2-4-5.5-3a3.5 3.5 0 01-7 0z"/></svg>Camisetas</button>
+        <button role="tab" data-ir="mapas"><svg viewBox="0 0 24 24"><path d="M9 5L3.5 7.5v12L9 17l6 2.5 5.5-2.5v-12L15 7.5z"/><path d="M9 5v12M15 7.5v12"/></svg>Mapas</button>
+        <button role="tab" data-ir="rendimiento"><svg viewBox="0 0 24 24"><path d="M4 18a8 8 0 1116 0"/><path d="M12 18l4-6"/></svg>Rendimiento</button>
+        <button role="tab" data-ir="juego"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/><circle cx="12" cy="12" r="2.5"/></svg>Juego</button>
+        <button role="tab" data-ir="sonido"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16.5 9a4 4 0 010 6M19 6.5a7.5 7.5 0 010 11"/></svg>Sonido</button>
+        <button role="tab" data-ir="controles"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7 14h10"/></svg>Controles</button>
+        <button role="tab" data-ir="chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>Chat</button>
+        <button role="tab" data-ir="clips"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg>Clips</button>
+        <button role="tab" data-ir="discord"><svg viewBox="0 0 24 24"><path d="M7 7.5c3.3-1.3 6.7-1.3 10 0l1.6 8.5c-1.4 1.2-3 1.9-4.6 2.2l-.9-1.6M7 7.5L5.4 16c1.4 1.2 3 1.9 4.6 2.2l.9-1.6"/><circle cx="9.6" cy="12.5" r="1" fill="currentColor"/><circle cx="14.4" cy="12.5" r="1" fill="currentColor"/></svg>Discord</button>
+        <button role="tab" data-ir="teclas"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></svg>Teclas y macros</button>
+        <hr role="presentation">
+        <button role="tab" data-ir="avanzado"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 01-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 005.4-5.4l-2.4 2.4-2.6-.6-.6-2.6z"/></svg>Avanzado</button>
+        <button data-ir-panel="bot" id="catBot"><svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg>T3A bot</button>
+      </div>
+      <div class="cats-cuerpo" id="catsCuerpo">
+      <div class="buscar-aj"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>
+        <input type="search" id="buscarAj" placeholder="Buscar en Ajustes" aria-label="Buscar en Ajustes" autocomplete="off" spellcheck="false"><kbd>Ctrl F</kbd></div>
+      <p class="nota" id="buscarAjNota" role="status" hidden></p>
+      <div class="cat activa" data-cat="general" data-sub="Tema, avisos y la app.">
+        <h3>Tema</h3>
+        <div class="temas" id="temas">
+        <button class="tema" data-tema="noche"><span class="muestra"><i style="width:30%;background:#120304"></i><i style="flex:1;background:#1c0608"></i><i style="width:14%;background:var(--rojo)"></i></span><b>Noche</b></button>
+        <button class="tema" data-tema="carbon"><span class="muestra"><i style="width:30%;background:#25090c"></i><i style="flex:1;background:#381114"></i><i style="width:14%;background:var(--rojo)"></i></span><b>Carbón</b></button>
+        <button class="tema" data-tema="claro"><span class="muestra"><i style="width:30%;background:#ffffff"></i><i style="flex:1;background:#eadbbd"></i><i style="width:14%;background:var(--rojo)"></i></span><b>Claro</b></button>
+        <button class="tema" data-tema="rojo"><span class="muestra"><i style="width:30%;background:var(--riel-rojo)"></i><i style="flex:1;background:#1c0608"></i><i style="width:14%;background:#f3e6cc"></i></span><b>Barra de color</b></button>
+      </div>
+        <div class="tarjeta" style="padding:0 16px;margin-top:10px">
+        <div class="opcion-col" id="colorTema"><span class="txt"><b>Color de la app</b><small>El de los botones, las bandas y lo que está elegido, también adentro de Haxball. Si casi no se ve sobre el fondo, se ajusta solo.</small></span>
+          <div class="elegir muestras" role="group" aria-label="Color de la app"></div></div>
+        </div>
+        <h3>Fuente</h3>
+      <div class="tarjeta" style="padding:0 16px">
+        <div class="opcion-col"><span class="txt"><b>Letra de la app</b><small>Condensada va con el estilo de la marca de T3A; T3A es la que hicimos para la app. Si tenés otra fuente (.ttf, .otf, .woff2), cargala. El chat de las salas siempre queda con su letra de siempre.</small></span>
+          <div class="elegir" id="elegirFuente" role="group" aria-label="Letra de la app">
+            <button class="chip" data-fuente="condensada" style="font-family:'Oswald River';font-weight:600;font-size:16px">Condensada</button>
+            <button class="chip" data-fuente="rivercamp" style="font-family:'T3A';font-size:16px">T3A</button>
+            <button class="chip" data-fuente="barlow" style="font-family:'Barlow Condensed';font-weight:800;font-size:16px">Barlow</button>
+            <button class="chip" data-fuente="sistema" style="font-family:'Segoe UI',system-ui;font-weight:700">Sistema</button>
+            <button class="chip" data-fuente="propia" id="chipPropia" hidden style="font-family:'Fuente propia';font-size:16px">La mía</button></div>
+          <div class="fila-btns" style="margin-top:10px"><button class="btn chico" id="cargarFuente">Cargar mi fuente…</button>
+            <span class="nota" id="nombreFuente" style="align-self:center"></span></div></div>
+        <div class="opcion-col"><span class="txt"><b>Usarla en</b></span>
+          <div class="elegir" id="fuenteEn" role="group" aria-label="Dónde usar la letra">
+            <button class="chip" data-en="menu">Inicio</button><button class="chip" data-en="titulos">Títulos y botones</button><button class="chip" data-en="cancha">Cancha de Entrenar</button></div></div>
+      </div>
+        <h3>La app</h3>
+      <div class="tarjeta" style="padding:4px 16px">
+        <label class="opcion"><span class="txt"><b>Sin anuncios</b><small>Saca la columna de publicidad de Haxball y no descarga anuncios.</small></span>
+          <span class="switch"><input type="checkbox" id="optAnuncios"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Avisos de partido</b><small>Una notificación 30 y 5 minutos antes de cada oficial y amistoso del club.</small></span>
+          <span class="switch"><input type="checkbox" id="optAvisos"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Arrancar con Windows</b><small>Queda en la bandeja, al lado del reloj, y te avisa de los partidos aunque cierres la ventana. Para salir del todo: clic derecho en el escudo → Salir.</small></span>
+          <span class="switch"><input type="checkbox" id="optArranque"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Abrir en el Inicio</b><small>Al abrir la app, el menú con la IA jugando de fondo. Apagado, arranca directo en las salas. El escudo de arriba siempre te lleva al Inicio.</small></span>
+          <span class="switch"><input type="checkbox" id="optInicio"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Mejoras de T3A adentro de Haxball</b><small>Zoom con 8 y 9 (2,75x y 3x) y todo lo de Cancha → Mientras jugás. La app le hace estos cambios al juego cuando lo carga; si algún día Haxball anda raro, apagalo (se aplica al recargar Haxball).</small></span>
+          <span class="switch"><input type="checkbox" id="optParches"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Salir de la sala sin confirmar</b><small>Al tocar Salir te vas de una, sin el cartel de «¿Salir de la sala?».</small></span>
+          <span class="switch"><input type="checkbox" id="optSalirDirecto"><span></span></span></label>
+      </div>
+        <h3>Tu configuración</h3>
+      <div class="tarjeta" id="archivoAjustes">
+        <p class="nota" style="margin:0 0 12px">Guardá todos estos ajustes en un archivo para pasarlos a otra PC o a alguien del club. No lleva tu clave de Haxball, tus perfiles ni tu cuenta de Discord.</p>
+        <div class="fila-btns"><button class="btn" id="ajGuardarArchivo">Guardar en un archivo…</button><button class="btn" id="ajCargarArchivo">Cargar de un archivo…</button></div>
+      </div>
+        <h3>Versión</h3>
+      <div class="tarjeta">
+        <div class="estado-bot"><span class="grande" id="actPunto"></span><span><b id="actTitulo">T3A app</b><small id="actDetalle"></small></span></div>
+        <div class="fila-btns" style="margin-top:12px">
+          <button class="btn" id="actBuscar">Buscar ahora</button>
+          <button class="btn rojo" id="actInstalar" hidden>Actualizar ahora</button>
+        </div>
+      </div>
+      </div>
+      <div class="cat" data-cat="cancha" data-sub="Lo que ves adentro de una sala.">
+      <h3>Efectos de T3A</h3>
+      <p class="nota" style="margin:-4px 0 10px">Elegí uno de los tres o prendé y apagá cada cosa abajo.</p>
+      <div class="presets" id="calidades">
+        <button class="preset" data-calidad="alta"><span class="marca"></span><span><b>Alta</b><small>Fuegos al entrar a la sala y festejo con pirotecnia en cada gol de tu equipo.</small></span></button>
+        <button class="preset" data-calidad="media"><span class="marca"></span><span><b>Media</b><small>Sin pirotecnia: en cada gol, sólo la banda de T3A con «GOL».</small></span></button>
+        <button class="preset" data-calidad="baja"><span class="marca"></span><span><b>Baja</b><small>Sin efectos de T3A en la cancha. Lo más liviano.</small></span></button>
+      </div>
+      <div class="tarjeta" style="padding:4px 16px">
+        <label class="opcion"><span class="txt"><b>Fotos en la cancha</b><small>Tu foto y la de los del club que la compartieron (/foto en Discord) en su jugador, con el aro del color del equipo. Sólo cambia lo que ves vos.</small></span>
+          <span class="switch"><input type="checkbox" id="optFotos"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Fuegos artificiales de bienvenida</b><small>Al entrar a una sala.</small></span>
+          <span class="switch"><input type="checkbox" id="optFuegos"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Festejo de gol</b><small>La banda roja con «GOL» cuando mete tu equipo.</small></span>
+          <span class="switch"><input type="checkbox" id="optFestejo"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Pirotecnia en el festejo</b><small>Fuegos artificiales junto con la banda del gol.</small></span>
+          <span class="switch"><input type="checkbox" id="optPirotecnia"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Repetición del gol</b><small>Con cada gol, una ventanita arriba a la derecha repite los últimos 5 segundos.</small></span>
+          <span class="switch"><input type="checkbox" id="optRepe"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Barra de la sala</b><small>Arriba a la derecha adentro de la sala: menú, grabar, clip, entrenar, perfiles y ajustes. En el lobby, apretá Shift para dar admin, kickear o banear.</small></span>
+          <span class="switch"><input type="checkbox" id="optBarraSala"><span></span></span></label>
+      </div>
+      <div class="fila-btns" style="margin-top:14px">
+        <button class="btn" data-festejo="bienvenida">Probar bienvenida</button>
+        <button class="btn" data-festejo="gol">Probar festejo de gol</button>
+      </div>
+      <p class="nota" style="margin-top:8px">Las pruebas se ven cuando estás adentro de una sala.</p>
+        <h3>Mientras jugás</h3>
+      <p class="nota" id="capaNota" style="margin:-4px 0 10px">Se dibuja arriba de la cancha de Haxball, en cualquier sala y en las recs. Los cambios se ven al toque y sólo los ves vos.</p>
+      <div class="tarjeta" style="padding:0 16px" id="capaOpciones"></div>
+        <h3>Estadio</h3>
+      <div class="tarjeta" style="padding:0 16px" id="estadioOpciones"></div>
+        <h3>Marcador</h3>
+      <div class="tarjeta" style="padding:0 16px" id="marcadorOpciones"></div>
+        <h3>Cómo se ve la sala</h3>
+      <div class="tarjeta" style="padding:0 16px">
+        <div class="opcion-col"><span class="txt"><b>Límites de la sala</b><small>Cómo se ven el tiempo, los goles y el estadio en la sala: como en Haxball, o en cuadros.</small></span>
+          <div class="elegir" id="limitesSala" role="group" aria-label="Límites de la sala">
+            <button class="chip" data-limites="clasico">Clásico</button><button class="chip" data-limites="tarjetas">Cuadros</button></div></div>
+      </div>
+      </div>
+      <div class="cat" data-cat="camisetas" data-sub="Con qué camiseta ves a cada equipo.">
+        <h3>En tu pantalla</h3>
+      <div class="tarjeta" style="padding:0 16px">
+        <div class="opcion-col" id="camisetas"><span class="txt"><b>Qué camisetas ver</b><small>Sólo cambia lo que ves vos. Con «mi equipo y el rival», tu equipo siempre se ve igual, juegues de rojo o de azul.</small></span>
+          <div class="elegir" id="kitPara" role="group" aria-label="Qué camisetas ver"><button class="chip" data-para="no">Las de la sala</button><button class="chip" data-para="lados">Rojo y azul</button><button class="chip" data-para="mio">Mi equipo y el rival</button></div>
+          <p class="nota" id="kitNota" style="margin:10px 0 0" hidden></p></div>
+        <div class="opcion"><span class="txt"><b>Colores fáciles de distinguir</b><small>Naranja contra azul oscuro: los dos equipos se separan bien aunque tengas daltonismo.</small></span><button class="btn chico" id="kitDaltonico">Ponerlos</button></div>
+      </div>
+      <div class="kit-lados" id="kitLados"></div>
+        <h3>Guardarropa</h3>
+      <p class="nota" style="margin:-4px 0 10px">Tocá una y se la pone el equipo que tenés elegido arriba.</p>
+      <div class="kit-ropa" id="kitRopa"></div>
+        <h3>Editar</h3>
+      <div class="tarjeta" style="padding:0 16px">
+        <div class="opcion-col"><span class="txt"><b>Colores y letra</b></span><div class="kit-colores" id="kitColores"></div></div>
+        <div class="opcion-col"><span class="txt"><b>Inclinación <span class="hx-valor" id="kitAnguloV"></span></b></span><input type="range" id="kitAngulo" min="0" max="180" step="5" aria-label="Inclinación de las franjas"></div>
+        <div class="opcion-col"><span class="txt"><b>Guardar en el guardarropa</b></span>
+          <div class="fila-btns"><input class="entrada" id="kitNombre" maxlength="24" placeholder="Nombre" aria-label="Nombre de la camiseta" style="flex:1;min-width:140px"><button class="btn rojo" id="kitGuardar">Guardar</button></div></div>
+        <div class="opcion-col"><span class="txt"><b>Usarla en una sala</b><small>Copiá el comando y pegalo en el chat: si sos admin, la ven todos. También podés pegar acá uno que te pasaron.</small></span>
+          <div class="fila-btns"><button class="btn" id="kitCopiar">Copiar /colors</button><input class="entrada" id="kitPegar" placeholder="/colors red 45 111111 FFFFFF E30613 FFFFFF" aria-label="Pegar un comando /colors" spellcheck="false" style="flex:1;min-width:200px"></div></div>
+      </div>
+      </div>
+      <div class="cat" data-cat="mapas" data-sub="Tus mapas, a un clic de la sala.">
+        <h3>Tus mapas</h3>
+      <div class="fila-btns"><button class="btn rojo" id="mapaSala">Guardar el de la sala</button><button class="btn" id="mapaImportar">Importar .hbs…</button><button class="btn" id="mapaCarpeta">Abrir carpeta</button></div>
+      <p class="nota" style="margin:10px 0 12px">Para ponerlos en una sala tenés que ser admin y no puede haber un partido en juego. También aparecen en la ventana de estadios de Haxball y en Entrenar.</p>
+      <div class="mapas" id="misMapas"></div>
+      </div>
+      <div class="cat" data-cat="rendimiento" data-sub="FPS y resolución, si el juego anda lento o con delay.">
+        <h3>Rendimiento</h3>
+      <div class="tarjeta" style="padding:0 16px">
+        <div class="opcion-col"><span class="txt"><b>Escala de resolución</b><small>Dibuja la cancha con menos píxeles: más FPS en las PCs justas. Es la misma de los ajustes de Haxball y se aplica la próxima vez que abras T3A app.</small></span>
+          <div class="elegir" id="escala" role="group" aria-label="Escala de resolución">
+            <button class="chip" data-escala="1">100%</button><button class="chip" data-escala="0.75">75%</button>
+            <button class="chip" data-escala="0.5">50%</button></div></div>
+        <div class="opcion-col"><span class="txt"><b>FPS</b><small>«Monitor» dibuja a la par de tu pantalla. Con más, lo que ves es más nuevo y se siente más directo, pero usa más procesador y placa. Se aplica en el momento. Si las teclas llegan tarde, la app vuelve sola a Monitor.</small></span>
+          <div class="elegir" id="fpsModo" role="group" aria-label="FPS">
+            <button class="chip" data-fps="0">Monitor</button><button class="chip" data-fps="120">120</button><button class="chip" data-fps="240">240</button><button class="chip" data-fps="480">480</button><button class="chip" data-fps="5000">Sin límite</button></div></div>
+        <div class="opcion-col"><span class="txt"><b>Conexión con las salas</b><small>Si en algunos hosts te va mal y no es por el ping ni por ellos, probá las otras dos. «Sólo IPv4» evita el camino IPv6; «Red principal» no usa los adaptadores de VPN, Hamachi, Radmin o máquinas virtuales. Vale desde la próxima sala a la que entres. Adentro de una sala, tocá el cuadro de FPS y ping para ver por dónde estás conectado.</small></span>
+          <div class="elegir" id="conexionModo" role="group" aria-label="Conexión con las salas">
+            <button class="chip" data-conexion="auto">Automática</button><button class="chip" data-conexion="ipv4">Sólo IPv4</button><button class="chip" data-conexion="principal">Red principal</button></div></div>
+      </div>
+        <h3>Video</h3>
+      <div class="tarjeta" style="padding:0 16px">
+        <div class="opcion-col"><span class="txt"><b>Motor gráfico</b><small>Con qué dibuja la app. Cambialo sólo si ves parpadeos, pantalla negra o tirones. Si con el nuevo la app no abre bien, la próxima vez vuelve sola a Automático.</small></span>
+          <div class="elegir" id="grafica" role="group" aria-label="Motor gráfico"><button class="chip" data-v="auto">Automático</button><button class="chip" data-v="d3d11">DirectX 11</button><button class="chip" data-v="gl">OpenGL</button></div></div>
+        <label class="opcion"><span class="txt"><b>Usar la placa más potente</b><small>Para notebooks con dos placas de video. Gasta más batería.</small></span>
+          <span class="switch"><input type="checkbox" id="optPlaca"><span></span></span></label>
+        <div class="reiniciar" id="reiniciarVideo"><span>Se aplica al reiniciar la app.</span><button class="btn chico rojo">Reiniciar ahora</button></div>
+      </div>
+        <h3>Ventana</h3>
+      <div class="tarjeta" style="padding:0 16px">
+        <label class="opcion"><span class="txt"><b>Abrir en pantalla completa</b><small>Si no, se abre donde la dejaste la última vez.</small></span>
+          <span class="switch"><input type="checkbox" id="optCompleta"><span></span></span></label>
+        <div class="opcion-col"><span class="txt"><b>Si empieza el partido y estás en otra ventana</b><small>Sólo cuando estás en el rojo o en el azul.</small></span>
+          <div class="elegir" id="alEmpezar" role="group" aria-label="Si empieza el partido y estás en otra ventana"><button class="chip" data-v="no">Nada</button><button class="chip" data-v="parpadea">Parpadea en la barra</button><button class="chip" data-v="frente">Viene al frente</button></div></div>
+      </div>
+      <p class="nota" style="margin-top:12px">Si la cancha va a tirones: probá Escala 75% y dejá FPS en Monitor.</p>
+      </div>
+      <div class="cat" data-cat="juego" data-sub="Los ajustes de Haxball: vista, extrapolación y lo que se ve en la cancha.">
+        <h3>Vista</h3>
+      <div class="tarjeta" style="padding:0 16px">
+        <div class="opcion-col"><span class="txt"><b>Modo de vista</b><small>Dinámica se adapta a la ventana; Restringida es la cancha chica de siempre; las de zoom muestran la cancha completa más cerca o más lejos.</small></span>
+          <div class="elegir hx-chips" data-hx="view_mode" role="group" aria-label="Modo de vista">
+            <button class="chip" data-v="-1">Dinámica</button><button class="chip" data-v="0">Restringida</button><button class="chip" data-v="1">1x</button>
+            <button class="chip" data-v="2">1.25x</button><button class="chip" data-v="3">1.5x</button><button class="chip" data-v="4">1.75x</button>
+            <button class="chip" data-v="5">2x</button><button class="chip" data-v="6">2.25x</button><button class="chip" data-v="7">2.5x</button><button class="chip" data-v="8" title="Con «Mejoras de T3A adentro de Haxball» prendido (tecla 8)">2.75x</button><button class="chip" data-v="9" title="Con «Mejoras de T3A adentro de Haxball» prendido (tecla 9)">3x</button></div></div>
+        <div class="opcion-col"><span class="txt"><b>Extrapolación <span class="hx-valor" data-hx-ver="extrapolation"></span></b><small>Adelanta lo que ves para compensar el ping. Con ping alto subila de a poco (50-150 ms); si ves que los jugadores «saltan», bajala. También se cambia por perfil.</small></span>
+          <input type="range" class="hx-rango" data-hx="extrapolation" min="-200" max="1000" step="5" aria-label="Extrapolación"></div>
+      </div>
+        <h3>En la cancha</h3>
+      <div class="tarjeta" style="padding:4px 16px">
+        <label class="opcion"><span class="txt"><b>Indicadores de chat</b><small>El globito arriba del jugador que está escribiendo.</small></span><span class="switch"><input type="checkbox" class="hx-si" data-hx="show_indicators"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Colores de los equipos</b><small>Las camisetas que pone la sala. Apagado, todos rojo y azul lisos.</small></span><span class="switch"><input type="checkbox" class="hx-si" data-hx="team_colors"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Avatares</b><small>El número o emoji de cada uno adentro del disco.</small></span><span class="switch"><input type="checkbox" class="hx-si" data-hx="show_avatars"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Canvas de baja latencia</b><small>Menos delay entre que apretás y lo ves. Si la cancha parpadea o va a tirones, apagalo.</small></span><span class="switch"><input type="checkbox" class="hx-si" data-hx="low_latency_canvas"><span></span></span></label>
+      </div>
+      <div class="hx-aplicar"></div>
+      </div>
+      <div class="cat" data-cat="sonido" data-sub="Los sonidos de Haxball.">
+        <h3>Sonido</h3>
+      <div class="tarjeta" style="padding:0 16px">
+        <div class="opcion-col"><span class="txt"><b>Volumen <span class="hx-valor" data-hx-ver="sound_volume"></span></b></span>
+          <input type="range" class="hx-rango" data-hx="sound_volume" min="0" max="1" step="0.05" aria-label="Volumen"></div>
+        <label class="opcion"><span class="txt"><b>Sonidos del juego</b><small>Patadas, goles y silbato. Apagado, Haxball queda mudo.</small></span><span class="switch"><input type="checkbox" class="hx-si" data-hx="sound_main"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Mensajes del chat</b></span><span class="switch"><input type="checkbox" class="hx-si" data-hx="sound_chat"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Cuando te nombran</b><small>Un sonido distinto si alguien escribe tu nick.</small></span><span class="switch"><input type="checkbox" class="hx-si" data-hx="sound_highlight"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Hinchada</b><small>El ruido de la tribuna en los goles.</small></span><span class="switch"><input type="checkbox" class="hx-si" data-hx="sound_crowd"><span></span></span></label>
+      </div>
+      <h3>Sonidos de cancha</h3>
+      <p class="nota" style="margin:-4px 0 10px">Se suman a los de Haxball y sólo los escuchás vos.</p>
+      <div class="tarjeta" style="padding:0 16px" id="sonidoOpciones"></div>
+      <h3>Cantos de la hinchada</h3>
+      <div class="tarjeta" style="padding:0 16px">
+        <div class="opcion-col"><span class="txt"><b>Tus cantos</b><small id="cantosNota"></small></span>
+          <div class="fila-btns" style="margin-top:10px"><button class="btn chico" id="cantosCarpeta">Elegir carpeta…</button><button class="btn chico" id="cantosParar" hidden>Parar</button></div></div>
+        <div id="cantosOpciones">
+        <label class="opcion"><span class="txt"><b>En cada gol de tu equipo</b><small>Uno al azar, sin repetir el anterior.</small></span><span class="switch"><input type="checkbox" id="cantosGol"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>De fondo en la sala</b><small>Uno atrás del otro, más bajito, mientras estás adentro.</small></span><span class="switch"><input type="checkbox" id="cantosPartido"><span></span></span></label>
+        <div class="opcion-col"><span class="txt"><b>Volumen <span class="hx-valor" id="cantosVolV"></span></b></span><input type="range" id="cantosVol" min="0" max="1" step="0.05" aria-label="Volumen de los cantos"></div>
+        <div class="opcion-col"><span class="txt"><b>Cuánto dura el del gol <span class="hx-valor" id="cantosSegV"></span></b></span><input type="range" id="cantosSeg" min="5" max="60" step="5" aria-label="Segundos del canto del gol"></div>
+        <div class="opcion-col"><span class="txt"><b>Cuáles suenan</b><small>Tocá el nombre para escucharlo.</small></span><ul class="cantos-lista" id="cantosLista"></ul></div>
+        </div>
+      </div>
+      <div class="hx-aplicar"></div>
+      </div>
+      <div class="cat" data-cat="controles" data-sub="Qué tecla hace cada cosa en la cancha.">
+        <h3>Teclas para jugar</h3>
+      <p class="nota" style="margin:-4px 0 10px">Tocá «+ tecla» y apretá la que quieras. Cada tecla hace una sola cosa: si ya estaba en otra, se mueve.</p>
+      <div class="tarjeta" style="padding:0 16px" id="hxTeclas"></div>
+      <div class="fila-btns" style="margin-top:12px"><button class="btn" id="hxTeclasHaxball">Volver a las de Haxball</button></div>
+      <div class="hx-aplicar"></div>
+      </div>
+      <div class="cat" data-cat="chat" data-sub="Tu nick en la lista, atajos de texto y silenciados.">
+        <h3>Chat de Haxball</h3>
+      <div class="tarjeta" style="padding:0 16px">
+        <div class="opcion-col"><span class="txt"><b>Altura <span class="hx-valor" data-hx-ver="chat_height"></span></b><small>Cuánto ocupa el chat abajo de la cancha.</small></span>
+          <input type="range" class="hx-rango" data-hx="chat_height" min="0" max="400" step="10" aria-label="Altura del chat"></div>
+        <div class="opcion-col"><span class="txt"><b>Altura al escribir <span class="hx-valor" data-hx-ver="chat_focus_height"></span></b></span>
+          <input type="range" class="hx-rango" data-hx="chat_focus_height" min="0" max="400" step="10" aria-label="Altura del chat al escribir"></div>
+        <div class="opcion-col"><span class="txt"><b>Opacidad <span class="hx-valor" data-hx-ver="chat_opacity"></span></b></span>
+          <input type="range" class="hx-rango" data-hx="chat_opacity" min="0" max="1" step="0.05" aria-label="Opacidad del chat"></div>
+        <div class="opcion-col"><span class="txt"><b>Fondo</b><small>Compacto: sólo detrás de los mensajes. Completo: toda la franja.</small></span>
+          <div class="elegir hx-chips" data-hx="chat_bg_mode" role="group" aria-label="Fondo del chat"><button class="chip" data-v="compact">Compacto</button><button class="chip" data-v="full">Completo</button></div></div>
+      </div>
+      <div class="hx-aplicar"></div>
+        <h3>Cómo se ve el chat</h3>
+      <div class="tarjeta" style="padding:0 16px" id="chatOpciones"></div>
+        <h3>En la sala</h3>
+      <div class="tarjeta" style="padding:4px 16px">
+        <label class="opcion"><span class="txt"><b>VOS al lado de mi nick</b><small>En la lista de la sala. El clic en tu nick para la SS sigue igual.</small></span>
+          <span class="switch"><input type="checkbox" id="optVos"><span></span></span></label>
+      </div>
+        <h3>Atajos y silenciados</h3>
+      <div class="tarjeta">
+        <label for="optAtajos" class="nota" style="display:block;margin-bottom:8px">Atajos, uno por renglón: <b>atajo = texto</b>. Escribís el atajo en el chat y al mandarlo se cambia por el texto.</label>
+        <textarea class="entrada" id="optAtajos" rows="4" spellcheck="false"></textarea>
+        <p class="nota" style="margin:14px 0 8px">Silenciados: sólo vos dejás de ver sus mensajes. En el chat de la sala escribí <b>/silenciar Nick</b> o <b>/desilenciar Nick</b>.</p>
+        <ul class="lista" id="silenciados"></ul>
+      </div>
+      </div>
+      <div class="cat" data-cat="clips" data-sub="Guardá las jugadas con una tecla.">
+        <h3>Clips</h3>
+      <div class="tarjeta" style="padding:4px 16px">
+        <label class="opcion"><span class="txt"><b>Guardar clips</b><small>Guarda los últimos segundos de la cancha en un MP4 (Documentos\T3A app\Clips). Usa un poco de procesador mientras estás en una sala.</small></span>
+          <span class="switch"><input type="checkbox" id="optClips"><span></span></span></label>
+        <div class="opcion-col"><span class="txt"><b>Cuánto dura</b></span>
+          <div class="elegir clip-ops" id="clipSeg" role="group" aria-label="Cuánto dura"><button class="chip" data-v="15">15 s</button><button class="chip" data-v="30">30 s</button><button class="chip" data-v="45">45 s</button><button class="chip" data-v="60">1 minuto</button></div></div>
+        <div class="opcion-col"><span class="txt"><b>Calidad</b><small>El video se arma después de apretar la tecla. Con más calidad o más duración tarda más, pesa más y exige más a la PC mientras se arma: si te tira lag, usá 720p.</small></span>
+          <div class="elegir clip-ops" id="clipCalidad" role="group" aria-label="Calidad"><button class="chip" data-v="720">720p</button><button class="chip" data-v="1080">1080p</button><button class="chip" data-v="1080x60">1080p a 60 FPS</button></div></div>
+        <label class="opcion"><span class="txt"><b>Marcador en el video</b><small>Los goles y el reloj arriba, con los nombres y camisetas que hayas elegido.</small></span>
+          <span class="switch"><input type="checkbox" id="optClipMarcador"><span></span></span></label>
+        <div class="opcion-col"><span class="txt"><b>Clip automático en cada gol</b><small>Guarda solo 11 segundos con la jugada y el festejo.</small></span>
+          <div class="elegir clip-ops" id="clipGol" role="group" aria-label="Clip automático en cada gol"><button class="chip" data-v="no">No</button><button class="chip" data-v="nuestros">Los de mi equipo</button><button class="chip" data-v="todos">Todos</button></div></div>
+      </div>
+      <div class="fila-btns" style="margin-top:12px"><button class="btn rojo" id="ajVerClips">Ver mis clips</button><button class="btn" id="ajCarpetaClips">Abrir carpeta</button></div>
+      <p class="nota" style="margin-top:8px">En un partido, tocá <kbd data-tecla="clip">F9</kbd>: se guardan los últimos <span data-clip-seg>30</span> segundos.</p>
+      </div>
+      <div class="cat" data-cat="discord" data-sub="Lo que ve la gente en tu perfil de Discord.">
+        <h3>Actividad</h3>
+      <div class="tarjeta" style="padding:4px 16px">
+        <label class="opcion"><span class="txt"><b>Mostrar en Discord que estoy jugando</b><small>Tu perfil dice «Jugando T3A app» con el marcador. Discord tiene que estar abierto en esta PC.</small></span>
+          <span class="switch"><input type="checkbox" id="optDiscord"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Mostrar el nombre de la sala</b><small>Si está apagado, dice «En una sala de Haxball».</small></span>
+          <span class="switch"><input type="checkbox" id="optSalaDiscord"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Dejar que entren a mi sala</b><small>Agrega el botón «Entrar a la sala» a tu perfil: lo puede usar cualquiera que lo vea. No aparece si la sala que creaste tiene contraseña. Tus propios botones Discord no te los muestra a vos: pedile a un amigo que mire.</small></span>
+          <span class="switch"><input type="checkbox" id="optUnirseDiscord"><span></span></span></label>
+        <p class="nota tk-mal" id="unirseNota" hidden>Para esto prendé también «Mejoras de T3A adentro de Haxball» en General: sin eso la app no sabe en qué sala estás.</p>
+      </div>
+      <div class="tarjeta" style="margin-top:12px;display:flex;align-items:center;gap:12px"><span class="nota" style="flex:1">Para usar tu foto de Discord como avatar, vinculá tu cuenta en Perfiles.</span><button class="btn chico" data-ir-panel="perfiles">Ir a Perfiles</button></div>
+      </div>
+      <div class="cat" data-cat="teclas" data-sub="Tus teclas de T3A app y mensajes con una tecla.">
+        <h3>Macros</h3>
+      <p class="nota" style="margin:-4px 0 10px">Una tecla que manda un mensaje al chat mientras jugás. También sirve para comandos, como <code>/extrapolation 30</code>.</p>
+      <div class="tarjeta tk-macros" id="tkMacros"></div>
+        <h3>Teclas</h3>
+      <p class="nota" style="margin:-4px 0 10px">Tocá la tecla y apretá la nueva, sola o con Alt. Las de moverse y patear están en Controles. En Entrenar, pantalla completa es siempre F11.</p>
+      <div class="tarjeta" style="padding:0 16px" id="tkAcciones"></div>
+      </div>
+      <div class="cat" data-cat="avanzado" data-sub="Para cuando algo no anda o te lo pide alguien del club.">
+        <h3>Tu clave de Haxball</h3>
+      <div class="tarjeta">
+        <p class="nota" style="margin:0 0 10px">Con esta clave las salas con registro (las de las ligas) te reconocen. Si formateás o se borra, Haxball te da otra y dejan de reconocerte: guardá una copia. No se la pases a nadie.</p>
+        <div class="clave"><code id="clave">Entrá a Haxball para verla</code><button class="btn chico" id="verClave" aria-pressed="false">Ver</button></div>
+        <div class="fila-btns" style="margin-top:10px">
+          <button class="btn chico" id="copiarClave">Copiar</button>
+          <button class="btn chico" id="guardarClave">Guardar copia…</button>
+          <button class="btn chico" id="restaurarClave">Restaurar…</button>
+        </div>
+      </div>
+        <h3>Mi nick</h3>
+      <input class="entrada" id="optNick" style="width:100%" placeholder="Se toma solo de Haxball" spellcheck="false" aria-label="Mi nick">
+      <p class="nota" style="margin-top:6px">Escribilo solo si el VOS no aparece, igual que en Haxball.</p>
+        <h3>App de Discord</h3>
+      <div class="tarjeta">
+          <label for="optAppId" class="nota" style="display:block;margin-bottom:6px">Application ID para «Jugando T3A app». Dejalo vacío si no sabés qué es.</label>
+          <input class="entrada" id="optAppId" style="width:100%" placeholder="Ej.: 1234567890123456789" inputmode="numeric" spellcheck="false">
+          <p class="nota estado-discord" id="estadoDiscord" style="margin:8px 0 0"></p>
+      </div>
+        <h3>Diagnóstico</h3>
+      <div class="tarjeta">
+        <p style="margin:0 0 12px" class="nota">Entrá a una sala con un partido andando y tocá Grabar. Tarda unos segundos y guarda cómo arma y dibuja Haxball la pantalla, para sumar pelotas, avatar con imagen y el estadio alrededor de la cancha.</p>
+        <button class="btn rojo" id="diag">Grabar diagnóstico</button>
+        <button class="btn" id="carpetaApp" style="margin-left:6px">Abrir carpeta</button>
+      </div>
+      </div>
+      </div>
+    </div>
+    </section>
+  </div>
+</aside>
+<div class="aviso" id="aviso" role="status" aria-live="polite"></div>
+<script src="buscar_ajustes.js"></script>
+<script src="color_tema.js"></script>
+<script src="camisetas.js"></script>
+<script src="teclas.js"></script>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const SVG_ESTRELLA = '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>';
+const SVG_X = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const SVG_SALA = '<svg viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></svg>';
+let aj = {};
+
+/* ---------- aviso ---------- */
+let tAviso;
+function avisar(t, boton, alTocar) { $("aviso").textContent = t; $("aviso").classList.add("visible"); clearTimeout(tAviso);
+  if (boton) { const b = document.createElement("button"); b.className = "btn chico"; b.textContent = boton; b.onclick = () => { $("aviso").classList.remove("visible"); alTocar(); }; $("aviso").append(b); }
+  tAviso = setTimeout(() => $("aviso").classList.remove("visible"), boton ? 9000 : 2600); }
+
+/* ---------- panel ---------- */
+let abierta = null, ladoPanel = "izq";
+// el panel sale del lado del botón que lo abrió; si ya hay uno abierto, el nuevo sale del mismo lado
+const ladoDe = (b) => { const r = b.getBoundingClientRect(); return r.left + r.width / 2 > innerWidth / 2 ? "der" : "izq"; };
+function ponerGrande() {
+  const si = !!aj.panelGrande;
+  $("panel").classList.toggle("max", si);
+  $("maximizar").setAttribute("aria-pressed", String(si));
+  $("maximizar").title = si ? "Achicar (volver al costado)" : "Agrandar (verlo en toda la ventana)";
+  $("maximizar").setAttribute("aria-label", si ? "Achicar el panel" : "Agrandar el panel");
+}
+$("maximizar").onclick = () => { aj.panelGrande = !aj.panelGrande; ponerGrande(); guardar({ panelGrande: aj.panelGrande }); };
+// ---------- todas las salas de Haxball, con filtros (como la lista de HaxOfi) ----------
+const filtroSalas = { clave: true, llenas: true, vacias: false, orden: "dist", pais: "", texto: "" };
+let salasHx = null;
+const banderaEmoji = (c) => /^[a-z]{2}$/.test(c || "") ? String.fromCodePoint(...[...c.toUpperCase()].map((l) => 0x1f1a5 + l.charCodeAt(0))) : "🏳️";
+async function cargarSalas(forzar) {
+  try { salasHx = await river.salasLista(forzar); } catch { salasHx = null; }
+  pintarSalasHx();
+}
+function pintarSalasHx() {
+  const t = $("tablaSalas");
+  if (!salasHx) { t.innerHTML = '<p class="vacio" style="padding:14px">No pude traer la lista de salas. ¿Hay internet? Tocá actualizar.</p>'; return; }
+  const txt = filtroSalas.texto.toLowerCase();
+  let l = salasHx.salas.filter((r) => (filtroSalas.clave || !r.clave) && (filtroSalas.llenas || r.jugadores < r.max) && (filtroSalas.vacias || r.jugadores > 0)
+    && (!filtroSalas.pais || r.bandera === filtroSalas.pais) && (!txt || r.nombre.toLowerCase().includes(txt)));
+  l.sort(filtroSalas.orden === "jug" ? (a, b) => b.jugadores - a.jugadores : (a, b) => (a.dist ?? 1e9) - (b.dist ?? 1e9));
+  // países con más salas, para filtrar de un toque
+  const cuenta = {}; for (const r of salasHx.salas) cuenta[r.bandera] = (cuenta[r.bandera] || 0) + 1;
+  const paises = Object.entries(cuenta).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([c]) => c);
+  $("paisesSalas").innerHTML = [["", "Todos"], ...paises.map((c) => [c, `${banderaEmoji(c)} ${c.toUpperCase()}`])]
+    .map(([c, n]) => `<button class="chip" data-pais="${c}" aria-pressed="${filtroSalas.pais === c}">${n}</button>`).join("");
+  t.innerHTML = l.length ? l.slice(0, 300).map((r) => `<button class="sala-fila${r.jugadores >= r.max ? " llena" : ""}" data-id="${esc(r.id)}" title="Entrar a ${esc(r.nombre)}">
+    <span>${banderaEmoji(r.bandera)}</span><span class="nom">${esc(r.nombre)}</span>
+    <span class="jug"><i><b style="width:${Math.round(100 * r.jugadores / Math.max(1, r.max))}%"></b></i>${r.jugadores}/${r.max}</span>
+    <span class="km">${r.dist != null ? r.dist + " km" : ""}</span><span class="candado">${r.clave ? "🔒" : ""}</span></button>`).join("")
+    : '<p class="vacio" style="padding:14px">No hay salas con esos filtros.</p>';
+}
+$("tablaSalas").addEventListener("click", (e) => { const b = e.target.closest(".sala-fila"); if (b) river.sala(b.dataset.id); });
+$("paisesSalas").addEventListener("click", (e) => { const b = e.target.closest("[data-pais]"); if (b) { filtroSalas.pais = b.dataset.pais; pintarSalasHx(); } });
+document.querySelectorAll("[data-fs]").forEach((b) => b.onclick = () => { filtroSalas[b.dataset.fs] = !filtroSalas[b.dataset.fs]; b.setAttribute("aria-pressed", filtroSalas[b.dataset.fs]); pintarSalasHx(); });
+document.querySelectorAll("[data-orden]").forEach((b) => b.onclick = () => { filtroSalas.orden = b.dataset.orden;
+  document.querySelectorAll("[data-orden]").forEach((x) => x.setAttribute("aria-pressed", x === b)); pintarSalasHx(); });
+$("buscarSala").oninput = (e) => { filtroSalas.texto = e.target.value; pintarSalasHx(); };
+$("actualizarSalas").onclick = () => cargarSalas(true);
+
+function abrir(nombre, lado) {
+  if (!$("visor").hidden) cerrarVisor(); // si no, el visor de clips tapaba el panel que abrías
+  if (nombre === "jugar") { cargarSalas(false); }
+  if (abierta === nombre) return cerrar();
+  if (lado) ladoPanel = lado; else if (!abierta) ladoPanel = "izq";
+  $("panel").classList.toggle("derecha", ladoPanel === "der");
+  document.body.classList.toggle("panel-der", ladoPanel === "der");
+  ponerGrande();
+  abierta = nombre;
+  document.querySelectorAll(".nav[data-panel]").forEach((b) => b.classList.toggle("activo", b.dataset.panel === nombre));
+  const sec = document.querySelector(`[data-seccion="${nombre}"]`);
+  document.querySelectorAll(".seccion").forEach((s) => s.classList.toggle("activa", s === sec));
+  $("panelTitulo").textContent = sec.dataset.titulo;
+  $("panelSub").textContent = sec.dataset.sub;
+  $("panel").classList.toggle("ancho", nombre === "ajustes");
+  if (nombre === "ajustes") irCat(catAjustes);
+  $("panel").hidden = false;
+  $("fondoPanel").hidden = false;
+  river.panel(true);
+  if (nombre === "bot") { refrescarBot(); pintarCarpetaBot(); }
+  if (nombre === "jugar") { pintarProximo(); setTimeout(() => $("link").focus(), 30); }
+  if (nombre === "ajustes") { claveVisible = false; pintarClave(); }
+  if (nombre === "perfiles") { avisoPerfil(""); pintarPerfiles(); }
+}
+// los temas de Ajustes (General, Cancha, Rendimiento…)
+let catAjustes = "general";
+function irCat(k) {
+  if (!document.querySelector(`.cat[data-cat="${k}"]`)) k = "general";
+  if (tkEspera !== null) esperarTecla(null);
+  if ($("buscarAj").value) { $("buscarAj").value = ""; buscarAj(); }
+  catAjustes = k;
+  document.querySelectorAll(".cats [data-ir]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.ir === k)));
+  document.querySelectorAll(".cat").forEach((c) => c.classList.toggle("activa", c.dataset.cat === k));
+  if (abierta === "ajustes") $("panelSub").textContent = document.querySelector(`.cat[data-cat="${k}"]`).dataset.sub;
+  document.querySelector(".cuerpo").scrollTop = 0;
+}
+document.querySelectorAll(".cats [data-ir]").forEach((b) => (b.onclick = () => irCat(b.dataset.ir)));
+document.querySelectorAll("[data-ir-panel]").forEach((b) => (b.onclick = () => abrir(b.dataset.irPanel)));
+function cerrar() {
+  try { esperarTecla(null); } catch {}
+  try { hxEsperaTecla = null; } catch {} // si estaba esperando una tecla para Controles y cerraste, no se come la próxima
+  if (document.activeElement && document.activeElement !== document.body && $("panel").contains(document.activeElement)) document.activeElement.blur();
+  abierta = null;
+  document.querySelectorAll(".nav").forEach((b) => b.classList.remove("activo"));
+  $("panel").hidden = true;
+  $("fondoPanel").hidden = true;
+  river.panel(!!(window.inicioAbierto && window.inicioAbierto()));
+}
+document.querySelectorAll(".nav[data-panel]").forEach((b) => (b.onclick = () => abrir(b.dataset.panel, ladoDe(b))));
+$("cerrar").onclick = cerrar;
+$("navEntrenar").onclick = () => { if (abierta) cerrar(); river.entrenar(); };  // partido contra la IA, en su propia ventana
+$("fondoPanel").addEventListener("mousedown", cerrar);  // tocar afuera del panel lo cierra (y vuelve a la cancha)
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && abierta === "ajustes" && $("buscarAj").value) { e.preventDefault(); return limpiarBusqueda(); }  // primero borra la búsqueda
+  if (e.key === "Escape" && abierta) cerrar();
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "f" && abierta === "ajustes") { e.preventDefault(); $("buscarAj").focus(); $("buscarAj").select(); }
+});
+
+/* ---------- ajustes ---------- */
+// ---------- los cantos de la hinchada: suenan acá, porque la interfaz está siempre abierta ----------
+const canto = { audio: null, motivo: "", baja: null };
+const VOL_FONDO = 0.45;  // de fondo, más bajo que en el gol
+function pararCanto(rapido) {
+  const a = canto.audio;
+  if (!a) return;
+  canto.audio = null; canto.motivo = "";
+  clearTimeout(canto.baja);
+  $("cantosParar").hidden = true;
+  document.querySelectorAll(".cantos-lista .suena").forEach((b) => b.classList.remove("suena"));
+  const de = a.volume, t0 = performance.now(), dura = rapido ? 150 : 1500;
+  const paso = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / dura); a.volume = de * (1 - k); if (k >= 1) { clearInterval(paso); a.pause(); a.src = ""; } }, 40);
+}
+function sonarCanto(c) {
+  if (c.motivo === "nada") return pararCanto();
+  pararCanto(true);
+  const a = new Audio(c.url);
+  a.volume = Math.min(1, c.volumen * (c.motivo === "partido" ? VOL_FONDO : 1));
+  canto.audio = a; canto.motivo = c.motivo;
+  $("cantosParar").hidden = false;
+  const fin = () => { if (canto.audio !== a) return; pararCanto(); if (c.motivo !== "prueba") river.cantoTermino(); };
+  a.onended = fin;
+  a.onerror = () => { if (canto.audio !== a) return; canto.audio = null; canto.motivo = ""; $("cantosParar").hidden = true; if (c.motivo === "prueba") $("cantosNota").textContent = `No pude abrir «${c.nombre}». Probá pasarlo a MP3.`; };
+  if (c.segundos) canto.baja = setTimeout(fin, c.segundos * 1000);  // después del gol vuelve el de fondo, si está prendido
+  a.play().catch(() => a.onerror());
+}
+river.alCanto(sonarCanto);
+$("cantosParar").onclick = () => pararCanto();
+let misCantos = { lista: [], apagados: [] };
+async function pintarCantos() {
+  misCantos = await river.cantos();
+  const m = misCantos, hay = m.lista.length;
+  $("cantosOpciones").hidden = !hay; $("cantosOpciones").style.display = hay ? "" : "none";
+  $("cantosNota").textContent = !m.carpeta ? "Elegí una carpeta de tu PC con tus audios (MP3, OGG, WAV…). Quedan en tu PC: la app no los copia ni los comparte."
+    : hay ? `${hay} ${hay === 1 ? "canto" : "cantos"} en ${m.carpeta}` : `No encontré audios en ${m.carpeta}. Si están en un .rar o .zip, descomprimilo primero.`;
+  $("cantosCarpeta").textContent = m.carpeta ? "Cambiar carpeta…" : "Elegir carpeta…";
+  $("cantosGol").checked = m.gol; $("cantosPartido").checked = m.partido;
+  $("cantosVol").value = m.volumen; $("cantosVolV").textContent = Math.round(m.volumen * 100) + "%";
+  $("cantosSeg").value = m.segundos; $("cantosSegV").textContent = m.segundos + " s";
+  $("cantosLista").innerHTML = m.lista.map((x, i) => `<li><input type="checkbox" data-canto="${i}" ${m.apagados.includes(x.archivo) ? "" : "checked"} aria-label="Que suene ${esc(x.nombre)}"><button type="button" data-oir="${i}" title="${esc(x.nombre)}">${esc(x.nombre)}</button></li>`).join("");
+}
+const guardarCantos = (c) => { const { lista, ...base } = misCantos; Object.assign(misCantos, c); return guardar({ cantos: { ...base, ...c } }); };
+$("cantosCarpeta").onclick = async () => { await river.elegirCarpetaCantos(); pintarCantos(); };
+$("cantosGol").onchange = (e) => guardarCantos({ gol: e.target.checked });
+$("cantosPartido").onchange = (e) => { const si = e.target.checked; guardarCantos({ partido: si }).then(() => { if (si && !canto.audio) river.cantoTermino(); }); if (!si && canto.motivo === "partido") pararCanto(); };
+$("cantosVol").oninput = (e) => { $("cantosVolV").textContent = Math.round(e.target.value * 100) + "%"; if (canto.audio) canto.audio.volume = e.target.value * (canto.motivo === "partido" ? VOL_FONDO : 1); };
+$("cantosVol").onchange = (e) => guardarCantos({ volumen: Number(e.target.value) });
+$("cantosSeg").oninput = (e) => { $("cantosSegV").textContent = e.target.value + " s"; };
+$("cantosSeg").onchange = (e) => guardarCantos({ segundos: Number(e.target.value) });
+$("cantosLista").addEventListener("change", (e) => {
+  const x = misCantos.lista[e.target.dataset.canto];
+  if (x) guardarCantos({ apagados: e.target.checked ? misCantos.apagados.filter((n) => n !== x.archivo) : [...misCantos.apagados, x.archivo] });
+});
+$("cantosLista").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-oir]"); if (!b) return;
+  if (b.classList.contains("suena")) return pararCanto(true);
+  const x = misCantos.lista[b.dataset.oir];
+  sonarCanto({ motivo: "prueba", url: x.url, nombre: x.nombre, volumen: misCantos.volumen, segundos: 0 });
+  b.classList.add("suena");
+});
+pintarCantos();
+
+// ---------- lo que se dibuja en la cancha de las salas (capa_sala.js): cada opción es un renglón de esta tabla ----------
+const LUGARES = [["arriba-izq", "Arriba izq."], ["arriba", "Arriba"], ["arriba-der", "Arriba der."],
+                 ["abajo-izq", "Abajo izq."], ["abajo", "Abajo"], ["abajo-der", "Abajo der."]];
+const CAPA = [
+  { k: "lado", def: "no", t: "Jugar siempre del mismo lado", d: "Da vuelta la cancha en tu pantalla si te toca el otro lado, y las flechas acompañan. Ojo al hablar: tu izquierda puede ser la derecha de los demás.",
+    ops: [["no", "No"], ["izq", "Defiendo a la izquierda"], ["der", "Defiendo a la derecha"]] },
+  { k: "falseo", def: false, t: "Avisar falseo", d: "El borde se pone rojo cuando pateaste en tu pantalla pero al host no le contó." },
+  { k: "toque", def: "no", t: "Último toque", d: "Quién la tocó último: un aro del color de su equipo en la pelota, un cartel con el nombre, o los dos.",
+    ops: [["no", "No"], ["aro", "Aro"], ["cartel", "Cartel"], ["ambos", "Los dos"]] },
+  { k: "toquePos", def: "arriba", t: "Dónde va el cartel", ops: LUGARES, si: (c) => c.toque === "cartel" || c.toque === "ambos" },
+  { k: "estela", def: false, t: "Estela de la pelota", d: "El recorrido de la pelota en el último medio segundo." },
+  { k: "halo", def: false, t: "Halo en tu jugador", d: "Reemplaza al círculo blanco finito de Haxball." },
+  { k: "haloColor", def: "#ffffff", t: "Color del halo", color: true, si: (c) => c.halo },
+  { k: "haloTam", def: 25, t: "Tamaño del halo", min: 18, max: 45, paso: 1, si: (c) => c.halo },
+  { k: "mini", def: false, t: "Minimapa", d: "La cancha entera en chiquito, con vos marcado en blanco." },
+  { k: "miniPos", def: "abajo-der", t: "Dónde va el minimapa", ops: LUGARES, si: (c) => c.mini },
+  { k: "miniTam", def: 220, t: "Tamaño del minimapa", min: 120, max: 480, paso: 10, u: " px", si: (c) => c.mini },
+  { k: "miniOpacidad", def: 0.75, t: "Opacidad del minimapa", min: 0.2, max: 1, paso: 0.05, pct: true, si: (c) => c.mini },
+  { k: "miniZoom", def: 1, t: "Zoom del minimapa", d: "Más de 1x sigue a la pelota.", min: 1, max: 4, paso: 0.25, u: "x", si: (c) => c.mini },
+  { k: "pelota", def: "no", t: "Pelota", d: "Cómo la ves vos, en todas las salas y en tus clips.", ops: [["no", "La de la sala"], ["lisa", "Lisa"], ["clasica", "Clásica"], ["estrellas", "Estrellas"], ["banda", "Con banda"]] },
+  { k: "pelColor", def: "#ffffff", t: "Color de la pelota", color: true, si: (c) => c.pelota !== "no" },
+  { k: "pelColor2", def: "#111111", t: "Color del dibujo", color: true, si: (c) => !["no", "lisa"].includes(c.pelota) },
+  { k: "lineas", def: 3, t: "Grosor de las líneas de la cancha", min: 1, max: 8, paso: 0.5 },
+  { k: "borde", def: 2, t: "Grosor del borde de los jugadores", min: 0.5, max: 6, paso: 0.5 },
+  { k: "estadio", en: "estadioOpciones", def: "no", t: "Estadio alrededor", d: "Carteles LED en el borde de la cancha y, si la cámara llega a ver más allá del mapa, las tribunas llenas. En los goles festejan. En una PC justa, dejalo en No.",
+    ops: [["no", "No"], ["carteles", "Carteles"], ["todo", "Carteles y tribunas"]] },
+  { k: "estTexto", en: "estadioOpciones", def: "", t: "Qué dicen los carteles", d: "Vacío, los de T3A.", texto: "DALE T3A", largo: 40, si: (c) => c.estadio !== "no" },
+  { k: "sonPalo", en: "sonidoOpciones", def: false, t: "Palo y red", d: "Un golpe cuando la pelota pega en el palo y el ruido de la red en los goles." },
+  { k: "sonGol", en: "sonidoOpciones", def: false, t: "Grito de gol", d: "La tribuna estalla si el gol es de tu equipo y se lamenta si es del otro." },
+  { k: "sonSilbato", en: "sonidoOpciones", def: false, t: "Silbato", d: "Un pitazo cuando arranca y tres cuando termina." },
+  { k: "sonTiros", en: "sonidoOpciones", def: false, t: "Tres tiros", d: "El recibimiento, al empezar cada partido." },
+  { k: "sonVol", en: "sonidoOpciones", def: 0.5, t: "Volumen de estos sonidos", min: 0, max: 1, paso: 0.05, pct: true, si: (c) => c.sonPalo || c.sonGol || c.sonSilbato || c.sonTiros },
+  { k: "marTam", en: "marcadorOpciones", def: 1, t: "Tamaño del marcador", min: 0.7, max: 1.8, paso: 0.05, pct: true },
+  { k: "marPos", en: "marcadorOpciones", def: "centro", t: "Dónde va el marcador", ops: [["izq", "Izquierda"], ["centro", "Al medio"], ["der", "Derecha"]] },
+  { k: "marFondo", en: "marcadorOpciones", def: 1, t: "Fondo del marcador", d: "En 0% quedan los números solos sobre la cancha.", min: 0, max: 1, paso: 0.05, pct: true },
+  { k: "marRojo", en: "marcadorOpciones", def: "", t: "Nombre del equipo rojo", texto: "RIV", d: "Aparece al lado de los goles; vacío, no se muestra. Si en Camisetas elegiste «Mi equipo y el rival», este es el tuyo y el otro el del rival." },
+  { k: "marAzul", en: "marcadorOpciones", def: "", t: "Nombre del equipo azul", texto: "RAC" },
+  { k: "marColores", en: "marcadorOpciones", def: true, t: "Cuadraditos con tus camisetas", d: "Si elegiste camisetas propias, el marcador usa esos colores." },
+  { k: "chatLetra", en: "chatOpciones", def: 1, t: "Tamaño de la letra del chat", min: 0.8, max: 1.8, paso: 0.05, pct: true },
+  { k: "chatAncho", en: "chatOpciones", def: "no", t: "Ancho del chat", ops: [["no", "El de Haxball"], ["angosto", "Angosto"], ["medio", "Medio"], ["ancho", "Ancho"], ["todo", "Todo"]] },
+  { k: "chatPos", en: "chatOpciones", def: "centro", t: "Dónde va el chat", ops: [["izq", "Izquierda"], ["centro", "Al medio"], ["der", "Derecha"]] },
+  { k: "chatApaga", en: "chatOpciones", def: "no", t: "Esconder el chat solo", d: "Si nadie habla, desaparece. Vuelve con cada mensaje, al escribir o con el mouse encima.", ops: [["no", "Nunca"], ["5", "A los 5 s"], ["10", "A los 10 s"], ["20", "A los 20 s"]] },
+  { k: "flechas", def: 1, t: "Tamaño de las flechas", d: "Las que marcan a los que quedaron fuera de la pantalla.", min: 0.5, max: 3, paso: 0.25, pct: true },
+];
+const capaDe = () => ({ ...Object.fromEntries(CAPA.map((o) => [o.k, o.def])), ...(aj.capa || {}) });
+const guardarCapa = (k, v) => { aj.capa = { ...(aj.capa || {}), [k]: v }; return guardar({ capa: aj.capa }); };  // primero acá: dos cambios seguidos no se pisan
+const capaTexto = (o, v) => (o.pct ? Math.round(v * 100) + "%" : String(v).replace(".", ",") + (o.u || ""));
+const filaCapa = (o) => {
+  const txt = `<span class="txt"><b>${o.t}${o.min != null ? ` <span class="hx-valor" id="capaV-${o.k}"></span>` : ""}</b>${o.d ? `<small>${o.d}</small>` : ""}</span>`;
+  if (o.ops) return `<div class="opcion-col" data-capa="${o.k}">${txt}<div class="elegir" role="group" aria-label="${o.t}">${o.ops.map(([v, n]) => `<button class="chip" data-v="${v}">${n}</button>`).join("")}</div></div>`;
+  if (o.color) return `<label class="opcion" data-capa="${o.k}">${txt}<input type="color" aria-label="${o.t}"></label>`;
+  if (o.min != null) return `<div class="opcion-col" data-capa="${o.k}">${txt}<input type="range" min="${o.min}" max="${o.max}" step="${o.paso}" aria-label="${o.t}"></div>`;
+  if (o.texto) return `<label class="opcion" data-capa="${o.k}">${txt}<input class="entrada" maxlength="${o.largo || 14}" placeholder="${o.texto}" spellcheck="false" style="width:${o.largo ? 230 : 150}px"></label>`;
+  return `<label class="opcion" data-capa="${o.k}">${txt}<span class="switch"><input type="checkbox"><span></span></span></label>`;
+};
+for (const id of ["capaOpciones", "estadioOpciones", "sonidoOpciones", "marcadorOpciones", "chatOpciones"]) $(id).innerHTML = CAPA.filter((o) => (o.en || "capaOpciones") === id).map(filaCapa).join("");
+for (const o of CAPA) {
+  const fila = document.querySelector(`[data-capa="${o.k}"]`), campo = fila.querySelector("input");
+  if (o.ops) fila.querySelectorAll(".chip").forEach((b) => (b.onclick = () => guardarCapa(o.k, b.dataset.v)));
+  else if (o.min != null) { campo.oninput = () => { $("capaV-" + o.k).textContent = capaTexto(o, Number(campo.value)); }; campo.onchange = () => guardarCapa(o.k, Number(campo.value)); }
+  else if (o.texto) campo.onchange = () => guardarCapa(o.k, campo.value.replace(o.largo ? /[<>]/g : /[^\p{L}\p{N} .\-]/gu, "").trim().slice(0, o.largo || 14));
+  else campo.onchange = () => guardarCapa(o.k, o.color ? campo.value : campo.checked);
+}
+function pintarCapa() {
+  const c = capaDe(), apagado = aj.parchesJuego === false;
+  $("capaNota").classList.toggle("alerta", apagado);
+  $("capaNota").textContent = apagado ? "Para usar esto, prendé «Mejoras de T3A adentro de Haxball» en General y recargá Haxball."
+    : "Se dibuja arriba de la cancha de Haxball, en cualquier sala y en las recs. Los cambios se ven al toque y sólo los ves vos.";
+  for (const o of CAPA) {
+    const fila = document.querySelector(`[data-capa="${o.k}"]`), campo = fila.querySelector("input");
+    fila.hidden = !!o.si && !o.si(c);
+    fila.style.display = fila.hidden ? "none" : "";
+    if (o.ops) fila.querySelectorAll(".chip").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === c[o.k])));
+    else if (o.min != null) { if (document.activeElement !== campo || !campo.matches(":active")) campo.value = c[o.k]; $("capaV-" + o.k).textContent = capaTexto(o, c[o.k]); }
+    else if (o.color) campo.value = c[o.k];
+    else if (o.texto) { if (document.activeElement !== campo) campo.value = c[o.k]; }
+    else campo.checked = !!c[o.k];
+    fila.querySelectorAll("input,button").forEach((x) => { x.disabled = apagado && (!o.en || o.en === "estadioOpciones" || o.en === "sonidoOpciones"); });
+  }
+}
+
+const guardar = async (cambios) => { aj = await river.guardarAjustes(cambios); pintarAjustes(); };
+const CALIDADES = {  // como la «calidad gráfica» de otros clientes: Media saca la pirotecnia, Baja todos los efectos
+  alta: { fuegosBienvenida: true, festejoGol: true, pirotecnia: true },
+  media: { fuegosBienvenida: false, festejoGol: true, pirotecnia: false },
+  baja: { fuegosBienvenida: false, festejoGol: false, pirotecnia: false },
+};
+function pintarAjustes() {
+  $("optVos").checked = aj.marcarVos; $("optAnuncios").checked = aj.sinAnuncios !== false;
+  $("optDiscord").checked = aj.discordPresencia; $("optSalaDiscord").checked = aj.discordMostrarSala; $("optUnirseDiscord").checked = aj.discordUnirse === true; $("optUnirseDiscord").disabled = $("optSalaDiscord").disabled = !aj.discordPresencia; $("unirseNota").hidden = !(aj.discordUnirse && aj.parchesJuego === false);
+  if (document.activeElement !== $("optAppId")) $("optAppId").value = aj.discordAppId || "";
+  $("optFuegos").checked = aj.fuegosBienvenida; $("optFestejo").checked = aj.festejoGol;
+  $("optPirotecnia").checked = aj.pirotecnia !== false; $("optPirotecnia").disabled = !aj.festejoGol;
+  if (document.activeElement !== $("optNick")) $("optNick").value = aj.nickManual || "";
+  const calidad = Object.keys(CALIDADES).find((k) => Object.entries(CALIDADES[k]).every(([c, v]) => (aj[c] !== false) === v));
+  document.querySelectorAll("#calidades .preset").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.calidad === calidad)));
+  document.querySelectorAll("#escala .chip").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.escala) === Number(aj.escala || 1))));
+  document.querySelectorAll("#limitesSala .chip").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.limites === (aj.limitesSala || "clasico"))));
+  document.querySelectorAll("#conexionModo .chip").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.conexion === (aj.conexion || "auto"))));
+  document.querySelectorAll("#fpsModo .chip").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.fps) === (Number(aj.fps) || 0))));
+  if (typeof pintarPerfiles === "function" && paises.length) pintarPerfiles();
+  $("optFotos").checked = aj.fotosCancha !== false;
+  if (typeof pintarCapa === "function") pintarCapa();
+  if (typeof pintarYo === "function") { pintarYo(); pintarCuentaDiscord(); }
+  document.body.dataset.tema = aj.tema || "noche";
+  if (typeof clipVal !== "undefined") pintarClipsAj();
+  if (typeof pintarVideo === "function") pintarVideo();
+  if (typeof pintarTeclas === "function") pintarTeclas();
+  if (typeof pintarColor === "function") { pintarColor(); pintarKits(); }
+  document.querySelectorAll(".tema").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tema === (aj.tema || "noche"))));
+  $("optAvisos").checked = aj.avisosPartido !== false; $("optClips").checked = aj.clips !== false; $("optArranque").checked = !!aj.arrancarConWindows; $("optInicio").checked = aj.abrirEnInicio !== false; $("optSalirDirecto").checked = !!aj.salirSinConfirmar; $("optParches").checked = aj.parchesJuego !== false; $("optRepe").checked = aj.repeticionGol !== false; $("optBarraSala").checked = aj.barraSala !== false;
+  if (document.activeElement !== $("optAtajos")) $("optAtajos").value = (aj.atajosChat || []).map((a) => `${a.atajo} = ${a.texto}`).join("\n");
+  $("silenciados").innerHTML = (aj.silenciados || []).length
+    ? aj.silenciados.map((n) => `<li><span class="nom">${esc(n)}</span>
+        <button class="quitar" data-desilenciar="${esc(n)}" title="Volver a ver sus mensajes" aria-label="Dejar de silenciar a ${esc(n)}">${SVG_X}</button></li>`).join("")
+    : '<li class="vacia"><span class="nota">Nadie.</span></li>';
+  const favoritas = aj.salasFavoritas || [];
+  const esFavorita = (c) => favoritas.some((f) => f.codigo === c);
+  const fila = (s, detalle) => `<li><span class="ico">${SVG_SALA}</span>
+      <span class="nom click" data-codigo="${esc(s.codigo)}" title="${esc(s.codigo)}">${esc(s.nombre || s.codigo)}${detalle ? `<small>${detalle}</small>` : ""}</span>
+      <button class="estrella" data-favorita="${esc(s.codigo)}" aria-pressed="${esFavorita(s.codigo)}"
+        title="${esFavorita(s.codigo) ? "Sacar de favoritas" : "Guardar en favoritas"}" aria-label="Favorita">${SVG_ESTRELLA}</button></li>`;
+  $("bloqueFavoritas").hidden = !favoritas.length;
+  $("favoritas").innerHTML = favoritas.map((s) => fila(s, "")).join("");
+  $("salas").innerHTML = (aj.salasRecientes || []).length
+    ? aj.salasRecientes.map((s) => fila(s, hace(s.cuando))).join("")
+    : '<li class="vacia"><span class="nota">Las salas a las que entres van a aparecer acá. Con la estrella quedan en Favoritas.</span></li>';
+}
+function hace(t) { const m = Math.round((Date.now() - t) / 60000);
+  return m < 1 ? "recién" : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} d`; }
+$("optDiscord").onchange = (e) => guardar({ discordPresencia: e.target.checked });
+$("optUnirseDiscord").onchange = (e) => guardar({ discordUnirse: e.target.checked });
+$("optSalaDiscord").onchange = (e) => guardar({ discordMostrarSala: e.target.checked });
+$("optAppId").onchange = (e) => guardar({ discordAppId: e.target.value.replace(/\D/g, "") });
+
+/* ---------- Discord ---------- */
+const DISCORD = {
+  conectado: ["Conectado: tu perfil muestra que estás jugando.", "bien"],
+  "sin-discord": ["Discord no está abierto en esta PC. Se conecta solo cuando lo abras.", ""],
+  "falta-id": ["Falta el Application ID. Se saca en discord.com/developers → New Application → «T3A app» → copiar Application ID.", ""],
+  apagado: ["Apagado.", ""],
+};
+function pintarDiscord(estado) {
+  const [texto, clase] = String(estado).startsWith("error:") ? [String(estado).slice(6), "mal"] : (DISCORD[estado] || ["", ""]);
+  $("estadoDiscord").textContent = texto;
+  $("estadoDiscord").className = "nota estado-discord " + clase;
+}
+river.alDiscord(pintarDiscord);
+
+/* ---------- próximo partido (lo publica T3A bot en la página del club) ---------- */
+async function pintarProximo() {
+  const p = await river.proximoPartido();
+  const caja = $("proximo");
+  if (!p) { caja.hidden = true; return; }
+  const fecha = new Date(p.ts * 1000), ahora = Date.now(), min = Math.round((fecha - ahora) / 60000);
+  const hoy = new Date(); const manana = new Date(); manana.setDate(hoy.getDate() + 1);
+  const dia = fecha.toDateString() === hoy.toDateString() ? "Hoy" : fecha.toDateString() === manana.toDateString() ? "Mañana"
+    : fecha.toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "numeric" });
+  const hora = fecha.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const falta = min <= 0 ? "Ya empezó" : min < 60 ? `En ${min} min` : min < 1440 ? `En ${Math.floor(min / 60)} h` : "";
+  const tipo = p.liga || ({ ofi: "Oficial", amistoso: "Amistoso" }[p.tipo] || "Partido");
+  caja.innerHTML = `<div class="que">Próximo partido · ${esc(tipo)}${p.modo ? " · " + esc(p.modo) : ""}</div>
+    <div class="vs">T3A vs ${esc(p.rival || "rival a confirmar")}</div>
+    <div class="cuando"><span>${esc(dia.charAt(0).toUpperCase() + dia.slice(1))}, ${esc(hora)}</span>${falta ? `<span class="falta">${esc(falta)}</span>` : ""}</div>`;
+  caja.hidden = false;
+}
+$("optVos").onchange = (e) => guardar({ marcarVos: e.target.checked });
+$("optAnuncios").onchange = (e) => guardar({ sinAnuncios: e.target.checked });
+document.querySelectorAll("#escala .chip").forEach((b) => (b.onclick = () => guardar({ escala: Number(b.dataset.escala) })));
+$("optPirotecnia").onchange = (e) => guardar({ pirotecnia: e.target.checked });
+$("optFuegos").onchange = (e) => guardar({ fuegosBienvenida: e.target.checked });
+$("optFestejo").onchange = (e) => guardar({ festejoGol: e.target.checked });
+$("optNick").onchange = (e) => guardar({ nickManual: e.target.value.trim() });
+document.querySelectorAll("#calidades .preset").forEach((b) => (b.onclick = () => guardar(CALIDADES[b.dataset.calidad])));
+$("optAvisos").onchange = (e) => guardar({ avisosPartido: e.target.checked });
+const clipVal = { clipSeg: () => String(aj.clipSeg || 30), clipCalidad: () => aj.clipCalidad || "720", clipGol: () => aj.clipGol || "no" };
+document.querySelectorAll(".clip-ops .chip").forEach((b) => (b.onclick = () => { const k = b.parentElement.id; guardar({ [k]: k === "clipSeg" ? Number(b.dataset.v) : b.dataset.v }); }));
+$("optClipMarcador").onchange = (e) => guardar({ clipMarcador: e.target.checked });
+function pintarClipsAj() {
+  const no = aj.clips === false; $("optClipMarcador").checked = aj.clipMarcador !== false; $("optClipMarcador").disabled = no;
+  document.querySelectorAll(".clip-ops .chip").forEach((b) => { b.setAttribute("aria-pressed", String(b.dataset.v === clipVal[b.parentElement.id]())); b.disabled = no; });
+  document.querySelectorAll("[data-clip-seg]").forEach((x) => { x.textContent = clipVal.clipSeg(); });
+}
+$("optClips").onchange = (e) => guardar({ clips: e.target.checked });
+$("verClips").onclick = () => abrirVisor();
+$("optArranque").onchange = (e) => guardar({ arrancarConWindows: e.target.checked });
+$("optInicio").onchange = (e) => guardar({ abrirEnInicio: e.target.checked });
+$("optSalirDirecto").onchange = (e) => guardar({ salirSinConfirmar: e.target.checked });
+$("optParches").onchange = (e) => guardar({ parchesJuego: e.target.checked });
+$("optRepe").onchange = (e) => guardar({ repeticionGol: e.target.checked });
+$("optBarraSala").onchange = (e) => guardar({ barraSala: e.target.checked });
+document.querySelectorAll(".tema").forEach((b) => (b.onclick = () => guardar({ tema: b.dataset.tema })));
+$("optAtajos").onchange = (e) => {
+  const atajosChat = e.target.value.split("\n").map((l) => {
+    const i = l.indexOf("=");
+    if (i < 0) return null;
+    const atajo = l.slice(0, i).trim().split(/\s+/)[0], texto = l.slice(i + 1).trim();
+    return atajo && texto ? { atajo, texto: texto.slice(0, 140) } : null;
+  }).filter(Boolean);
+  guardar({ atajosChat });
+  avisar(atajosChat.length ? `Atajos guardados (${atajosChat.length})` : "Sin atajos");
+};
+$("silenciados").onclick = (e) => {
+  const b = e.target.closest("[data-desilenciar]");
+  if (b) guardar({ silenciados: (aj.silenciados || []).filter((n) => n !== b.dataset.desilenciar) });
+};
+
+/* ---------- la clave de Haxball ---------- */
+let claveVisible = false;
+async function pintarClave() {
+  const { clave } = await river.auth("ver");
+  $("clave").textContent = !clave ? "Entrá a Haxball para verla" : claveVisible ? clave : "•".repeat(28);
+  $("verClave").textContent = claveVisible ? "Ocultar" : "Ver";
+  $("verClave").setAttribute("aria-pressed", String(claveVisible));
+  ["verClave", "copiarClave", "guardarClave"].forEach((id) => ($(id).disabled = !clave));
+}
+$("verClave").onclick = () => { claveVisible = !claveVisible; pintarClave(); };
+$("copiarClave").onclick = async () => { const r = await river.auth("copiar"); avisar(r.ok ? "Clave copiada. No se la pases a nadie." : "Todavía no hay clave."); };
+$("guardarClave").onclick = async () => { const r = await river.auth("guardar"); if (r.mensaje) avisar(r.mensaje); };
+$("restaurarClave").onclick = async () => { const r = await river.auth("restaurar"); if (r.mensaje) avisar(r.mensaje); setTimeout(pintarClave, 2500); };
+$("diag").onclick = async () => { $("diag").disabled = true; avisar("Grabando… seguí jugando unos segundos");
+  await river.diagnostico(); $("diag").disabled = false; avisar("Listo: quedó diagnostico.html en Documentos\\T3A app"); };
+$("carpetaApp").onclick = () => river.abrirCarpeta();
+
+document.addEventListener("click", (e) => {
+  const fe = e.target.closest("[data-festejo]");
+  if (fe) river.probarFestejo(fe.dataset.festejo);
+});
+
+/* ---------- crear sala (script de host de T3A) ---------- */
+let modoSala = "ofis";
+const NOMBRES_MODO = { ofis: "Ofis", amis: "Amis", trains: "Trains", gana: "Gana sigue", sin: "Sin script" };
+const COMANDOS_MODO = {
+  ofis: "Todos: !ayuda · !bb o !nv · !afk · !t (a tu equipo) · !poss · !dc. Admin: !t3a rojo|azul (camiseta de T3A) · !rec · !swap · !rr · !p · !mute · !clearbans.",
+  trains: "Todos: !ayuda · !bb o !nv · !afk · !t · !poss · !dc. Admin: !armar (equipos parejos por posición) · !rec · !swap · !rr · !p · !mute.",
+  gana: "Todos: !ayuda · !bb o !nv · !afk (no entrás en la cola) · !t · !poss · !dc. El que pierde sale y entran los que esperan. Admin: !rec · !swap · !rr · !p · !mute.",
+  sin: "Todos: !ayuda · !bb o !nv · !afk · !t · !dc. Admin: !swap · !rr · !p · !mute. La sala no graba ni anuncia goles.",
+};
+COMANDOS_MODO.amis = COMANDOS_MODO.ofis;
+function elegirModo(m) {
+  modoSala = m;
+  document.querySelectorAll("[data-modo]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.modo === m)));
+  $("campoRiver").hidden = !(m === "ofis" || m === "amis");
+  $("campoPorEquipo").hidden = m !== "trains" && m !== "gana";
+  const fijo = { ofis: "T3A vs ??? · Ofi", amis: "T3A vs ??? x5", trains: "Train T3A interno" }[m];
+  $("salaNombre").readOnly = !!fijo;
+  $("salaNombre").title = fijo ? "Las salas de ofis, amis y trains llevan siempre este nombre" : "";
+  if (fijo) $("salaNombre").value = fijo;
+  else if (!$("salaNombre").dataset.tocado || /^River Plate vs|^Train River|^T3A vs|^Train T3A/.test($("salaNombre").value)) $("salaNombre").value = `T3A · ${NOMBRES_MODO[m]}`;
+}
+document.querySelectorAll("[data-modo]").forEach((b) => (b.onclick = () => elegirModo(b.dataset.modo)));
+$("salaNombre").oninput = () => ($("salaNombre").dataset.tocado = "1");
+elegirModo("ofis");
+$("formCrearSala").onsubmit = async (e) => {
+  e.preventDefault();
+  $("crearSala").disabled = true;
+  const r = await river.crearSala({ modo: modoSala, nombre: $("salaNombre").value, clave: $("salaClave").value,
+    maxJugadores: $("salaMax").value, riverEs: $("salaRiver").value, porEquipo: $("salaPorEquipo").value, publica: $("salaPublica").checked });
+  $("crearSala").disabled = false;
+  if (!r.ok) avisar(r.mensaje || "No pude crear la sala.");
+};
+function pintarSala(s) {
+  $("formCrearSala").hidden = !!s;
+  $("salaAbierta").hidden = !s;
+  $("puntoSala").hidden = !s;
+  $("puntoSala").className = "punto " + (s && s.link ? "conectado" : "prendiendo");
+  if (!s) return;
+  $("salaPunto").className = "grande " + (s.link ? "conectado" : "prendiendo");
+  $("salaTitulo").textContent = s.link ? `Sala abierta · ${NOMBRES_MODO[s.modo]}` : "Esperando el captcha";
+  $("salaDetalle").textContent = s.link ? `${s.nombre} · ${s.jugadores} ${s.jugadores === 1 ? "jugador" : "jugadores"}${s.clave ? " · con contraseña" : ""}`
+    : "Pasá el captcha en la ventanita de Haxball que se abrió.";
+  $("salaLinkFila").hidden = !s.link;
+  $("salaLink").textContent = s.link || "";
+  $("entrarSala").disabled = !s.link;
+  $("salaAdmin").hidden = !s.link;
+  $("salaAdmin").textContent = `Sos admin si entrás primero. Si no, escribí !admin ${s.claveAdmin} en el chat (esta clave la ves sólo vos).`;
+  $("salaComandos").textContent = COMANDOS_MODO[s.modo] || "";
+}
+river.alSala(pintarSala);
+river.salaActual().then(pintarSala);
+$("copiarLink").onclick = async () => { await river.copiar($("salaLink").textContent); avisar("Link copiado"); };
+$("entrarSala").onclick = () => { river.sala($("salaLink").textContent); cerrar(); };
+$("cerrarSala").onclick = async () => { $("cerrarSala").disabled = true; await river.cerrarSala(); $("cerrarSala").disabled = false; avisar("Sala cerrada"); };
+
+/* ---------- versión y actualización automática ---------- */
+const ACT = {
+  "sin-instalar": ["Versión de prueba", "Se actualiza sola cuando está instalada.", ""],
+  desconocido: ["", "Se fija sola si hay versión nueva.", ""],
+  buscando: ["", "Buscando si hay versión nueva…", "prendiendo"],
+  "al-dia": ["", "Estás al día.", "conectado"],
+  disponible: ["", "", "prendiendo"],
+  bajando: ["", "", "prendiendo"],
+  lista: ["", "", "conectado"],
+  error: ["", "", "caido"],
+};
+function pintarActualizacion(a) {
+  if (!a) return;
+  const [titulo, detalle, clase] = ACT[a.estado] || ACT.desconocido;
+  $("actTitulo").textContent = titulo || `T3A app ${a.version}`;
+  $("actDetalle").textContent = a.estado === "disponible" ? `Hay una versión nueva: la ${a.nueva}.`
+    : a.estado === "bajando" ? `Bajando la ${a.nueva}… ${a.porcentaje || 0}%`
+    : a.estado === "lista" ? `La ${a.nueva} está lista: se instala sola al cerrar T3A app.`
+    : a.estado === "error" ? `No pude buscar actualizaciones (${a.mensaje || "sin internet"}).` : detalle;
+  $("actPunto").className = "grande " + clase;
+  $("actInstalar").hidden = !["disponible", "lista"].includes(a.estado);
+  $("actBuscar").hidden = a.estado === "sin-instalar";
+  $("versionRiel").textContent = a.version ? "v" + a.version : "";
+  pintarCartel(a);
+}
+river.alActualizacion(pintarActualizacion);
+
+/* ---------- el cartel «Se detectó una nueva versión» ---------- */
+let cartelVisible = false, cartelInstalando = false;
+function pintarCartel(a) {
+  if (!cartelVisible || !a) return;
+  const barra = $("cartelActBarra");
+  if (cartelInstalando && a.estado === "bajando") {
+    $("cartelActDetalle").textContent = `Bajando… ${a.porcentaje || 0}%`;
+    barra.hidden = false; barra.firstElementChild.style.width = (a.porcentaje || 0) + "%";
+  } else if (cartelInstalando && a.estado === "lista") {
+    $("cartelActDetalle").textContent = "Instalando: T3A app se cierra y vuelve a abrir sola.";
+    barra.hidden = false; barra.firstElementChild.style.width = "100%";
+  } else if (a.estado === "error") {
+    cartelInstalando = false;
+    $("cartelActDetalle").textContent = `No se pudo actualizar (${a.mensaje || "sin internet"}). Probá más tarde.`;
+    barra.hidden = true; $("cartelActBotones").hidden = false;
+    $("cartelActAhora").hidden = true; $("cartelActDespues").textContent = "Cerrar";
+  }
+}
+river.alCartelActualizacion((a) => {
+  cartelVisible = true; cartelInstalando = false;
+  $("cartelActTexto").textContent = `Se detectó una nueva versión de T3A app (v${a.nueva}). ¿Actualizar ahora?`;
+  $("cartelActDetalle").textContent = `Tenés la v${a.version}. Se instala sola y la app vuelve a abrir en menos de un minuto.`;
+  $("cartelActBarra").hidden = true; $("cartelActBotones").hidden = false;
+  $("cartelActAhora").hidden = false; $("cartelActDespues").textContent = "Más tarde";
+  $("cartelAct").hidden = false;
+  $("cartelActAhora").focus();
+});
+function cerrarCartelAct(respuesta) {
+  cartelVisible = false;
+  $("cartelAct").hidden = true;
+  river.responderActualizacion(respuesta);
+}
+$("cartelActAhora").onclick = () => {
+  cartelInstalando = true;
+  $("cartelActBotones").hidden = true;
+  $("cartelActDetalle").textContent = "Bajando…";
+  $("cartelActBarra").hidden = false;
+  river.responderActualizacion("ahora");
+};
+$("cartelActDespues").onclick = () => cerrarCartelAct($("cartelActAhora").hidden ? "cerrar" : "despues");
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && cartelVisible && !cartelInstalando) { e.stopImmediatePropagation(); cerrarCartelAct($("cartelActAhora").hidden ? "cerrar" : "despues"); }
+}, true);
+river.actualizacion().then(pintarActualizacion);
+$("actBuscar").onclick = () => river.buscarActualizacion();
+$("actInstalar").onclick = () => river.buscarActualizacion();  // vuelve a mostrar el cartel
+
+/* ---------- la rec que bajó Haxball ---------- */
+let recActual = null;
+river.alRec((rec) => {
+  recActual = rec;
+  $("recNombre").textContent = rec.nombre + (rec.tipo ? " · grabada por tu sala" : "");
+  document.querySelectorAll("[data-rec]").forEach((b) => b.classList.toggle("rojo", rec.tipo ? b.dataset.rec === rec.tipo : b.dataset.rec === "ofi"));
+  $("recAviso").hidden = true;
+  document.querySelectorAll("[data-rec]").forEach((b) => (b.disabled = false));
+  if (abierta !== "rec") abrir("rec");
+});
+document.querySelectorAll("[data-rec]").forEach((b) => (b.onclick = async () => {
+  if (!recActual) return;
+  document.querySelectorAll("[data-rec]").forEach((x) => (x.disabled = true));
+  const r = await river.mandarRec(recActual.ruta, b.dataset.rec);
+  $("recAviso").textContent = r.mensaje || (r.ok ? "Listo." : "No pude.");
+  $("recAviso").classList.toggle("esperando", !!r.ok);
+  $("recAviso").hidden = false;
+  if (!r.ok || r.manual) document.querySelectorAll("[data-rec]").forEach((x) => (x.disabled = false));
+  else setTimeout(() => { if (abierta === "rec") cerrar(); }, 3500);
+}));
+
+/* ---------- jugar ---------- */
+$("formSala").onsubmit = (e) => { e.preventDefault(); river.sala($("link").value); $("link").value = ""; cerrar(); };
+$("verSalas").onclick = () => { river.sala(""); cerrar(); };
+$("paginaClub").onclick = () => river.paginaClub();
+const clicSala = async (e) => {
+  const estrella = e.target.closest("[data-favorita]");
+  if (estrella) { aj = { ...aj, ...(await river.favorita(estrella.dataset.favorita)) }; return pintarAjustes(); }
+  const n = e.target.closest("[data-codigo]");
+  if (n) { river.sala(n.dataset.codigo); cerrar(); }
+};
+$("salas").onclick = clicSala; $("favoritas").onclick = clicSala;
+
+/* ---------- T3A bot ---------- */
+const BOT = {
+  conectado: ["Conectado", (e) => `Como ${e.usuario || "T3A bot"}`],
+  prendiendo: ["Conectando", () => "Entrando a Discord…"],
+  reconectando: ["Reconectando", () => "Se cortó Discord y está volviendo a entrar solo."],
+  caido: ["Se cayó", () => "Lo vuelve a prender solo en unos segundos."],
+  error: ["No pudo arrancar", (e) => e.problema || "Mirá la ventana de T3A bot."],
+  apagado: ["Apagado", () => "La app está abierta, el bot está apagado."],
+  cerrado: ["Cerrado", () => "La app de T3A bot no está abierta. Prender la abre."],
+  viejo: ["Versión vieja", () => "T3A bot está abierto pero es de antes: cerralo y abrilo de nuevo."],
+};
+let ocupado = false;  // mientras se está abriendo T3A bot no pisar el cartel
+function avisoBot(texto, esperando) {
+  const a = $("botAviso");
+  a.hidden = !texto; a.textContent = texto || ""; a.classList.toggle("esperando", !!esperando);
+}
+async function pintarCarpetaBot() {
+  const c = await river.carpetaBot();
+  $("carpetaBot").textContent = c ? "\u200E" + c + "\u200E" : "No la encontré: elegila con Cambiar…";
+  $("carpetaBot").title = c || "";
+}
+$("cambiarCarpetaBot").onclick = async () => { await river.elegirCarpetaBot(); pintarCarpetaBot(); };
+async function refrescarBot() {
+  if (ocupado) return;
+  const e = await river.estadoBot(), k = BOT[e.estado] ? e.estado : "cerrado";
+  $("puntoRiel").className = "punto " + k; $("puntoBot").className = "grande " + k;
+  if (k !== "cerrado") $("navBot").hidden = false;
+  $("botTitulo").textContent = BOT[k][0]; $("botDetalle").textContent = BOT[k][1](e);
+  const vivo = ["conectado", "prendiendo", "reconectando"].includes(k);
+  document.querySelector('[data-orden="prender"]').disabled = vivo;
+  document.querySelector('[data-orden="reiniciar"]').disabled = k === "cerrado";
+  document.querySelector('[data-orden="apagar"]').disabled = !vivo && k !== "caido";
+  document.querySelector('[data-orden="mostrar"]').disabled = false;  // abrir la ventana siempre se puede (si está cerrado, lo abre)
+}
+document.querySelectorAll("[data-orden]").forEach((b) => (b.onclick = async () => {
+  if (ocupado) return;
+  const botones = document.querySelectorAll("[data-orden]");
+  const antes = (await river.estadoBot()).estado;
+  ocupado = true; botones.forEach((x) => (x.disabled = true));
+  if (antes === "cerrado" && (b.dataset.orden === "prender" || b.dataset.orden === "mostrar")) {
+    avisoBot("Abriendo T3A bot… (la primera vez puede tardar unos segundos)", true);
+    $("botTitulo").textContent = "Abriendo"; $("puntoBot").className = "grande prendiendo";
+  } else avisoBot("");
+  let r;
+  try { r = await river.accionBot(b.dataset.orden); } catch (err) { r = { ok: false, mensaje: String(err.message || err) }; }
+  ocupado = false;
+  avisoBot(r && r.ok === false ? r.mensaje : "");
+  refrescarBot(); pintarCarpetaBot();
+  setTimeout(refrescarBot, 1500); setTimeout(refrescarBot, 4000);
+}));
+
+/* ---------- visor de clips ---------- */
+let pestanaVisor = "recientes", clipsCache = [];
+const SVG_CLIP = '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg>';
+function tamano(b) { return b > 1048576 ? `${(b / 1048576).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(b / 1024))} KB`; }
+function cuandoClip(ms) {
+  const f = new Date(ms), hoy = new Date();
+  const hora = f.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false });
+  if (f.toDateString() === hoy.toDateString()) return `Hoy ${hora}`;
+  const ayer = new Date(hoy); ayer.setDate(hoy.getDate() - 1);
+  if (f.toDateString() === ayer.toDateString()) return `Ayer ${hora}`;
+  return `${f.getDate()}/${f.getMonth() + 1} ${hora}`;
+}
+const duracion = (s) => (Number.isFinite(s) && s > 0 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : "");
+async function pintarVisor() {
+  clipsCache = await river.clips();
+  const recientes = clipsCache.filter((c) => Date.now() - c.fecha < 864e5);
+  $("cuentaRecientes").textContent = recientes.length || "";
+  $("cuentaTodos").textContent = clipsCache.length || "";
+  document.querySelectorAll("[data-vp]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.vp === pestanaVisor)));
+  const lista = pestanaVisor === "recientes" ? recientes : clipsCache;
+  if (!lista.length) {
+    $("visorCuerpo").innerHTML = `<div class="visor-vacio"><div><b>${clipsCache.length ? "Nada en las últimas 24 horas" : "Todavía no tenés clips"}</b>
+      Durante un partido apretá <kbd data-tecla="clip">F9</kbd> y se guardan los últimos <span data-clip-seg>30</span> segundos.${clipsCache.length ? "<br>Los de antes están en «Todos»." : ""}</div></div>`;
+    return;
+  }
+  $("visorCuerpo").innerHTML = lista.map((c) => `<article class="clip" data-clip="${esc(c.nombre)}">
+      <div class="arriba">${SVG_CLIP}<span><b>Clip</b><small><span data-dur></span>${esc(cuandoClip(c.fecha))} · ${tamano(c.tam)}</small></span></div>
+      <video src="${esc(c.url)}" controls preload="metadata"></video>
+      <div class="acciones"><button class="btn chico" data-accion="carpeta">Mostrar en la carpeta</button>
+        <button class="btn chico peligro" data-accion="borrar">Borrar</button></div></article>`).join("");
+  $("visorCuerpo").querySelectorAll("video").forEach((v) => {
+    v.addEventListener("loadedmetadata", () => { const d = duracion(v.duration); if (d) v.closest(".clip").querySelector("[data-dur]").textContent = `${d} · `; });
+    v.addEventListener("play", () => $("visorCuerpo").querySelectorAll("video").forEach((o) => { if (o !== v) o.pause(); }));  // uno a la vez
+  });
+}
+function abrirVisor() {
+  if (abierta) cerrar();
+  $("visor").hidden = false;
+  river.visor(true);
+  pintarVisor();
+}
+function cerrarVisor() {
+  $("visorCuerpo").querySelectorAll("video").forEach((v) => v.pause());
+  $("visor").hidden = true;
+  river.visor(false);
+}
+$("navClips").onclick = abrirVisor;
+$("visorCerrar").onclick = cerrarVisor;
+$("visor").addEventListener("mousedown", (e) => { if (e.target === $("visor")) cerrarVisor(); });
+$("visorCarpeta").onclick = () => river.abrirClips();
+$("ajVerClips").onclick = () => { cerrar(); abrirVisor(); };
+$("ajCarpetaClips").onclick = () => river.abrirClips();
+document.querySelectorAll("[data-vp]").forEach((b) => (b.onclick = () => { pestanaVisor = b.dataset.vp; pintarVisor(); }));
+$("visorCuerpo").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-accion]");
+  if (!b) return;
+  const nombre = b.closest("[data-clip]").dataset.clip;
+  if (b.dataset.accion === "carpeta") return river.clipCarpeta(nombre);
+  if (!b.classList.contains("seguro")) { b.classList.add("seguro"); b.textContent = "¿Seguro? Borrar"; return; }
+  b.closest(".clip").querySelector("video")?.pause();
+  if (await river.clipBorrar(nombre)) pintarVisor();
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("visor").hidden) { e.stopImmediatePropagation(); cerrarVisor(); } }, true);
+river.alClipNuevo(() => { if (!$("visor").hidden) pintarVisor(); });
+river.alAbrirVisor(abrirVisor);
+
+/* ---------- perfiles ---------- */
+function fotoDe(p) { return p ? (p.foto === "propia" ? p.fotoPropia : p.foto === "discord" ? aj.discordCuenta?.foto : null) || null : null; }
+function avatarHtml(p, letras) {
+  const f = fotoDe(p);
+  return f ? `<img src="${esc(f)}" alt="">` : esc((p && (p.avatar || (p.nombre || "?").slice(0, 1).toUpperCase())) || letras || "?");
+}
+function pintarYo() {
+  const p = (aj.perfiles || []).find((x) => x.id === aj.perfilActivo);
+  const cuenta = aj.discordCuenta;
+  $("yoAva").innerHTML = p ? avatarHtml(p) : cuenta?.foto ? `<img src="${esc(cuenta.foto)}" alt="">` : "?";
+  $("yoNombre").textContent = p?.nombre || cuenta?.nombre || "Tu perfil";
+}
+function pintarCuentaDiscord() {
+  const c = aj.discordCuenta;
+  $("cuentaDiscord").innerHTML = c
+    ? `<span class="ava">${c.foto ? `<img src="${esc(c.foto)}" alt="">` : "?"}</span><span class="txt"><b>${esc(c.nombre)}</b>
+        <small>@${esc(c.usuario)} · Discord vinculado. Para que los del club vean tu foto: <b>/foto</b> en el Discord.</small></span>
+        <button class="btn chico" id="desvincular">Desvincular</button>`
+    : `<span class="txt"><b>Vinculá tu Discord</b><small>Para usar tu foto de Discord como avatar. Sólo se leen tu nombre y tu foto.</small>
+        <span class="fila-btns" style="margin-top:8px"><button class="btn chico discord" id="vincular">En la app</button>
+        <button class="btn chico" id="vincularNav">Con el navegador</button></span></span>`;
+}
+$("cuentaDiscord").addEventListener("click", async (e) => {
+  const enNavegador = e.target.closest("#vincularNav");
+  if (e.target.closest("#vincular") || enNavegador) {
+    avisoPerfil(enNavegador ? "Se abrió Discord en tu navegador: aceptá el permiso ahí y volvé." : "Se abrió Discord: aceptá el permiso en esa ventana.");
+    const r = await river.discordCuenta(enNavegador ? "vincular-navegador" : "vincular");
+    aj = await river.ajustes(); pintarCuentaDiscord(); pintarYo(); pintarPerfiles();
+    avisoPerfil(r?.ok ? "Listo: Discord vinculado." : r?.mensaje || "", !r?.ok);
+  } else if (e.target.closest("#desvincular")) {
+    await river.discordCuenta("desvincular");
+    aj = await river.ajustes(); pintarCuentaDiscord(); pintarYo(); pintarPerfiles(); avisoPerfil("Discord desvinculado.");
+  }
+});
+$("yo").onclick = () => abrir("perfiles", "der");
+let fotoEditada = "", fotoPropiaEditada = null;
+function pintarFotoP() {
+  document.querySelectorAll("#pFoto .chip").forEach((b) => {
+    b.setAttribute("aria-pressed", String(b.dataset.foto === fotoEditada));
+    if (b.dataset.foto === "discord") b.disabled = !aj.discordCuenta;
+  });
+  const vista = { foto: fotoEditada, fotoPropia: fotoPropiaEditada, avatar: $("pAvatar").value.trim(), nombre: $("pNombre").value.trim() };
+  $("pFotoVista").innerHTML = avatarHtml(vista);
+}
+document.querySelectorAll("#pFoto .chip").forEach((b) => (b.onclick = async () => {
+  if (b.dataset.foto === "propia") {
+    const r = await river.elegirFoto();
+    if (!r) return;
+    if (!r.ok) return avisoPerfil(r.mensaje, true);
+    fotoPropiaEditada = r.foto;
+  }
+  fotoEditada = b.dataset.foto;
+  pintarFotoP();
+  avisoPerfil("Guardá el perfil para quedarte con la foto.");
+}));
+$("pAvatar").addEventListener("input", pintarFotoP);
+
+let paises = [], perfilEditado = null, claveEditada = null, claveVisibleP = false;
+const perfilesDe = () => aj.perfiles || [];
+function avisoPerfil(t, mal) { const a = $("avisoPerfil"); a.hidden = !t; a.textContent = t || ""; a.style.color = mal ? "#ff6b73" : ""; }
+function nombrePais(c) { return c === "auto" ? "Bandera automática" : (paises.find((p) => p[0] === c)?.[1] || c.toUpperCase()); }
+function pintarPerfiles() {
+  const lista = perfilesDe();
+  $("listaPerfiles").innerHTML = lista.length ? lista.map((p) => `<li data-perfil="${esc(p.id)}" class="${perfilEditado?.id === p.id ? "elegido" : ""}">
+      <span class="ava">${avatarHtml(p)}</span>
+      <span class="datos"><b>${esc(p.nombre)}</b><small>${esc([nombrePais(p.bandera || "auto"), p.extrapolacion !== null && p.extrapolacion !== undefined ? `${p.extrapolacion} ms` : "", p.nota].filter(Boolean).join(" · "))}</small></span>
+      ${aj.perfilActivo === p.id ? '<span class="activo">ACTIVO</span>' : ""}</li>`).join("")
+    : '<li class="vacia"><span class="nota">Todavía no tenés perfiles. Traé el que ya usás en Haxball o creá uno nuevo.</span></li>';
+  $("importarPerfil").hidden = lista.length > 0;
+}
+function pintarClaveP() {
+  $("pClave").textContent = !claveEditada ? "Sin clave propia (usa la de Haxball)" : claveVisibleP ? claveEditada : "•".repeat(22);
+  $("pVerClave").textContent = claveVisibleP ? "Ocultar" : "Ver";
+  $("pVerClave").disabled = $("pCopiarClave").disabled = $("pSinClave").disabled = !claveEditada;
+}
+function editarPerfil(p) {
+  perfilEditado = p ? { ...p } : null;
+  $("editorPerfil").hidden = !p;
+  $("pBorrar").classList.remove("seguro"); $("pBorrar").textContent = "Borrar";
+  if (!p) return pintarPerfiles();
+  $("editorTitulo").textContent = p.nombre ? `Editar «${p.nombre}»` : "Perfil nuevo";
+  $("pNombre").value = p.nombre || ""; $("pAvatar").value = p.avatar || "";
+  $("pExtra").value = p.extrapolacion ?? ""; $("pNota").value = p.nota || "";
+  $("pBandera").value = p.bandera || "auto";
+  claveEditada = p.clave || null; claveVisibleP = false; $("pPegarClave").value = "";
+  fotoEditada = p.foto || ""; fotoPropiaEditada = p.fotoPropia || null; pintarFotoP();
+  pintarClaveP(); pintarPerfiles();
+}
+function perfilDelFormulario() {
+  return { ...perfilEditado, nombre: $("pNombre").value.trim(), avatar: [...$("pAvatar").value.trim()].slice(0, 2).join(""),
+           extrapolacion: $("pExtra").value === "" ? null : Number($("pExtra").value), nota: $("pNota").value.trim(),
+           bandera: $("pBandera").value, clave: claveEditada, foto: fotoEditada, fotoPropia: fotoPropiaEditada };
+}
+async function guardarPerfil() {
+  const r = await river.perfiles("guardar", perfilDelFormulario());
+  if (!r.ok) { avisoPerfil(r.mensaje || "No se pudo guardar.", true); return null; }
+  aj = await river.ajustes();
+  perfilEditado = perfilesDe().find((x) => x.id === r.id) || null;
+  avisoPerfil("Perfil guardado.");
+  pintarPerfiles();
+  return r.id;
+}
+$("listaPerfiles").onclick = (e) => { const li = e.target.closest("[data-perfil]"); if (li) { avisoPerfil(""); editarPerfil(perfilesDe().find((p) => p.id === li.dataset.perfil)); } };
+$("crearPerfil").onclick = () => { avisoPerfil(""); editarPerfil({ nombre: "", avatar: "", bandera: "auto", extrapolacion: null, nota: "", clave: null }); $("pNombre").focus(); };
+$("importarPerfil").onclick = async () => {
+  const r = await river.perfiles("importar");
+  if (!r.ok) return avisoPerfil(r.mensaje, true);
+  aj = await river.ajustes(); editarPerfil(perfilesDe().find((p) => p.id === r.id)); avisoPerfil("Listo: ya tenés tu perfil de Haxball guardado.");
+};
+$("pGuardar").onclick = guardarPerfil;
+$("pUsar").onclick = async () => {
+  const id = await guardarPerfil(); if (!id) return;
+  const r = await river.perfiles("usar", id);
+  if (r.ok) { aj = await river.ajustes(); pintarPerfiles(); avisoPerfil("Listo: Haxball ya usa este perfil."); }
+  else if (r.mensaje) avisoPerfil(r.mensaje, true);
+};
+$("pDuplicar").onclick = () => { const p = perfilDelFormulario(); editarPerfil({ ...p, id: undefined, nombre: (p.nombre + " 2").slice(0, 25) }); avisoPerfil("Copia lista: cambiale lo que quieras y guardala."); };
+$("pBorrar").onclick = async () => {
+  const b = $("pBorrar");
+  if (!perfilEditado?.id) return editarPerfil(null);
+  if (!b.classList.contains("seguro")) { b.classList.add("seguro"); b.textContent = "¿Seguro? Borrar"; return; }
+  await river.perfiles("borrar", perfilEditado.id); aj = await river.ajustes(); editarPerfil(null); avisoPerfil("Perfil borrado.");
+};
+$("pVerClave").onclick = () => { claveVisibleP = !claveVisibleP; pintarClaveP(); };
+$("pCopiarClave").onclick = () => { if (claveEditada) { river.copiar(claveEditada); avisoPerfil("Clave copiada. No se la pases a nadie."); } };
+$("pSinClave").onclick = () => { claveEditada = null; pintarClaveP(); avisoPerfil("Sin clave propia: guardá el perfil para que quede así."); };
+$("pNuevaClave").onclick = async () => {
+  claveEditada = await river.perfiles("clave-nueva"); claveVisibleP = false; pintarClaveP();
+  avisoPerfil("Clave nueva: es otra identidad, las salas con registro no la conocen. Guardá el perfil para quedártela.");
+};
+$("pUsarClave").onclick = async () => {
+  const t = $("pPegarClave").value.trim();
+  if (!(await river.perfiles("clave-valida", t))) return avisoPerfil("Eso no es una clave de Haxball (empieza con idkey.).", true);
+  claveEditada = t; $("pPegarClave").value = ""; pintarClaveP(); avisoPerfil("Clave puesta: guardá el perfil para quedártela.");
+};
+async function prepararPerfiles() {
+  paises = await river.paises();
+  $("pBandera").innerHTML = '<option value="auto">Automática (la de tu conexión)</option>' + paises.map(([c, n]) => `<option value="${esc(c)}">${esc(n)}</option>`).join("");
+  pintarPerfiles();
+}
+document.querySelectorAll("#limitesSala .chip").forEach((b) => (b.onclick = () => guardar({ limitesSala: b.dataset.limites })));
+$("optFotos").onchange = (e) => guardar({ fotosCancha: e.target.checked });
+document.querySelectorAll("#conexionModo .chip").forEach((b) => (b.onclick = () => guardar({ conexion: b.dataset.conexion })));
+document.querySelectorAll("#fpsModo .chip").forEach((b) => (b.onclick = () => guardar({ fps: Number(b.dataset.fps) })));
+
+/* ---------- bienvenida: una sola vez, para el que abre la app por primera vez ---------- */
+function mostrarBienvenida() {
+  $("bienvenida").hidden = false; river.panel(true);
+  setTimeout(() => $("bienPerfil").focus(), 50);
+}
+function cerrarBienvenida(despues) {
+  $("bienvenida").hidden = true;
+  guardar({ bienvenidaVista: true });
+  if (despues) abrir(despues); else river.panel(!!(window.inicioAbierto && window.inicioAbierto()));
+}
+$("bienPerfil").onclick = () => cerrarBienvenida("perfiles");
+$("bienJugar").onclick = () => cerrarBienvenida(null);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("bienvenida").hidden) cerrarBienvenida(null); });
+
+(async () => {
+  aj = await river.ajustes();
+  river.alAjustes((a) => { aj = { ...aj, ...a }; pintarAjustes(); });
+  river.alAbrirPanel((nombre) => { if (abierta !== nombre) abrir(nombre); });
+  pintarAjustes();
+  prepararPerfiles();
+  refrescarBot(); setInterval(refrescarBot, 4000);
+  river.carpetaBot().then((c) => { if (c) $("navBot").hidden = false; }).catch(() => {});
+  if (!aj.bienvenidaVista) mostrarBienvenida();
+  pintarDiscord(await river.estadoDiscord());
+  pintarProximo(); setInterval(pintarProximo, 5 * 60 * 1000);
+})();
+
+/* ---------- ajustes de Haxball (Juego, Sonido, Controles y el chat): se leen de Haxball y se aplican recargándolo ---------- */
+let hxValores = null, hxCambios = {}, hxEsperaTecla = null, hxError = "";
+const HX_ACCIONES = [["Up", "Arriba"], ["Down", "Abajo"], ["Left", "Izquierda"], ["Right", "Derecha"], ["Kick", "Patear"], ["ToggleChat", "Ocultar el chat"]];
+const HX_DEFECTO = { ArrowUp: "Up", KeyW: "Up", ArrowDown: "Down", KeyS: "Down", ArrowLeft: "Left", KeyA: "Left", ArrowRight: "Right",
+  KeyD: "Right", KeyX: "Kick", Space: "Kick", ControlLeft: "Kick", ControlRight: "Kick", ShiftLeft: "Kick", ShiftRight: "Kick", Numpad0: "Kick" };
+const hxVal = (k) => (k in hxCambios ? hxCambios[k] : hxValores ? hxValores[k] : undefined);
+const hxNombreTecla = (c) => Teclas.nombre(c);
+function hxTexto(k, v) {
+  if (k === "extrapolation") return `${v} ms`;
+  if (k === "sound_volume" || k === "chat_opacity") return `${Math.round(v * 100)}%`;
+  return `${v} px`;
+}
+function hxCambiar(k, v) {
+  if (JSON.stringify(v) === JSON.stringify(hxValores[k])) delete hxCambios[k]; else hxCambios[k] = v;
+  pintarHx();
+}
+function pintarHx() {
+  const listo = !!hxValores;
+  document.querySelectorAll(".hx-si").forEach((c) => { c.disabled = !listo; if (listo) c.checked = !!hxVal(c.dataset.hx); });
+  document.querySelectorAll(".hx-rango").forEach((r) => { r.disabled = !listo; if (listo) r.value = hxVal(r.dataset.hx); });
+  document.querySelectorAll("[data-hx-ver]").forEach((s) => { s.textContent = listo ? hxTexto(s.dataset.hxVer, hxVal(s.dataset.hxVer)) : ""; });
+  document.querySelectorAll(".hx-chips").forEach((g) => g.querySelectorAll(".chip").forEach((b) => {
+    b.disabled = !listo; b.setAttribute("aria-pressed", String(listo && String(hxVal(g.dataset.hx)) === b.dataset.v)); }));
+  const caja = $("hxTeclas");
+  caja.replaceChildren();
+  const teclas = listo ? hxVal("player_keys") : {};
+  for (const [accion, nombre] of HX_ACCIONES) {
+    const fila = document.createElement("div"); fila.className = "hx-accion";
+    const t = document.createElement("b"); t.textContent = nombre;
+    const lista = document.createElement("div"); lista.className = "elegir";
+    for (const [codigo, a] of Object.entries(teclas)) {
+      if (a !== accion) continue;
+      const ch = document.createElement("span"); ch.className = "hx-tecla"; ch.textContent = hxNombreTecla(codigo);
+      const x = document.createElement("button"); x.textContent = "×"; x.title = "Sacar"; x.setAttribute("aria-label", `Sacar ${hxNombreTecla(codigo)} de ${nombre}`);
+      x.onclick = () => { const n = { ...hxVal("player_keys") }; delete n[codigo];
+        if (!Object.values(n).includes(accion)) return avisar(`${nombre} tiene que tener al menos una tecla.`);
+        hxCambiar("player_keys", n); };
+      ch.append(x); lista.append(ch);
+    }
+    const mas = document.createElement("button"); mas.className = "hx-mas" + (hxEsperaTecla === accion ? " esperando" : "");
+    mas.textContent = hxEsperaTecla === accion ? "Apretá una tecla… (Esc cancela)" : "+ tecla"; mas.disabled = !listo;
+    mas.onclick = () => { hxEsperaTecla = hxEsperaTecla === accion ? null : accion; pintarHx(); };
+    lista.append(mas);
+    fila.append(t, lista); caja.append(fila);
+  }
+  const n = Object.keys(hxCambios).length;
+  document.querySelectorAll(".hx-aplicar").forEach((z) => {
+    z.replaceChildren();
+    if (!listo) { const p = document.createElement("p"); p.className = "nota"; p.textContent = hxError || "Leyendo los ajustes de Haxball…"; z.append(p); return; }
+    if (!n) return;
+    const barra = document.createElement("div"); barra.className = "barra-hx";
+    const txt = document.createElement("span"); txt.textContent = `${n === 1 ? "1 cambio" : n + " cambios"} de Haxball sin aplicar. Haxball se recarga para tomarlos.`;
+    const des = document.createElement("button"); des.className = "btn chico"; des.textContent = "Deshacer"; des.onclick = () => { hxCambios = {}; pintarHx(); };
+    const ok = document.createElement("button"); ok.className = "btn chico rojo"; ok.textContent = "Aplicar"; ok.onclick = aplicarHx;
+    barra.append(txt, des, ok); z.append(barra);
+  });
+}
+async function leerHx() {
+  hxError = "";
+  const r = await river.haxballAjustes("leer").catch(() => null);
+  if (r && r.ok) { hxValores = r.valores; hxCambios = {}; } else { hxValores = null; hxError = (r && r.mensaje) || "No pude leer los ajustes de Haxball."; }
+  pintarHx(); if (typeof pintarTeclas === "function") pintarTeclas();
+}
+async function aplicarHx() {
+  const r = await river.haxballAjustes("aplicar", hxCambios).catch(() => null);
+  if (r && r.ok) { avisar("Listo: Haxball se recargó con tus ajustes."); setTimeout(leerHx, 2500); }
+  else if (r && r.mensaje) avisar(r.mensaje);
+}
+document.querySelectorAll(".hx-si").forEach((c) => c.addEventListener("change", () => hxCambiar(c.dataset.hx, c.checked)));
+document.querySelectorAll(".hx-rango").forEach((r) => {
+  r.addEventListener("input", () => { const s = document.querySelector(`[data-hx-ver="${r.dataset.hx}"]`); if (s) s.textContent = hxTexto(r.dataset.hx, Number(r.value)); });
+  r.addEventListener("change", () => hxCambiar(r.dataset.hx, Number(r.value)));
+});
+document.querySelectorAll(".hx-chips").forEach((g) => g.addEventListener("click", (e) => {
+  const b = e.target.closest(".chip"); if (!b || !hxValores) return;
+  hxCambiar(g.dataset.hx, g.dataset.hx === "chat_bg_mode" ? b.dataset.v : Number(b.dataset.v));
+}));
+$("hxTeclasHaxball").onclick = () => hxValores && hxCambiar("player_keys", { ...HX_DEFECTO });
+document.addEventListener("keydown", (e) => {
+  if (!hxEsperaTecla) return;
+  e.preventDefault(); e.stopPropagation();
+  if (e.code === "Escape") { hxEsperaTecla = null; return pintarHx(); }
+  const n = { ...hxVal("player_keys") };
+  const antes = n[e.code];
+  n[e.code] = hxEsperaTecla;
+  if (antes && antes !== hxEsperaTecla && !Object.values(n).includes(antes)) {
+    avisar(`${hxNombreTecla(e.code)} es la única tecla para ${HX_ACCIONES.find((a) => a[0] === antes)[1]}: agregale otra primero.`);
+  } else hxCambiar("player_keys", n);
+  hxEsperaTecla = null; pintarHx();
+}, true);
+document.querySelectorAll('.cats [data-ir="juego"], .cats [data-ir="sonido"], .cats [data-ir="controles"], .cats [data-ir="teclas"], .cats [data-ir="chat"]')
+  .forEach((b) => b.addEventListener("click", () => { if (!hxValores || !Object.keys(hxCambios).length) leerHx(); }));
+pintarHx();
+
+/* ---------- mapas (mapas.js) ---------- */
+let mapasCache = null;
+function dibujarMapa(c, d) {
+  const W = c.width, H = c.height, g = c.getContext("2d"), e = Math.min(W / (d.w * 2), H / (d.h * 2)) * 0.96;
+  g.fillStyle = d.fondo; g.fillRect(0, 0, W, H); g.translate(W / 2, H / 2); g.scale(e, e); g.lineWidth = Math.max(3, 1.6 / e);
+  if (d.cancha) { g.strokeStyle = "rgba(255,255,255,.55)"; const [w, h, r, k] = d.cancha; g.beginPath(); g.roundRect(-w, -h, w * 2, h * 2, r); g.moveTo(0, -h); g.lineTo(0, h); if (k) { g.moveTo(k, 0); g.arc(0, 0, k, 0, 7); } g.stroke(); }
+  for (const [x0, y0, x1, y1, cur, col] of d.lineas) {
+    g.strokeStyle = col; g.beginPath();
+    if (!cur) { g.moveTo(x0, y0); g.lineTo(x1, y1); }
+    else { // el arco que pasa por los dos puntos con ese ángulo, como lo hace Haxball
+      let [ax, ay, bx, by, a] = [x0, y0, x1, y1, (cur * Math.PI) / 180]; if (a < 0) { a = -a; [ax, ay, bx, by] = [bx, by, ax, ay]; }
+      const t = 1 / Math.tan(a / 2), mx = (bx - ax) / 2, my = (by - ay) / 2, cx = ax + mx - my * t, cy = ay + my + mx * t;
+      g.arc(cx, cy, Math.hypot(ax - cx, ay - cy), Math.atan2(ay - cy, ax - cx), Math.atan2(by - cy, bx - cx));
+    }
+    g.stroke();
+  }
+  g.strokeStyle = "#ffffff"; g.beginPath(); for (const [x0, y0, x1, y1] of d.arcos) { g.moveTo(x0, y0); g.lineTo(x1, y1); } g.stroke();
+  g.strokeStyle = "#000"; for (const [x, y, r, col] of d.discos) { g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke(); }
+}
+async function pintarMapas(foco) {
+  const r = await river.mapas("listar"); mapasCache = r.ok ? r.mapas : [];
+  if (!mapasCache.length) { $("misMapas").innerHTML = '<p class="nota mapas-nada">Todavía no guardaste ninguno. Entrá a una sala con un mapa que te guste y tocá «Guardar el de la sala», o importá un .hbs.</p>'; return buscarAj(); }
+  $("misMapas").replaceChildren(...mapasCache.map((m) => {
+    const f = document.createElement("div"); f.className = "mapa opcion-col"; f.dataset.archivo = m.archivo; f.dataset.palabras = `${m.nombre.replace(/_/g, " ")} ${m.nota} mapa estadio`;
+    const c = document.createElement("canvas"); c.width = 440; c.height = 220; c.setAttribute("aria-hidden", "true"); if (m.dibujo) try { dibujarMapa(c, m.dibujo); } catch { /* sin dibujo */ }
+    const nom = document.createElement("input"); nom.className = "mapa-nombre"; nom.value = m.nombre; nom.maxLength = 80; nom.spellcheck = false; nom.setAttribute("aria-label", "Nombre del mapa");
+    nom.onchange = async () => { const x = await river.mapas("renombrar", m.archivo, nom.value); if (!x.ok) avisar(x.mensaje || "No pude cambiarle el nombre."); pintarMapas(); };
+    const nota = document.createElement("input"); nota.className = "mapa-nota"; nota.value = m.nota; nota.maxLength = 200; nota.placeholder = "Agregar una nota"; nota.setAttribute("aria-label", `Nota de ${m.nombre}`);
+    nota.onchange = () => river.mapas("nota", m.archivo, nota.value);
+    const err = document.createElement("small"); err.className = "tk-mal"; err.textContent = m.error || ""; err.hidden = !m.error;
+    const b = document.createElement("button"); b.className = "btn chico rojo"; b.textContent = "Poner en la sala"; b.disabled = !!m.error;
+    b.onclick = async () => { b.disabled = true; const x = await river.mapas("poner", m.archivo); b.disabled = false; if (x.ok) { avisar(`Pusiste «${m.nombre}».`); cerrar(); } else avisar(x.mensaje); };
+    const q = botonX(`Mandar ${m.nombre} a la papelera`, () => {
+      if (!q.classList.contains("seguro")) { q.classList.add("seguro"); q.textContent = "¿Borrar?"; setTimeout(() => { if (q.isConnected) { q.classList.remove("seguro"); q.innerHTML = SVG_X; } }, 3000); return; }
+      river.mapas("borrar", m.archivo).then((x) => { avisar(x.ok ? `«${m.nombre}» está en la papelera de Windows.` : x.mensaje); pintarMapas(); }); });
+    const pie = document.createElement("div"); pie.className = "mapa-pie"; pie.append(b, q); f.append(c, nom, nota, err, pie); return f;
+  }));
+  buscarAj();
+  if (foco) { const e = [...$("misMapas").children].find((x) => x.dataset.archivo === foco); e?.scrollIntoView({ block: "center" }); e?.classList.add("nuevo"); }
+}
+$("mapaSala").onclick = async () => { const r = await river.mapas("de-la-sala"); if (!r.ok) return avisar(r.mensaje); avisar(r.repetido ? "Ese mapa ya lo tenías." : "Mapa guardado."); pintarMapas(r.archivo); };
+$("mapaImportar").onclick = async () => { const r = await river.mapas("importar"); if (r.ok) { avisar((r.hechos === 1 ? "Mapa importado." : `${r.hechos} mapas importados.`) + (r.mensaje ? " " + r.mensaje : "")); pintarMapas(); } else if (r.mensaje) avisar(r.mensaje); };
+$("mapaCarpeta").onclick = () => river.mapas("carpeta");
+document.querySelector('.cats [data-ir="mapas"]').addEventListener("click", () => pintarMapas());
+$("buscarAj").addEventListener("focus", () => { if (!mapasCache) pintarMapas(); }, { once: true });
+addEventListener("focus", () => { if (abierta === "ajustes" && catAjustes === "mapas") pintarMapas(); });  // por si copió algo en la carpeta
+
+/* ---------- teclas y macros (teclas.js) ---------- */
+let tkEspera = null;  // la que se está eligiendo: el id de la acción o el número del macro
+const teclasAj = () => Teclas.limpiarTeclas(aj.teclas), macrosAj = () => Teclas.limpiarMacros(aj.macros);
+const guardarTeclas = (cambios) => { Object.assign(aj, cambios); return guardar(cambios); };
+function esperarTecla(cual) { if (cual === tkEspera) return; tkEspera = cual; river.esperandoTecla(cual !== null); pintarTeclas(); }
+// quién más usa esa tecla: { texto } para avisar, y `juego` si es de moverse o patear (gana Haxball)
+function usoTecla(t, salvo) {
+  if (!t) return null;
+  const j = t.startsWith("Alt+") ? null : (hxVal("player_keys") || HX_DEFECTO)[t];
+  if (j) return { juego: true, texto: `La usás para ${HX_ACCIONES.find((a) => a[0] === j)[1].toLowerCase()}` };
+  const a = Object.entries(teclasAj()).find(([id, x]) => x === t && id !== salvo); if (a) return { accion: a[0], texto: `Es la de «${Teclas.ACCIONES.find((x) => x[0] === a[0])[2]}»` };
+  const m = macrosAj().findIndex((x, i) => x.tecla === t && i !== salvo); return m >= 0 ? { macro: m, texto: "Ya la usa otro macro" } : null;
+}
+function botonTecla(t, cual, dicho) {
+  const b = document.createElement("button"), espera = tkEspera === cual; b.className = "tk-tecla" + (espera ? " esperando" : "") + (t ? "" : " vacia");
+  b.textContent = espera ? "Apretá una tecla…" : t ? Teclas.nombre(t) : "Elegir"; b.title = espera ? "Esc cancela" : "Cambiar la tecla"; b.dataset.cual = cual;
+  b.setAttribute("aria-label", espera ? "Apretá una tecla. Esc cancela" : `${dicho}: ${t ? Teclas.nombre(t) : "sin tecla"}. Cambiar`);
+  b.onclick = () => { esperarTecla(espera ? null : cual); enfocarTecla(cual); };
+  return b;
+}
+const enfocarTecla = (cual) => document.querySelector(`.tk-tecla[data-cual="${cual}"]`)?.focus();
+const botonX = (dicho, hacer) => { const x = document.createElement("button"); x.className = "tk-x"; x.innerHTML = SVG_X; x.title = dicho; x.setAttribute("aria-label", dicho); x.onclick = hacer; return x; };
+function pintarTeclas() {
+  const t = teclasAj(), m = macrosAj();
+  document.querySelectorAll("kbd[data-tecla]").forEach((k) => { k.textContent = t[k.dataset.tecla] ? Teclas.nombre(t[k.dataset.tecla]) : "la tecla que elijas en Ajustes"; });
+  $("tkAcciones").replaceChildren(...Teclas.ACCIONES.map(([id, , titulo, d]) => {
+    const f = document.createElement("div"); f.className = "opcion"; f.dataset.accion = id;
+    const uso = usoTecla(t[id], id), s = document.createElement("span"); s.className = "txt"; s.innerHTML = `<b>${titulo}</b>${uso?.juego ? `<small class="tk-mal">${uso.texto}: elegí otra.</small>` : d ? `<small>${d}</small>` : ""}`;
+    f.append(s, botonTecla(t[id], id, titulo)); if (t[id]) f.append(botonX(`Dejar «${titulo}» sin tecla`, () => guardarTeclas({ teclas: { ...teclasAj(), [id]: "" } })));
+    return f;
+  }));
+  // si estás escribiendo un macro no se rearma la lista (se perdería el cursor)
+  if ($("tkMacros").contains(document.activeElement) && document.activeElement.matches("input") && $("tkMacros").querySelectorAll("input").length === m.length) return;
+  const filas = m.map((x, i) => {
+    const f = document.createElement("div"); f.className = "opcion tk-macro";
+    const e = document.createElement("input"); e.className = "entrada"; e.maxLength = 140; e.value = x.texto; e.placeholder = "El mensaje. Ej.: ¡Buen partido!"; e.setAttribute("aria-label", `Mensaje del macro ${i + 1}`);
+    e.onchange = () => { const l = macrosAj(); l[i].texto = e.value; guardarTeclas({ macros: l }); };
+    const c = document.createElement("span"); c.className = "txt"; c.append(e);
+    const uso = usoTecla(x.tecla, i), zoom = /^Digit\d$/.test(x.tecla) ? `Con el ${x.tecla.slice(5)} ya no cambiás el zoom.` : "";
+    if (uso || zoom) { const n = document.createElement("small"); n.textContent = uso ? uso.texto + ": elegí otra." : zoom; if (uso) n.className = "tk-mal"; c.append(n); }
+    f.append(botonTecla(x.tecla, i, `Tecla del macro ${i + 1}`), c, botonX("Borrar el macro", async () => { esperarTecla(null); const antes = macrosAj(); await guardarTeclas({ macros: antes.filter((_, j) => j !== i) }); avisar("Macro borrado.", "Deshacer", () => guardarTeclas({ macros: antes })); }));
+    return f;
+  });
+  const mas = document.createElement("button"); mas.className = "btn"; mas.id = "tkMas"; mas.textContent = "Agregar un macro"; mas.disabled = m.length >= 40;
+  mas.onclick = async () => { const n = macrosAj().length; await guardarTeclas({ macros: [...macrosAj(), { tecla: "", texto: "" }] }); esperarTecla(n); enfocarTecla(n); };
+  $("tkMacros").replaceChildren(...filas, mas);
+}
+document.addEventListener("keydown", async (e) => {
+  if (tkEspera === null) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (e.repeat) return;
+  const cual = tkEspera, soltar = () => { esperarTecla(null); enfocarTecla(cual); };
+  if (e.code === "Escape") return soltar();
+  if (/^Alt(Left|Right)$/.test(e.code)) return;  // Alt y después la tecla
+  const t = Teclas.deEvento(e);
+  if (!Teclas.valida(t)) return avisar(Teclas.MOD.test(e.code) ? "Ctrl y Shift no se pueden: en Haxball sirven para patear. Probá con otra o con Alt." : `${Teclas.nombre(t)} no se puede: ya la usa Haxball o Windows.`);
+  const uso = usoTecla(t, cual);
+  if (uso?.juego) return avisar(`${uso.texto}. Elegí otra, o cambiala en Controles.`);
+  // si estaba en otra cosa, se muda
+  const teclas = teclasAj(), macros = macrosAj();
+  if (uso?.accion) teclas[uso.accion] = ""; else if (uso) macros[uso.macro].tecla = "";
+  if (typeof cual === "number") { if (!macros[cual]) return soltar(); macros[cual].tecla = t; } else teclas[cual] = t;
+  tkEspera = null; river.esperandoTecla(false);
+  await guardarTeclas({ teclas, macros }); if (uso) avisar(`${Teclas.nombre(t)} ya no es la de ${uso.accion ? `«${Teclas.ACCIONES.find((x) => x[0] === uso.accion)[2]}»` : "el otro macro"}.`.replace("de el", "del"));
+  if (typeof cual === "number" && !macros[cual].texto) $("tkMacros").querySelectorAll("input")[cual]?.focus(); else enfocarTecla(cual);
+}, true);
+document.addEventListener("pointerdown", (e) => { if (tkEspera !== null && !e.target.closest(".tk-tecla")) esperarTecla(null); }, true);
+addEventListener("blur", () => { if (tkEspera !== null) esperarTecla(null); });
+
+/* ---------- video y ventana (video.js) ---------- */
+let videoAhora = null;
+function pintarVideo() {
+  const v = { grafica: aj.grafica || "auto", alEmpezar: aj.alEmpezar || "no" };
+  for (const k of Object.keys(v)) $(k).querySelectorAll(".chip").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === v[k])));
+  $("optPlaca").checked = aj.placaPotente === true; $("optCompleta").checked = aj.abrirCompleta === true;
+  $("reiniciarVideo").classList.toggle("visible", !!videoAhora && (videoAhora.grafica !== v.grafica || videoAhora.placaPotente !== (aj.placaPotente === true)));
+}
+for (const k of ["grafica", "alEmpezar"]) $(k).querySelectorAll(".chip").forEach((b) => (b.onclick = () => guardar({ [k]: b.dataset.v })));
+$("optPlaca").onchange = (e) => guardar({ placaPotente: e.target.checked });
+$("optCompleta").onchange = (e) => guardar({ abrirCompleta: e.target.checked });
+$("reiniciarVideo").querySelector("button").onclick = () => river.reiniciarApp();
+river.videoAhora().then((v) => { videoAhora = v; pintarVideo(); if (v.volvio) avisar("El motor gráfico que elegiste no anduvo: volví a Automático."); }).catch(() => {});
+
+/* ---------- el color de la app (color_tema.js) ---------- */
+const COLORES_APP = [["", "Rojo T3A"], ["#ff7a1a", "Naranja"], ["#f5c400", "Amarillo"], ["#22a65a", "Verde"], ["#18a9c4", "Turquesa"], ["#3b7bff", "Azul"], ["#8b5cf6", "Violeta"], ["#ec4899", "Rosa"], ["#a1a1aa", "Gris"]];
+$("colorTema").querySelector(".elegir").innerHTML = COLORES_APP.map(([c, n]) => `<button class="muestra-color" data-color="${c}" title="${n}" aria-label="${n}" style="--c:${c || "#a5121a"}"></button>`).join("") + `<label class="muestra-propia" title="Elegir otro"><input type="color" id="colorPropio" aria-label="Elegir otro color"><span>Otro…</span></label>`;
+function ponerColor(color) {
+  const a = ColorTema.acento(color, (aj.tema || "noche") === "claro"), st = document.documentElement.style;
+  for (const [k, v] of [["rojo", a?.rojo], ["rojo2", a?.rojo2], ["rojo-rgb", a?.rgb], ["sobre-rojo", a?.sobre], ["riel-rojo", a && ColorTema.oscurecer(a.rojo)]]) v ? st.setProperty("--" + k, v) : st.removeProperty("--" + k);
+}
+function pintarColor() {
+  const c = aj.colorTema || ""; ponerColor(c);
+  $("colorTema").querySelectorAll("[data-color]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.color === c)));
+  const propio = !COLORES_APP.some(([x]) => x === c);
+  $("colorPropio").parentElement.classList.toggle("puesto", propio);
+  if (document.activeElement !== $("colorPropio") || propio) $("colorPropio").value = c || "#a5121a";
+}
+$("colorTema").querySelectorAll("[data-color]").forEach((b) => (b.onclick = () => guardar({ colorTema: b.dataset.color })));
+$("colorPropio").oninput = () => ponerColor($("colorPropio").value);  // se ve mientras elegís
+$("colorPropio").onchange = () => guardar({ colorTema: $("colorPropio").value });
+
+/* ---------- camisetas (camisetas.js) ---------- */
+let kitLado = "rojo";
+const kitsAj = () => Camisetas.limpiar(aj.camisetas);
+const guardarKits = (cambios) => { aj.camisetas = { ...kitsAj(), ...cambios }; return guardar({ camisetas: aj.camisetas }); };
+const nombreLado = (l, para) => (para === "mio" ? (l === "rojo" ? "Mi equipo" : "El rival") : l === "rojo" ? "Equipo rojo" : "Equipo azul");
+function disco(k, tam, letra) { const c = document.createElement("canvas"); c.width = c.height = tam * 2; c.style.width = c.style.height = tam + "px"; Camisetas.dibujar(c.getContext("2d"), k, tam * 2, letra); return c; }
+// elegir una con «las de la sala» puesto no se vería: pasa a rojo y azul
+const ponerKit = (k) => { const l = kitsAj(); return guardarKits({ [kitLado]: k, para: l.para === "no" ? "lados" : l.para }); };
+function pintarKits() {
+  const l = kitsAj(), k = l[kitLado], apagado = aj.parchesJuego === false;
+  document.querySelectorAll("#kitPara .chip").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.para === l.para)));
+  $("kitNota").hidden = !apagado; $("kitNota").textContent = "Para usar esto, prendé «Mejoras de T3A adentro de Haxball» en General y recargá Haxball.";
+  $("kitLados").classList.toggle("apagadas", l.para === "no");
+  $("kitLados").replaceChildren(...["rojo", "azul"].map((q) => { const b = document.createElement("button"); b.className = "kit-lado"; b.dataset.lado = q; b.setAttribute("aria-pressed", String(q === kitLado));
+    const t = document.createElement("span"); t.innerHTML = `<b>${nombreLado(q, l.para)}</b><small>${esc(l[q].n)}</small>`;
+    b.append(disco(l[q], 76, q === "rojo" ? "10" : "9"), t); b.onclick = () => { kitLado = q; pintarKits(); $("kitLados").querySelector(`[data-lado=${q}]`).focus(); }; return b; }),
+    (() => { const b = document.createElement("button"); b.className = "btn chico"; b.id = "kitCambiar"; b.textContent = "Intercambiar"; b.onclick = () => { const x = kitsAj(); guardarKits({ rojo: x.azul, azul: x.rojo }); }; return b; })());
+  $("kitRopa").replaceChildren(...[...l.mias.map((x, i) => [x, i]), ...Camisetas.PRESETS.map((x) => [x, -1])].map(([x, i]) => {
+    const z = document.createElement("div"); z.className = "kit-prenda";
+    const b = document.createElement("button"); b.className = "kit-poner"; b.setAttribute("aria-pressed", String(Camisetas.igual(x, k))); const s = document.createElement("span"); s.textContent = x.n;
+    b.append(disco(x, 52, "10"), s); b.onclick = () => ponerKit(x); z.append(b);
+    if (i >= 0) { const q = document.createElement("button"); q.className = "kit-borrar"; q.innerHTML = SVG_X; q.title = `Borrar ${x.n}`; q.setAttribute("aria-label", q.title);
+      q.onclick = async () => { const antes = kitsAj().mias; await guardarKits({ mias: antes.filter((_, j) => j !== i) }); avisar(`Borraste «${x.n}».`, "Deshacer", () => guardarKits({ mias: antes })); }; z.append(q); }
+    return z;
+  }));
+  if (!$("kitColores").contains(document.activeElement) || $("kitColores").childElementCount !== k.c.length + 2 + (k.c.length < 3)) {
+    $("kitColores").innerHTML = k.c.map((c, i) => `<label><input type="color" data-i="${i}" value="${c}"><small>${k.c.length === 1 ? "Color" : "Franja " + (i + 1)}</small></label>`).join("") + `<label><input type="color" data-i="t" value="${k.t}"><small>Letra</small></label>`
+      + (k.c.length < 3 ? '<button class="btn chico" data-mas>Agregar franja</button>' : "") + (k.c.length > 1 ? '<button class="btn chico" data-menos>Sacar franja</button>' : "");
+    $("kitColores").querySelectorAll("input").forEach((x) => (x.onchange = () => { const y = kitsAj()[kitLado]; if (x.dataset.i === "t") y.t = x.value; else y.c[+x.dataset.i] = x.value; y.n = "Sin guardar"; ponerKit(y); }));
+    const tocar = (sel, fn) => { const b = $("kitColores").querySelector(sel); if (b) b.onclick = () => { b.blur(); const y = kitsAj()[kitLado]; fn(y); y.n = "Sin guardar"; ponerKit(y); }; };
+    tocar("[data-mas]", (y) => y.c.push(y.c.length === 2 ? y.c[0] : "#ffffff")); tocar("[data-menos]", (y) => y.c.pop());
+  }
+  if (!$("kitAngulo").matches(":active")) $("kitAngulo").value = k.a % 180;
+  $("kitAngulo").disabled = k.c.length < 2; $("kitAnguloV").textContent = `${k.a}°`;
+}
+$("kitDaltonico").onclick = async () => { const antes = kitsAj(), de = (n) => Camisetas.PRESETS.find((x) => x.n === n); await guardarKits({ para: "lados", rojo: de("Naranja fuerte"), azul: de("Azul fuerte") }); avisar("Listo: naranja contra azul.", "Deshacer", () => guardarKits(antes)); };
+document.querySelectorAll("#kitPara .chip").forEach((b) => (b.onclick = () => guardarKits({ para: b.dataset.para })));
+$("kitAngulo").oninput = () => { $("kitAnguloV").textContent = `${$("kitAngulo").value}°`; };
+$("kitAngulo").onchange = () => ponerKit({ ...kitsAj()[kitLado], a: Number($("kitAngulo").value), n: "Sin guardar" });
+$("kitGuardar").onclick = async () => {
+  const l = kitsAj(), n = $("kitNombre").value.trim(); if (!n) { avisar("Ponele un nombre a la camiseta."); return $("kitNombre").focus(); }
+  if (l.mias.length >= 60) return avisar("El guardarropa está lleno: borrá alguna primero.");
+  const k = Camisetas.camiseta({ ...l[kitLado], n }); await guardarKits({ [kitLado]: k, mias: [k, ...l.mias.filter((x) => x.n !== k.n)] }); $("kitNombre").value = ""; avisar(`Guardaste «${k.n}».`);
+};
+$("kitCopiar").onclick = async () => { const c = Camisetas.aComando(kitsAj()[kitLado], kitLado); await river.copiar(c); avisar("Copiado. Pegalo en el chat de la sala."); };
+$("kitPegar").oninput = async () => { const p = Camisetas.dePegado($("kitPegar").value); if (!p) return; const { equipo, ...k } = p; if (equipo) kitLado = equipo; $("kitPegar").value = ""; await ponerKit(k); avisar("Camiseta puesta. Si te gusta, guardala con un nombre."); };
+
+/* ---------- buscar en Ajustes (buscar_ajustes.js) ---------- */
+CAPA.forEach((o) => { if (o.si) { const d = document.querySelector(`[data-capa="${CAPA.slice(0, CAPA.indexOf(o)).findLast((x) => !x.si).k}"]`); d.dataset.palabras = `${d.dataset.palabras || ""} ${o.t}`; } }); // «color del halo» encuentra el halo aunque esté apagado
+document.querySelectorAll(".cat").forEach((c) => { const t = document.createElement("div"); t.className = "de-cat"; t.textContent = document.querySelector(`.cats [data-ir="${c.dataset.cat}"]`).textContent; c.dataset.nombre = t.textContent; c.before(t); });
+function buscarAj() {
+  const t = $("buscarAj").value.trim(), n = BuscarAjustes.filtrar($("catsCuerpo"), t), busca = $("catsCuerpo").classList.contains("buscando");
+  document.querySelectorAll(".de-cat").forEach((d) => { const c = d.nextElementSibling; d.hidden = !busca || c.classList.contains("no-va"); d.style.order = c.style.order = busca && BuscarAjustes.coincide(d.textContent, t) ? "-1" : ""; });
+  document.querySelectorAll(".cats [data-ir]").forEach((b) => b.setAttribute("aria-selected", String(!busca && b.dataset.ir === catAjustes)));
+  $("panelSub").textContent = busca ? "Lo que coincide, de todas las secciones." : document.querySelector(`.cat[data-cat="${catAjustes}"]`).dataset.sub;
+  $("buscarAjNota").hidden = !busca || n > 0;
+  $("buscarAjNota").textContent = `No hay ningún ajuste con «${t}». Probá con otra palabra: lag, chat, sonido, zoom, teclas…`;
+}
+function limpiarBusqueda() { $("buscarAj").value = ""; buscarAj(); $("buscarAj").focus(); }
+$("buscarAj").addEventListener("input", () => { if (!hxValores && !hxError) leerHx(); buscarAj(); document.querySelector(".cuerpo").scrollTop = 0; });
+
+/* ---------- volver a lo de fábrica una sección, y la configuración en un archivo ---------- */
+let fabricaAj = null;
+const NOMBRE_CAT = (k) => document.querySelector(`.cats [data-ir="${k}"]`).textContent;
+// cambia lo de T3A al toque (con Deshacer) y deja lo de Haxball listo para Aplicar, porque eso recarga el juego
+async function ponerAjustes(app, haxball, dicho) {
+  const antes = Object.fromEntries(Object.keys(app).map((k) => [k, aj[k] === undefined ? (Object.values(fabricaAj).find((s) => k in s.app) || { app: {} }).app[k] : aj[k]])), hxAntes = { ...hxCambios };
+  const poner = async (c) => { if (Object.keys(c).length) { await guardar({ ...c, ...(c.cantos && { cantos: { ...(aj.cantos || {}), ...c.cantos } }) }); aplicarFuentes(aj); pintarCantos(); } };
+  await poner(app);
+  const hay = Object.keys(haxball).length;
+  if (hay && !hxValores) await leerHx();
+  if (hay && hxValores) for (const [k, v] of Object.entries(haxball)) hxCambiar(k, v);
+  const faltan = Object.keys(hxCambios).length > 0 && hay && hxValores;
+  if (faltan && !document.querySelector(`.cat[data-cat="${catAjustes}"] .hx-aplicar`)) irCat("juego");  // donde está el botón Aplicar
+  avisar(dicho + (faltan ? " Lo de Haxball falta aplicarlo: tocá Aplicar." : hay && !hxValores ? " Lo de Haxball no se pudo: esperá a que cargue y probá de nuevo." : ""), "Deshacer",
+    async () => { await poner(antes); hxCambios = hxAntes; pintarHx(); avisar("Volvió todo como estaba."); });
+}
+river.ajustesFabrica().then((f) => {
+  fabricaAj = f;
+  for (const [k, s] of Object.entries(f)) {
+    const cat = document.querySelector(`.cat[data-cat="${k}"]`); if (!cat) continue;
+    const z = document.createElement("div"); z.className = "fila-btns de-fabrica";
+    const b = document.createElement("button"); b.className = "btn chico"; b.textContent = `Restablecer ${NOMBRE_CAT(k)}`; b.title = "Vuelve esta sección a como viene de fábrica";
+    // las opciones del chat se guardan junto con las de la cancha: cada sección vuelve las suyas
+    const conCapa = () => { const chat = (x) => x.startsWith("chat"), c = Object.entries(aj.capa || {}).filter(([x]) => (k === "chat" ? !chat(x) : chat(x))); return { ...s.app, capa: Object.fromEntries(c) }; };
+    b.onclick = () => ponerAjustes(k === "chat" || k === "cancha" ? conCapa() : s.app.macros ? { teclas: s.app.teclas } : s.app.camisetas ? { camisetas: { ...s.app.camisetas, mias: kitsAj().mias } } : s.app, s.haxball, `${NOMBRE_CAT(k)} quedó como viene de fábrica.`);
+    z.append(b); const ap = cat.querySelector(":scope > .hx-aplicar:last-child"); if (ap) ap.before(z); else cat.append(z);
+  }
+  buscarAj();
+}).catch(() => {});
+$("ajGuardarArchivo").onclick = async () => { const r = await river.ajustesArchivo("guardar"); if (r.ok) avisar(r.sinHaxball ? "Guardado, pero sin los ajustes de Haxball: todavía no había cargado." : "Configuración guardada."); else if (r.mensaje) avisar(r.mensaje); };
+$("ajCargarArchivo").onclick = async () => { const r = await river.ajustesArchivo("cargar"); if (r.ok) ponerAjustes(r.app, r.haxball, `Listo: ${r.cuantos} ajustes cargados.`); else if (r.mensaje) avisar(r.mensaje); };
+
+/* ---------- la letra de la app: T3A (la propia), Barlow o la del sistema; el chat de las salas no se toca ---------- */
+const PILAS_FUENTE = { condensada: '"Oswald River","Barlow Condensed",sans-serif', propia: '"Fuente propia","Oswald River","Barlow Condensed",sans-serif',
+  rivercamp: '"T3A","Barlow Condensed",sans-serif', barlow: '"Barlow Condensed",sans-serif', sistema: '"Segoe UI",system-ui,sans-serif' };
+function aplicarFuentes(a) {
+  const cual = PILAS_FUENTE[a?.fuente] && (a.fuente !== "propia" || a.fuentePropia) ? a.fuente : "condensada";
+  $("chipPropia").hidden = !a?.fuentePropia;
+  $("nombreFuente").textContent = a?.fuentePropia ? "Cargada: " + a.fuentePropiaNombre : "";
+  if (a?.fuentePropia) cargarFuentePropia();
+  const en = { menu: true, titulos: true, cancha: true, ...(a?.fuenteEn || {}) };
+  const pila = (k) => (en[k] ? PILAS_FUENTE[cual] : PILAS_FUENTE.barlow);
+  document.documentElement.style.setProperty("--f-menu", pila("menu"));
+  document.documentElement.style.setProperty("--f-titulos", pila("titulos"));
+  try { localStorage.setItem("app.fuentes", JSON.stringify({ cancha: pila("cancha") })); } catch { /* sin almacenamiento */ }
+  document.querySelectorAll("#elegirFuente .chip").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.fuente === cual)));
+  document.querySelectorAll("#fuenteEn .chip").forEach((b) => b.setAttribute("aria-pressed", String(!!en[b.dataset.en])));
+}
+document.querySelectorAll("#elegirFuente .chip").forEach((b) => (b.onclick = async () => { aj = await river.guardarAjustes({ fuente: b.dataset.fuente }); aplicarFuentes(aj); }));
+document.querySelectorAll("#fuenteEn .chip").forEach((b) => (b.onclick = async () => {
+  const en = { menu: true, titulos: true, cancha: true, ...(aj.fuenteEn || {}) }; en[b.dataset.en] = !en[b.dataset.en];
+  aj = await river.guardarAjustes({ fuenteEn: en }); aplicarFuentes(aj); }));
+// la fuente que cargó cada uno: se lee del archivo (FontFace con los bytes), así no hace falta servirla de ningún lado
+let fuentePropiaLista = false;
+async function cargarFuentePropia() {
+  if (fuentePropiaLista) return;
+  const datos = await river.fuentePropia("leer").catch(() => null);
+  if (!datos) return;
+  try { const f = new FontFace("Fuente propia", datos); await f.load(); document.fonts.add(f); fuentePropiaLista = true; }
+  catch { avisar("No pude leer esa fuente: probá con otro archivo."); }
+}
+$("cargarFuente").onclick = async () => {
+  const r = await river.fuentePropia("elegir").catch(() => null);
+  if (!r || !r.ok) { if (r && r.mensaje) avisar(r.mensaje); return; }
+  fuentePropiaLista = false;
+  aj = await river.guardarAjustes({ fuente: "propia" }); aplicarFuentes(aj);
+};
+river.ajustes().then(aplicarFuentes).catch(() => aplicarFuentes({}));
+</script>
+<script src="inicio.js"></script>
+</body>
+</html>
