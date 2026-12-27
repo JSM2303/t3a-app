@@ -1,7 +1,7 @@
 {
   "name": "t3a-app",
   "productName": "T3A app",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "T3A app",
   "main": "main.js",
   "author": "T3A",
@@ -23,6 +23,9 @@
     },
     "files": [
       "main.js",
+      "acceso.js",
+      "puerta.html",
+      "preload-puerta.js",
       "discord.js",
       "preload-interfaz.js",
       "preload-juego.js",

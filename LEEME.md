@@ -7,6 +7,8 @@ igual que en Haxball normal.
 
 ## Qué tiene
 
+- **Acceso por rol**: sólo entra quien tiene el rol permitido en el Discord de T3A (`acceso.js`).
+
 - **Jugar**: el **próximo partido** del club (lo saca de lo que T3A BOT publica en la página), entrar con el link
   o el código de la sala, la lista de salas, tus salas recientes (con el nombre de la sala) y tus **favoritas** (la estrella).
 - **La rec del partido**: cuando tocás «Rec» en Haxball, se guarda sola en Documentos\T3A app\Recs y la app

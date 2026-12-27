@@ -16,7 +16,7 @@ const PAGINA = "";  // T3A: sin página todavía; poné la dirección acá para 
 // Los links que vienen de la sala (el chat, un cartel) se abren en el navegador solo si son páginas web: un link con
 // otro esquema (file:, ms-settings:, un programa registrado) podría abrir cualquier cosa en la PC.
 const abrirWeb = (url) => { if (/^https?:\/\//i.test(String(url || ""))) shell.openExternal(url); };
-const DISCORD_APP = "";  // T3A: Application ID de la aplicación de Discord
+const { crearAcceso, APP_ID: DISCORD_APP, PERMISO: PERMISO_ACCESO } = require("./acceso");  // T3A: entrada por rol de Discord
 const DATOS_CLUB = process.env.RIVERHAX_DATOS || "";  // partidos, resultados y noticias: pegá acá el «Enlace para la app» de T3A BOT
 const HEADLESS = process.env.RIVERHAX_HEADLESS || "https://www.haxball.com/headless";  // la página oficial para hostear
 
@@ -276,6 +276,7 @@ function ponerConexion() {
   catch (e) { console.error("conexión:", e.message); }
 }
 function crearVentana() {
+  if (!conAcceso) return mostrarPuerta();
   nativeTheme.themeSource = "dark";  // Windows dibuja la barra de arriba negra (no blanca ni del color de acento)
   const antes = video.dondeEstaba(ajustes.ventanaDonde, screen.getAllDisplays());
   ventana = new BaseWindow({ width: 1440, height: 860, ...(antes || {}), minWidth: 1000, minHeight: 620, backgroundColor: "#120304",
@@ -645,6 +646,7 @@ async function hacerTarea(argv) {
   if (tarea === "pagina") { if (PAGINA) shell.openExternal(PAGINA); }
   else if (tarea === "bot") await accionBot("prender");
   else if (tarea === "ultima-sala") {
+    if (!conAcceso) { mostrarPuerta(); return true; }
     mostrarVentana();
     const ultima = ajustes.salasRecientes[0];
     if (ultima) abrirSala(ultima.codigo);
@@ -960,7 +962,6 @@ function bajarActualizacion() {
   actualizador.downloadUpdate().catch(() => { bajando = false; });
 }
 function buscarActualizaciones(aMano = false) {
-  return avisarActualizacion({ estado: "al-dia" });  // T3A: sin actualizaciones automáticas
   if (!app.isPackaged) return avisarActualizacion({ estado: "sin-instalar" });
   if (!actualizador) {
     try { actualizador = require("electron-updater").autoUpdater; } catch { return; }
@@ -971,6 +972,7 @@ function buscarActualizaciones(aMano = false) {
     actualizador.on("update-available", (i) => {
       if (bajando || estadoActualizacion.estado === "lista") return;
       avisarActualizacion({ estado: "disponible", nueva: i.version });
+      if (!interfaz) return bajarActualizacion();  // en la puerta: se baja sola y se instala al cerrar
       if (buscadaAMano || !yaOfrecidas.has(i.version)) ofrecerActualizacion(buscadaAMano);
     });
     actualizador.on("download-progress", (p) => {
@@ -1468,6 +1470,29 @@ function silenciar(nick, quitar) {
   interfaz?.webContents.send("ajustes", ajustes);
 }
 
+// ---------- la puerta: sólo entra quien tiene el rol en el Discord de T3A (acceso.js) ----------
+let conAcceso = false, puerta = null, acceso = null, avisoPuerta = "";
+function mostrarPuerta() {
+  if (puerta && !puerta.isDestroyed()) { puerta.show(); return puerta.focus(); }
+  puerta = new BrowserWindow({ width: 460, height: 580, resizable: false, title: "T3A app", autoHideMenuBar: true, backgroundColor: "#120304",
+    icon: RECURSO("icono.png"), webPreferences: { preload: path.join(__dirname, "preload-puerta.js"), contextIsolation: true, sandbox: true } });
+  puerta.setMenu?.(null);
+  puerta.loadFile("puerta.html");
+  puerta.on("closed", () => { puerta = null; });
+}
+function abrirApp() {
+  conAcceso = true;
+  const vieja = puerta;
+  mostrarVentana();           // primero la app, así cerrar la puerta no la cierra entera
+  vieja?.destroy();
+}
+ipcMain.handle("puerta-aviso", () => avisoPuerta);
+ipcMain.handle("puerta-entrar", async (e, modo) => {
+  if (!puerta || e.sender !== puerta.webContents) return null;
+  return vincularDiscord(modo === "navegador" ? "navegador" : "app", { permiso: PERMISO_ACCESO,
+    usar: async (llave) => { const r = await acceso.entrar(llave); if (r.ok) abrirApp(); return r; } });
+});
+
 // ---------- arranque ----------
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -1478,6 +1503,10 @@ if (!app.requestSingleInstanceLock()) {
     configurarDiscord();
     ponerArranque();
     if (ajustes.arrancarConWindows) crearBandeja();
+    acceso = crearAcceso({ archivo: path.join(app.getPath("userData"), "acceso.json"), cifrado: safeStorage });
+    const recordado = await acceso.recordado();
+    conAcceso = conAcceso || recordado.ok;
+    avisoPuerta = recordado.mensaje || "";
     const tarea = tareaDe(process.argv);
     const soloBandeja = process.argv.includes("--bandeja") && bandeja;
     if (tarea === "pagina" || tarea === "bot") {  // desde la barra de tareas, sin T3A app abierto
@@ -1485,7 +1514,7 @@ if (!app.requestSingleInstanceLock()) {
       if (!bandeja) return app.quit();
     } else if (!soloBandeja) {
       crearVentana();
-      if (tarea) hacerTarea(process.argv);
+      if (tarea && conAcceso) hacerTarea(process.argv);
     }
     traerProximos().then(revisarAvisos);
     setInterval(traerProximos, 5 * 60 * 1000);
