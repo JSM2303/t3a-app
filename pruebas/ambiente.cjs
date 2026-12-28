@@ -1,0 +1,52 @@
+// Prueba lógica de la escena sin GPU: reloj, caché de la animación, preferencias y avatar HD.
+const assert=require('node:assert/strict');
+const {estadioSala,ESTADIO_BASE}=require('../estadio');
+const {presentacionSala}=require('../presentacion');
+let time=100,canvases=[],reduced=false;
+global.performance={now:()=>time};global.matchMedia=()=>({get matches(){return reduced;}});
+const m={a:1,b:0,c:0,d:1,e:0,f:0,inverse:()=>({transformPoint:p=>({x:p.x-700,y:p.y-400})})};
+class CanvasCtx{
+ constructor(canvas){this.canvas=canvas;this.clears=0;this.images=[];this.texts=[];}
+ getTransform(){return m;} clearRect(){this.clears++;} drawImage(...args){this.images.push(args);}
+ fillText(...args){this.texts.push(args);}
+ createLinearGradient(){return {addColorStop(){}};}createRadialGradient(){return {addColorStop(){}};}
+}
+for(const f of ['save','restore','scale','translate','rotate','beginPath','roundRect','fill','stroke','ellipse','arc','moveTo','lineTo','quadraticCurveTo','closePath','clip','fillRect','rect','setTransform','transform','setLineDash'])CanvasCtx.prototype[f]=()=>{};
+class Canvas{constructor(){this.width=this.height=1;this.ctx=new CanvasCtx(this);canvases.push(this);}getContext(){return this.ctx;}toDataURL(){return 'data:image/png;base64,FAKE';}}
+global.CanvasRenderingContext2D=CanvasCtx;global.document={createElement:()=>new Canvas()};
+global.window={};
+const N={juego:'game',estadio:'stadium',limiteX:'width',limiteY:'height',segmentos:'segments',tiempo:'time',golesRojo:'red',golesAzul:'blue',jugadores:'players',id:'id',nombre:'name',disco:'disc',equipo:'team',kitEquipo:'n',pos:'p',radio:'radius'};
+estadioSala(N,ESTADIO_BASE);
+const cancha=new Canvas();cancha.width=1400;cancha.height=800;
+const state={game:{stadium:{width:400,height:200,segments:[]},time:0,red:0,blue:0},players:[]};
+const re=window.__RE;
+re.mirar(state,1);assert.equal(re.estado().recibimiento,100);
+re.dibujar(cancha.ctx,state);assert.equal(re.estado().fallas,0);
+const datos=re.estado();assert(datos.totalHinchas>1000);assert.equal(datos.grupos,3);assert(datos.lanzadores>=8);assert(datos.exterior);
+assert.equal(datos.fotogramas,8);
+const fotos=canvases.filter(c=>c.ctx.images.length===4 && c.ctx.images[0].length===5);
+assert.equal(fotos.length,9);
+const snapshots=fotos.map(c=>({images:c.ctx.images.length,clears:c.ctx.clears,texts:c.ctx.texts.length}));
+const dibujar=()=>{cancha.ctx.images=[];re.dibujar(cancha.ctx,state);return cancha.ctx.images.find(args=>fotos.includes(args[0]))?.[0];};
+const primera=dibujar();assert(primera);time=110;assert.equal(dibujar(),primera);
+time=175;assert.notEqual(dibujar(),primera);
+for(time=176;time<900;time+=3)dibujar();
+assert.deepEqual(fotos.map(c=>({images:c.ctx.images.length,clears:c.ctx.clears,texts:c.ctx.texts.length})),snapshots);
+time=3000;dibujar();const bienvenida=cancha.ctx.images.length;
+time=5700;state.game.time=5;re.mirar(state,1);dibujar();assert(cancha.ctx.images.length<bienvenida);
+re.ajustar({movimientoTribuna:false,bengalasTribuna:false,fuegosBienvenida:false});
+const detenido=dibujar();time=6000;assert.equal(dibujar(),detenido);
+re.recibir();assert.equal(re.estado().recibimiento,100);
+re.ajustar({movimientoTribuna:true,bengalasTribuna:true});re.mirar({game:null},1);time=8000;state.game.time=0;re.mirar(state,1);assert.equal(re.estado().recibimiento,8000);
+reduced=true;time=14000;assert.equal(dibujar(),detenido);time=14100;assert.equal(dibujar(),detenido);
+assert.equal(re.estado().fallas,0);
+presentacionSala(N);window.__TP.ajustar({relieveFichas:false});
+const avatar=new Canvas();avatar.width=avatar.height=64;
+const base=new Canvas();base.width=base.height=64;
+avatar.__t3aTextoHD={base,texto:'23',args:[32,32],font:'bold 26px Arial',align:'center',baseline:'middle',fill:'#fff',alpha:1,m};
+state.players=[{id:42,name:'JSM',team:{n:1},disc:{p:{x:0,y:0},radius:15}}];
+window.__TP.arriba(cancha.ctx,state,{sprites:new Map([[42,{a:{canvas:avatar}}]])});
+const av=window.__TP.avatar('JSM','rojo');assert.equal(av.id,42);assert.equal(canvases.at(-1).width,256);assert.equal(canvases.at(-1).ctx.texts[0][0],'23');
+avatar.__t3aFotoHD={foto:{naturalWidth:400,naturalHeight:300},base};
+const photo=window.__TP.avatar('JSM','rojo');assert.equal(photo.id,42);assert.equal(canvases.at(-1).ctx.images[1][0],avatar.__t3aFotoHD.foto);
+console.log('OK: '+datos.totalHinchas+' hinchas en tres capas, '+datos.lanzadores+' lanzadores, exterior, recibimiento, 8 fotogramas precalculados inmutables, configuración y avatar HD');

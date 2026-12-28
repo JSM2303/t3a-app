@@ -1,0 +1,21 @@
+const assert=require('node:assert/strict');
+const {crearPlanificadorFluido}=require('../capa_sala.js');
+let clock=0,serial=0,tasks=new Map(),active=true,common=true,cost=.6,refresh=1000/144,delay=0,done=false;
+function put(fn,t){const id=++serial;tasks.set(id,{fn,t});return id;}
+class MessageChannel{constructor(){this.port1={};this.port2={postMessage:data=>put(()=>this.port1.onmessage({data}),clock+.15)};}}
+const env={MessageChannel,performance:{now:()=>clock},requestAnimationFrame:fn=>{const t=(Math.floor((clock+1e-7)/refresh)+1)*refresh;return put(()=>fn(t),t);},cancelAnimationFrame:id=>tasks.delete(id),setTimeout:(fn,ms)=>put(fn,clock+Math.max(4,ms)+delay),clearTimeout:id=>tasks.delete(id)};
+const p=crearPlanificadorFluido(env,()=>active,()=>common);
+let last=-1;function draw(t){assert(t>=last-1e-6);last=t;clock+=cost;if(!done)p.pedir(draw);}
+function run(until){let steps=0;while(tasks.size){const x=[...tasks].sort((a,b)=>a[1].t-b[1].t||a[0]-b[0])[0];if(x[1].t>until)break;tasks.delete(x[0]);clock=Math.max(clock,x[1].t);x[1].fn();if(++steps>1e5)throw Error("loop");}}
+p.pedir(draw);run(1000);const a=p.estado();assert.equal(a.hz,144);assert(a.nativos>=140&&a.nativos<=145);assert(a.extras>120&&a.extras<=2*a.nativos);
+cost=2.4;run(2000);const b=p.estado();assert(b.extras-a.extras>90);assert(b.nativos-a.nativos>=140);
+cost=5.5;run(3000);const c=p.estado();assert(c.extras-b.extras<5);
+cost=.6;run(4000);assert(p.estado().extras-c.extras>90);
+p.enfriar(600);const x=p.estado().extras;run(4500);assert.equal(p.estado().extras,x);
+run(5500);assert(p.estado().extras>x);
+common=false;const y=p.estado().extras;run(5800);assert.equal(p.estado().extras,y);
+common=true;refresh=1000/60;run(7500);assert.equal(p.estado().hz,60);
+const z=p.estado().extras;run(8500);assert(p.estado().extras>z);
+active=false;p.actualizar();const w=p.estado().extras;run(9000);assert.equal(p.estado().extras,w);
+done=true;run(9100);assert.equal(p.estado().pendientes,0);assert.equal(tasks.size,0);
+console.log("144 Hz, coste 0.6 ms",a,"\nCoste 2.4 ms: extras/seg",b.extras-a.extras,"\nSobrecarga, recuperación, teclado, canvas, cambio a 60 Hz, cancelación: OK");

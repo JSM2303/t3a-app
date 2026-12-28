@@ -14,7 +14,7 @@ const clipSeg = () => ([15, 30, 45, 60].includes(ajustes.clipSeg) ? ajustes.clip
 // Se dejan antes de que Haxball cargue; si ya está jugando, los toma en el momento.
 function ponerCapa() {
   try {
-    const capa = { ...(ajustes.capa || {}), festejoVisual: true, golVisual: ajustes.festejoGol !== false, victoriaVisual: ajustes.festejoVictoria !== false, fps: Number(ajustes.fps) || 0, conexion: ajustes.conexion || "auto", camisetas: ajustes.kits || null, clipSeg: clipSeg(), graba: ajustes.clips !== false || ajustes.repeticionGol !== false };
+    const capa = { ...(ajustes.capa || {}), fuegosBienvenida:ajustes.fuegosBienvenida!==false, pirotecnia:ajustes.pirotecnia!==false, festejoVisual: true, golVisual: ajustes.festejoGol !== false, victoriaVisual: ajustes.festejoVictoria !== false, fps: Number(ajustes.fps) || 0, conexion: ajustes.conexion || "auto", camisetas: ajustes.kits || null, clipSeg: clipSeg(), graba: ajustes.clips !== false || ajustes.repeticionGol !== false };
     webFrame.executeJavaScript(`window.__riverCapa=${JSON.stringify(capa)};window.__RC&&window.__RC.ajustar(window.__riverCapa);0`).catch(() => {});
   } catch { /* el marco se está cerrando */ }
 }
@@ -22,7 +22,7 @@ ponerCapa();
 // si la capa guarda los últimos segundos (posiciones, no video), los clips y la repetición salen de ahí: no pesan mientras jugás
 let capaGraba = false;
 const pedirCapa = (codigo) => webFrame.executeJavaScript(codigo);
-function mirarCapa() { pedirCapa("!!(window.__RC&&window.__RC.graba())").then((si) => { capaGraba = si === true; }).catch(() => {}); }
+function mirarCapa() { return pedirCapa("!!(window.__RC&&window.__RC.graba())").then((si) => { capaGraba = si === true;return capaGraba; }).catch(() => capaGraba); }
 window.addEventListener("river-fps-frenado", () => cartelito("Las teclas estaban llegando tarde: volví los FPS al ritmo del monitor"));
 
 // ---------- gráficos: escala de resolución ----------
@@ -952,14 +952,18 @@ function mejorarStats() {
   vista.insertBefore(caja, vista.firstChild);
   const fps = vista.querySelector('[data-hook="fps"]'), ping = vista.querySelector('[data-hook="ping"]');
   const pintar = () => {
-    const f = fps?.textContent.match(/\d+/)?.[0];
+    const interno = Number(ajustes.fps) === 5000 ? document.documentElement.dataset.t3aFpsReal : null;
+    const f = interno || fps?.textContent.match(/\d+/)?.[0];
     const [p, max] = ping?.textContent.match(/\d+/g) || [];
-    caja.querySelector(".rv-fps").textContent = f || "–";
+    const numeroFPS=caja.querySelector(".rv-fps");
+    if(numeroFPS.textContent!==(f||"–"))numeroFPS.textContent=f||"–";
+    numeroFPS.title=interno?"Cuadros realmente dibujados por segundo (no Hz de pantalla)":"FPS del juego";
     caja.querySelector(".rv-ping").innerHTML = `${p || "–"}<small>${max ? `ms · máx ${max}` : "ms"}</small>`;
   };
   pintar();
   const obs = new MutationObserver(pintar);
   for (const p of [fps, ping]) if (p) obs.observe(p, { childList: true, characterData: true, subtree: true });
+  const relojStats=setInterval(()=>{if(!caja.isConnected){clearInterval(relojStats);obs.disconnect();return;}pintar();},1000);
 }
 
 // el nombre de quien habla, con el color de su equipo
@@ -1336,9 +1340,10 @@ function ponerTema() {
   document.head.appendChild(s);
 }
 
+let temaAplicado=null;
 function ponerEstilos() {
   ponerSinAnuncios();
-  ponerTema();
+  if(temaAplicado!==ajustes||!document.getElementById("river-hax-estilos")){ponerTema();temaAplicado=ajustes;}
   if (document.getElementById("river-hax-estilos") || !document.head) return;
   const s = document.createElement("style");
   s.id = "river-hax-estilos";
@@ -1444,7 +1449,9 @@ function mirarInicio() {  // arrancó un partido (no cuenta el que ya estaba cua
   if (va && enPartido === false) { if(marcador && marcador.rojo+marcador.azul>0 && !leerMarcador()?.rojo && !leerMarcador()?.azul) { reiniciarGoles(); marcador=null; } avisar({ tipo: "empezo", equipo: miEquipo }); }
   enPartido = va;
 }
+let proximaMiradaCodigo=0;
 function mirarCodigo() {
+  const t=Date.now();if(t<proximaMiradaCodigo)return;proximaMiradaCodigo=t+1500;
   webFrame.executeJavaScript("window.__rvSala||null").then((s) => {
     const firma = s ? `${s.c}|${s.p}` : "";
     if (!enSala || !s || firma === codigoAvisado) return;
@@ -1466,7 +1473,7 @@ function revisarSala() {
     }
     mirarCodigo(); mirarInicio();
     // los fuegos: una sola vez por sala (al entrar), nunca al abrir o cerrar el menú
-    if (!festejoHecho) {
+    if (!festejoHecho && document.querySelector(".game-view") && canchaDelJuego()) {
       festejoHecho = true;
       festejar("bienvenida");
     }
@@ -1481,7 +1488,7 @@ function revisarSala() {
   sinSalaDesde = 0;
   nombreAvisado = "";
   avisar({ tipo: "salir" });
-  codigoAvisado = ""; enPartido = null; webFrame.executeJavaScript("window.__rvSala=null;0").catch(() => {});
+  codigoAvisado = ""; proximaMiradaCodigo=0; enPartido = null; webFrame.executeJavaScript("window.__rvSala=null;0").catch(() => {});
   miEquipo = null;
   marcador = null;
   reiniciarGoles();
@@ -1739,7 +1746,7 @@ async function repeticionDeLaCapa() {
 // ---------- vigilar la pantalla (Haxball la cambia todo el tiempo) ----------
 let pendiente = false;
 function revisar() {
-  pendiente = false;
+  if(pendiente)clearTimeout(pendiente);pendiente = false;
   try { ponerEstilos(); revisarSala(); marcarYo(); vigilarChat(); revisarGoles(); esconderSilenciados(); } catch { /* que nunca rompa el juego */ }
   try { mejorarSalas(); } catch { /* la lista de Haxball queda como viene */ }
   try { mejorarPartido(); } catch { /* la sala de Haxball queda como viene */ }
@@ -1761,8 +1768,7 @@ function avisarCancha() {
 }
 function programar() {
   if (pendiente) return;
-  pendiente = true;
-  setTimeout(revisar, 200);
+  pendiente = setTimeout(revisar, 250);
 }
 
 // ---------- fotos en la cancha: la tuya y las de los del club que la compartieron (/foto en Discord) ----------
@@ -1802,6 +1808,15 @@ try {
     P.fillText = function (texto, ...resto) {
       const c = this.canvas;
       if (c && c.width === 160 && c.height === 34) c.__rvTexto = String(texto);
+      // Captura sólo cuando Haxball repinta su sprite (no en cada cuadro); preserva el texto original para el cartel HD.
+      if(c?.width===64&&c.height===64&&c.__rvNombre&&String(texto).length<=4&&typeof this.fillStyle==="string"){
+        try{
+          const base=c.__t3aTextoHD?.base||document.createElement("canvas");base.width=base.height=64;
+          drawImage.call(base.getContext("2d"),c,0,0);
+          c.__t3aTextoHD={base,texto:String(texto),args:resto,font:this.font,align:this.textAlign,baseline:this.textBaseline,
+            fill:this.fillStyle,alpha:this.globalAlpha,m:this.getTransform()};
+        }catch{}
+      }
       return fillText.call(this, texto, ...resto);
     };
     const patrones = new WeakMap();
@@ -1819,10 +1834,10 @@ try {
     function conFoto(dato, patronHaxball) {
       const nombre = dato.avatar.__rvNombre && dato.avatar.__rvNombre.__rvTexto;
       const foto = nombre && fotos.get(nombre);
-      if (!foto || !foto.complete || !foto.naturalWidth) { delete dato.avatar.__t3aFoto; return null; }
+      if (!foto || !foto.complete || !foto.naturalWidth) { delete dato.avatar.__t3aFoto; delete dato.avatar.__t3aFotoHD; return null; }
       // otro que juega con mi mismo nick no soy yo (capa_sala.js marca cuál es mi jugador)
-      if (nombre === miNombre && window.__rvMios && Number(document.documentElement.dataset.rvYo) >= 0 && !window.__rvMios.has(dato.avatar)) { delete dato.avatar.__t3aFoto; return null; }
-      if (dato.hecho && dato.version === version) { dato.avatar.__t3aFoto=dato.lienzo; return dato.hecho; }
+      if (nombre === miNombre && window.__rvMios && Number(document.documentElement.dataset.rvYo) >= 0 && !window.__rvMios.has(dato.avatar)) { delete dato.avatar.__t3aFoto; delete dato.avatar.__t3aFotoHD; return null; }
+      if (dato.hecho && dato.version === version) { dato.avatar.__t3aFoto=dato.lienzo; if(dato.avatar.__t3aFotoHD?.foto!==foto)dato.avatar.__t3aFotoHD={foto,base:dato.base}; return dato.hecho; }
       const c = document.createElement("canvas");
       c.width = c.height = 64;
       const g = c.getContext("2d");
@@ -1834,6 +1849,7 @@ try {
       drawImage.call(g, foto, (foto.naturalWidth - lado) / 2, (foto.naturalHeight - lado) / 2, lado, lado, 6, 6, 52, 52);
       g.restore();
       dato.avatar.__t3aFoto = dato.lienzo = c;
+      dato.avatar.__t3aFotoHD={foto,base:dato.base};
       dato.hecho = createPattern.call(g, c, "no-repeat");
       dato.version = version;
       return dato.hecho;
@@ -1883,12 +1899,30 @@ function arrancar() {
   if (!document.body) return setTimeout(arrancar, 300);
   // por las dudas: si el estilo temprano no entró (alguna versión de Electron), va el <style> de siempre
   if (cssTemprano && !getComputedStyle(document.documentElement).getPropertyValue("--rv-negro").trim()) cssTemprano = false;
-  new MutationObserver((cambios) => {
-    // una pantalla nueva de Haxball (lista de salas, sala, nick…): se arregla en el acto, antes de que se dibuje,
-    // así no se ve ni un cuadro sin lo de T3A. Lo demás (chat, ping) espera un poquito, como siempre.
-    const pantalla = cambios.some((c) => [...c.addedNodes].some((n) => n.nodeType === 1 && /-view\b|\bdialog\b/.test(n.className || "")));
-    if (pantalla) revisar(); else programar();
-  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  let marcadorPendiente=false;
+  const SCORE='[data-hook="red-score"],[data-hook="blue-score"]';
+  function revisarSoloMarcador(){
+    if(marcadorPendiente)return;marcadorPendiente=true;
+    setTimeout(()=>{marcadorPendiente=false;try{revisarGoles();}catch{}},0);
+  }
+  new MutationObserver(cambios => {
+    let pantalla=false,actualizar=false,score=false;
+    for(const cambio of cambios){
+      const el=cambio.target.nodeType===1?cambio.target:cambio.target.parentElement;
+      if(!el)continue;
+      if(el.closest(SCORE)){score=true;continue;}
+      // El FPS, ping y reloj cambian muchas veces por segundo; no deben provocar una revisión completa.
+      if(el.closest(".stats-view,.game-state-view")&&!el.matches(".game-state-view"))continue;
+      if(cambio.type==="characterData"){if(el.closest(".room-view,.roomlist-view,.chatbox-view"))actualizar=true;continue;}
+      for(const n of cambio.addedNodes){
+        if(n.nodeType===1 && /-view\b|\bdialog\b/.test(String(n.className||""))){pantalla=true;break;}
+      }
+      if(el.closest(".room-view,.roomlist-view,.chatbox-view,.choose-nickname-view,.dialog")||cambio.target===document.body)actualizar=true;
+      else if([...cambio.addedNodes].some(n=>n.nodeType===1&&(n.matches?.(SCORE)||n.querySelector?.(SCORE))))score=true;
+    }
+    if(pantalla)revisar();else if(actualizar)programar();
+    if(score)revisarSoloMarcador();
+  }).observe(document.body, {childList:true,subtree:true,characterData:true});
   setInterval(programar, 2000);  // por las dudas: también cada 2 segundos
   revisar();
 }
@@ -1897,8 +1931,8 @@ else arrancar();
 
 
 // ---------- presentación de partido: cartel, luces y partículas no interactivas ----------
-let capa = null, cartel = null, animando = false, ultimoCuadro = 0;
-function cerrarFestejo() { cartel = null; if (capa) capa.style.display = "none"; }
+let capa = null, cartel = null, animando = false, ultimoCuadro = 0, rectFestejo=null, tarjetaGol=null, firmaTarjeta="", imagenTarjeta=null;
+function cerrarFestejo() { cartel = null; if (capa) capa.style.display = "none"; if(tarjetaGol){tarjetaGol.hidden=true;tarjetaGol.style.display="none";}firmaTarjeta="";imagenTarjeta=null; }
 function festejar(tipo, prueba = false, datos = {}) {
   if (!["gol","victoria","bienvenida"].includes(tipo)) return;
   if (!prueba && ((tipo === "gol" && ajustes.festejoGol === false) ||
@@ -1909,6 +1943,7 @@ function festejar(tipo, prueba = false, datos = {}) {
   const real = Number.isInteger(datos.rojo) && Number.isInteger(datos.azul);
   const m = real ? datos : prueba ? (tipo==="victoria" ? {rojo:3,azul:1}:{rojo:1,azul:0}) : leerMarcador();
   const resultado = m && Number.isInteger(m.rojo) && Number.isInteger(m.azul) ? `${m.rojo} – ${m.azul}` : "";
+  if(tipo==="bienvenida")pedirCapa("window.__RE?.recibir();0").catch(()=>{});
   if(tipo==="gol") pedirCapa(`window.__TP?.gol(${JSON.stringify(eq)});0`).catch(()=>{});
   avisar({tipo:"festejo",cual:tipo,prueba});
   if(!capa){
@@ -1918,11 +1953,11 @@ function festejar(tipo, prueba = false, datos = {}) {
     document.body.appendChild(capa);
   }
   const color=eq==="azul"?"#438bdf":"#ef574c", paleta=[color,"#f3f2eb","#f4c675",color];
-  const efectos=ajustes.pirotecnia!==false && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const efectos=ajustes.pirotecnia!==false && !(tipo==="bienvenida" && ajustes.capa?.arenaT3A!==false) && !matchMedia("(prefers-reduced-motion: reduce)").matches;
   const cantidad=efectos?(tipo==="victoria"?96:tipo==="gol"?64:44):0;
   const particulas=Array.from({length:cantidad},(_,i)=>({x:Math.random(),y:Math.random(),vx:(Math.random()-.5)*.18,vy:.13+Math.random()*.24,rot:Math.random()*Math.PI,vel:(Math.random()-.5)*5,w:2+Math.random()*5,c:paleta[i%paleta.length],fase:Math.random()*.7}));
-  cartel={tipo,eq,color,resultado,desde:performance.now(),inicio:Date.now(),dura:tipo==="victoria"?4400:tipo==="gol"?3100:2000,efectos,particulas,prueba,evento:datos.evento};
-  capa.style.display="block";
+  cartel={tipo,eq,color,resultado,desde:performance.now(),inicio:Date.now(),dura:tipo==="victoria"?4400:tipo==="gol"?3400:2300,efectos,particulas,prueba,evento:datos.evento};
+  rectFestejo=null;firmaTarjeta="";imagenTarjeta=null;if(tarjetaGol){tarjetaGol.hidden=true;tarjetaGol.style.display="none";};capa.style.display="block";
   if(!animando){animando=true;ultimoCuadro=0;requestAnimationFrame(dibujar);}
 }
 window.addEventListener("t3a-victoria", e=>{
@@ -1930,11 +1965,11 @@ window.addEventListener("t3a-victoria", e=>{
 });
 function dibujar(t){
   if(!cartel){animando=false;return;}
-  if(t-ultimoCuadro<15){requestAnimationFrame(dibujar);return;} ultimoCuadro=t;
+  if(t-ultimoCuadro<(cartel.tipo==="bienvenida"?33:15)){requestAnimationFrame(dibujar);return;} ultimoCuadro=t;
   const juego=canchaDelJuego(), rect=juego?.getBoundingClientRect();
   if(!rect || !rect.width || !rect.height || !document.querySelector(".game-view") || t-cartel.desde>=cartel.dura){cerrarFestejo();animando=false;return;}
   const W=rect.width,H=rect.height,dpr=Math.min(1.5,devicePixelRatio||1);
-  capa.style.left=rect.left+"px";capa.style.top=rect.top+"px";capa.style.width=W+"px";capa.style.height=H+"px";
+  const firma=[rect.left,rect.top,W,H].join(":");if(rectFestejo!==firma){rectFestejo=firma;capa.style.left=rect.left+"px";capa.style.top=rect.top+"px";capa.style.width=W+"px";capa.style.height=H+"px";}
   if(capa.width!==Math.round(W*dpr)||capa.height!==Math.round(H*dpr)){capa.width=Math.round(W*dpr);capa.height=Math.round(H*dpr);}
   const g=capa.getContext("2d");g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
   const pasado=t-cartel.desde, s=pasado/1000, alfa=Math.min(1,pasado/180,(cartel.dura-pasado)/350);
@@ -1955,9 +1990,9 @@ function dibujar(t){
       g.save();g.translate(px,py);g.rotate(p.rot+f*p.vel);g.fillStyle=p.c;g.globalAlpha=alfa*.75;g.fillRect(-p.w/2,-p.w*(esFinal?.63:1.4),p.w,p.w*(esFinal?1.25:2.8));g.restore();
     }
   }
-  dibujarCartel(g,W,H,alfa,pasado);g.restore();requestAnimationFrame(dibujar);
+  dibujarCartel(g,W,H,alfa,pasado,rect);g.restore();requestAnimationFrame(dibujar);
 }
-function dibujarCartel(g,W,H,alfa,pasado){
+function dibujarCartel(g,W,H,alfa,pasado,rect){
   const c=cartel, final=c.tipo==="victoria", bien=c.tipo==="bienvenida";
   const w=Math.min(510,W*.63), h=Math.min(103,H*.25), x=(W-w)/2,y=Math.max(12,H*.19-h*.5);
   if(w<100||h<20)return;
@@ -1978,25 +2013,39 @@ function dibujarCartel(g,W,H,alfa,pasado){
   if(c.tipo!=="gol")return;
   const info=c.prueba?{autor:"Jugador T3A",asist:"Compañero",goles:2}:c.evento?.info;
   if(!info?.autor)return;
-  const acento=info.propio?"#e8bc6b":c.color;
-  const cw=Math.min(350,W*.38),ch=Math.min(156,H*.29),cx=Math.max(10,x-cw*.38),cy=y+h+12;
-  if(cy+ch>H-8||cw<100||ch<48)return;
-  const r=Math.min(43,ch*.33,cw*.16), ax=cx+r+14, ay=cy+ch*.50;
-  g.save();g.globalAlpha=alfa;g.fillStyle="#141b25";g.beginPath();g.roundRect(cx,cy,cw,ch,12);g.fill();g.fillStyle=acento;g.fillRect(cx,cy+11,5,ch-22);
-  g.beginPath();g.arc(ax,ay,r,0,Math.PI*2);g.fill();
-  if(info.imagen){g.save();g.clip();g.drawImage(info.imagen,ax-r,ay-r,r*2,r*2);g.restore();}
-  else if(c.prueba){g.textAlign="center";g.textBaseline="middle";g.fillStyle="#fff";g.font=`800 ${r*.95}px "Segoe UI",sans-serif`;g.fillText("23",ax,ay);}
-  else {g.textAlign="center";g.textBaseline="middle";g.fillStyle="#fff";g.font=`700 ${r*.76}px "Segoe UI",sans-serif`;g.fillText("–",ax,ay);}
-  g.strokeStyle="#eee";g.lineWidth=2;g.beginPath();g.arc(ax,ay,r,0,Math.PI*2);g.stroke();
-  const lx=ax+r+12,disp=cx+cw-lx-12;
-  g.textAlign="left";g.textBaseline="middle";g.fillStyle="#c9ab77";g.font=`700 ${Math.min(13,ch*.11)}px "Segoe UI",sans-serif`;g.fillText(info.propio?"AUTOGOL":"GOLEADOR",lx,cy+ch*.18,disp);
-  g.fillStyle="#fff";g.font=`800 ${Math.min(24,ch*.19)}px "Segoe UI",sans-serif`;g.fillText(info.autor,lx,cy+ch*.40,disp);
-  const etiqueta=registroParcial&&!c.prueba?"GOLES REGISTRADOS":info.propio?"GOLES A FAVOR":"GOLES EN EL PARTIDO";
-  g.fillStyle="#c8cdd5";g.font=`600 ${Math.min(12,ch*.11)}px "Segoe UI",sans-serif`;g.fillText(etiqueta,lx,cy+ch*.62,disp);
-  g.fillStyle=acento;g.font=`900 ${Math.min(26,ch*.20)}px "Segoe UI",sans-serif`;g.fillText(info.goles==null?"–":String(info.goles),lx,cy+ch*.82,disp*.25);
-  if(info.asist){g.fillStyle="#c8cdd5";g.font=`500 ${Math.min(11,ch*.10)}px "Segoe UI",sans-serif`;g.fillText("Asist. "+info.asist,lx+disp*.25,cy+ch*.82,disp*.75);}
-
-  g.restore();
+  mostrarTarjetaGol(info,c,W,H,x,y,h,alfa,pasado,rect);
+}
+// Tarjeta en HTML: texto a resolución nativa de pantalla, sin escalar el lienzo de efectos.
+function mostrarTarjetaGol(info,c,W,H,x,y,h,alfa,pasado,rect){
+  const cw=Math.min(428,W*.43),ch=Math.min(174,H*.30),cx=Math.max(10,x-cw*.36),cy=y+h+14;
+  if(cy+ch>H-8||cw<150||ch<65)return;
+  if(!tarjetaGol){
+    const e=tarjetaGol=document.createElement("div");
+    e.setAttribute("aria-hidden","true");
+    e.style.cssText="box-sizing:border-box;position:fixed;z-index:2147483001;pointer-events:none;overflow:hidden;display:grid;grid-template-columns:var(--avatar) minmax(0,1fr);align-items:center;gap:var(--espacio);padding:var(--espacio);border-radius:14px;background:linear-gradient(145deg,#202a36,#101722 68%);border:1px solid rgba(227,237,255,.23);border-left:5px solid var(--acento);color:#f8fafc;box-shadow:0 6px 22px #0008;contain:layout style paint;font-family:Segoe UI,Arial,sans-serif";
+    e.innerHTML='<div class="t3a-hd-avatar" style="position:relative;width:var(--avatar);height:var(--avatar);border-radius:50%;overflow:hidden;display:grid;place-items:center;background:var(--acento);border:2px solid #f6f1e7;box-sizing:border-box;box-shadow:0 3px 8px #0008"><img style="width:100%;height:100%;object-fit:contain;position:absolute;inset:0" /><span style="font-weight:900;font-size:calc(var(--avatar)*.43)">23</span></div><div style="min-width:0;display:flex;flex-direction:column;gap:3px"><div class="t3a-hd-rol" style="font-size:var(--etiqueta);font-weight:800;letter-spacing:1.2px;color:#e0c38e"></div><div class="t3a-hd-nombre" style="font-size:var(--nombre);font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.14"></div><div style="height:1px;background:#ffffff22;margin:5px 0 3px"></div><div class="t3a-hd-etiqueta" style="font-size:var(--etiqueta);font-weight:600;color:#cbd4e0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><div style="display:flex;align-items:baseline;gap:12px;min-width:0"><b class="t3a-hd-goles" style="font-size:var(--goles);font-weight:900;color:var(--acento);line-height:1"></b><span class="t3a-hd-asist" style="font-size:var(--etiqueta);color:#cbd4e0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span></div></div>';
+    document.body.appendChild(e);
+  }
+  const e=tarjetaGol,acento=info.propio?"#e8bc6b":c.color;
+  if(!rect)return;
+  const firma=[c.desde,cw,ch,cx,cy,rect.left,rect.top,info.autor,info.goles,info.asist,info.propio,registroParcial].join("|");
+  if(firmaTarjeta!==firma||imagenTarjeta!==info.imagen){
+    firmaTarjeta=firma;imagenTarjeta=info.imagen;const r=Math.min(112,ch*.71,cw*.29),esp=Math.min(19,cw*.045);
+    e.style.left=(rect.left+cx)+"px";e.style.top=(rect.top+cy)+"px";e.style.width=cw+"px";e.style.height=ch+"px";
+    e.style.setProperty("--acento",acento);e.style.setProperty("--avatar",r+"px");e.style.setProperty("--espacio",esp+"px");
+    e.style.setProperty("--etiqueta",Math.min(13,ch*.092)+"px");e.style.setProperty("--nombre",Math.min(30,ch*.195)+"px");e.style.setProperty("--goles",Math.min(36,ch*.23)+"px");
+    const img=e.querySelector("img"),fallback=e.querySelector(".t3a-hd-avatar span");
+    if(info.imagen?.src){if(img.src!==info.imagen.src)img.src=info.imagen.src;img.style.display="block";fallback.style.display="none";}
+    else{img.style.display="none";fallback.style.display="block";fallback.textContent=c.prueba?"23":"–";}
+    e.querySelector(".t3a-hd-rol").textContent=info.propio?"AUTOGOL":"GOLEADOR";
+    e.querySelector(".t3a-hd-nombre").textContent=info.autor;
+    e.querySelector(".t3a-hd-etiqueta").textContent=registroParcial&&!c.prueba?"GOLES REGISTRADOS":info.propio?"GOLES A FAVOR":"GOLES EN EL PARTIDO";
+    e.querySelector(".t3a-hd-goles").textContent=info.goles==null?"–":String(info.goles);
+    e.querySelector(".t3a-hd-asist").textContent=info.asist?"Asist. "+info.asist:"";
+  }
+  if(e.hidden){e.hidden=false;e.style.display="grid";}
+  const op=String(alfa),trans="translateY("+((1-Math.min(1,pasado/180))*-8)+"px)";
+  if(e.style.opacity!==op)e.style.opacity=op;if(e.style.transform!==trans)e.style.transform=trans;
 }
 
 // ---------- el chat: atajos y silenciar ----------
@@ -2303,8 +2352,9 @@ function apagarClips() {
   try { if (codificador && codificador.state !== "closed") codificador.close(); } catch (e) { /* ya estaba */ }
   codificador = null; pista = null; canchaClip = null; pedazos = []; descripcion = null; tamCancha = "";
 }
-function revisarClips() {
-  mirarCapa();
+let revisandoClips=false;
+async function revisarClips() {
+  if(revisandoClips)return;revisandoClips=true;try{await mirarCapa();}finally{revisandoClips=false;}
   if (capaGraba) { if (clipActivo) apagarClips(); return; }
   const cancha = ajustes.clips !== false && enSala ? canchaDelJuego() : null;
   if (cancha && clipActivo && cancha !== canchaClip) apagarClips();  // Haxball cambió la cancha: se graba la nueva

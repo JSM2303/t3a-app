@@ -87,6 +87,12 @@ const carpetaBase = () => path.join(app.getPath("documents"), "T3A app");  // ah
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- ventana ----------
+const limitesVistas = new WeakMap();
+function colocarVista(vista, limites) {
+  const anteriores=limitesVistas.get(vista);
+  if(anteriores && ["x","y","width","height"].every(k=>anteriores[k]===limites[k]))return;
+  vista.setBounds(limites);limitesVistas.set(vista,limites);
+}
 function acomodar() {
   if (!ventana || ventana.isDestroyed?.() || !interfaz || !juego) return;  // cerrando la app: ya no hay nada que acomodar
   const [ancho, alto] = ventana.getContentSize();
@@ -96,22 +102,36 @@ function acomodar() {
   const arriba = sinBarra ? 0 : BARRA;
   // con un panel, el visor o el cartel abiertos, la interfaz ocupa toda la ventana (afuera del panel es transparente
   // y tocarlo lo cierra); si no, sólo la barra de arriba.
-  const todo = cartelAbierto || visorAbierto || (panelAbierto && !sinBarra);
-  interfaz.setBounds(todo ? { x: 0, y: 0, width: ancho, height: alto } : { x: 0, y: 0, width: sinBarra ? 0 : ancho, height: arriba });
+  const todo = cartelAbierto || visorAbierto || panelAbierto;
+  colocarVista(interfaz, todo ? { x: 0, y: 0, width: ancho, height: alto } : { x: 0, y: 0, width: sinBarra ? 0 : ancho, height: arriba });
   const zona = { x: 0, y: arriba, width: ancho, height: Math.max(0, alto - arriba) };
   // con la cancha de Entrenar abierta, ocupa el lugar de Haxball (Haxball queda atrás, sin tamaño)
-  if (entrenar.activo()) { juego.setBounds({ x: 0, y: arriba, width: 0, height: 0 }); entrenar.acomodar(zona); }
-  else juego.setBounds(zona);
+  if (entrenar.activo()) { colocarVista(juego, { x: 0, y: arriba, width: 0, height: 0 }); entrenar.acomodar(zona); }
+  else colocarVista(juego,zona);
   aLosMarcos("completa", pantallaCompleta);
 }
 const esHaxball = (url) => { try { return /(^|\.)haxball\.com$/i.test(new URL(url).hostname) || url.startsWith(HAXBALL); } catch { return false; } };
 
-function abrirSala(texto) {
+function urlSala(texto) {
   const t = String(texto || "").trim();
-  if (!t) return juego.webContents.loadURL(HAXBALL);
-  const codigo = t.match(/[?&]c=([\w-]+)/)?.[1] || (/^[\w-]{6,20}$/.test(t) ? t : null);
-  if (codigo) return juego.webContents.loadURL(`https://www.haxball.com/play?c=${codigo}`);
-  if (esHaxball(t)) return juego.webContents.loadURL(t);
+  if (!t) return HAXBALL;
+  // Los códigos públicos no tienen por qué medir entre 6 y 20 caracteres.
+  if (/^[\w-]{1,128}$/.test(t)) return "https://www.haxball.com/play?c=" + encodeURIComponent(t);
+  try {
+    const u = new URL(/^(?:www\.)?haxball\.com\//i.test(t) ? "https://"+t : t);
+    if (["http:","https:"].includes(u.protocol) && esHaxball(u.href)) {
+      u.protocol="https:";
+      const c=u.searchParams.get("c");
+      if(c&&/^[\w-]{1,128}$/.test(c))return "https://www.haxball.com/play?c="+encodeURIComponent(c);
+      if(!c && (u.pathname==="/play"||u.pathname==="/play/"))return u.href;
+    }
+  }catch{}
+  return null;
+}
+function abrirSala(texto) {
+  const url=urlSala(texto);
+  if(!url) return Promise.reject(new Error("Código o enlace inválido."));
+  return juego.webContents.loadURL(url);
 }
 function anotarSala(url) {
   const codigo = String(url).match(/[?&]c=([\w-]+)/)?.[1];
@@ -150,7 +170,10 @@ function atajos(evento, tecla) {  // sólo en la barra y el panel de T3A (no en 
 let esperandoTecla = false;  // en Ajustes están eligiendo una tecla: F9 y F11 también se pueden elegir
 ipcMain.on("esperando-tecla", (e, si) => { if (interfaz && e.sender === interfaz.webContents) esperandoTecla = !!si; });
 // la barra de la sala (adentro de Haxball) abre los paneles de T3A
-ipcMain.on("abrir-panel-juego", (e, nombre) => { if (["perfiles", "ajustes", "jugar", "sala"].includes(nombre)) interfaz?.webContents.send("abrir-panel", nombre); });
+ipcMain.on("abrir-panel-juego", (e, nombre) => {
+  if (e.sender !== juego?.webContents || !["perfiles", "ajustes", "jugar", "sala"].includes(nombre) || !interfaz) return;
+  interfaz.webContents.send("abrir-panel", nombre);
+});
 ipcMain.on("atajo", (e, tecla) => { if (juego && e.sender === juego.webContents) atajo(String(tecla)); });
 
 function aLosMarcos(canal, dato) {
@@ -204,7 +227,7 @@ function crearVentana() {
     try { entrenar.cerrar(); } catch { /* que el cierre nunca quede a medias */ }
     for (const vista of [juego, interfaz]) { try { vista?.webContents.close(); } catch { /* ya estaba cerrada */ } }
     ventana = interfaz = juego = null;
-    cartelAbierto = false;
+    cartelAbierto = panelAbierto = visorAbierto = enCancha = false;
     partido = { enSala: false, nombre: "", desde: null, rojo: 0, azul: 0, equipo: null };
     actualizarPresencia();
     if (!bandeja) app.quit();  // con «Arrancar con Windows» queda en la bandeja y sigue avisando de los partidos
@@ -290,9 +313,26 @@ ipcMain.handle("guardar-ajustes", (e, cambios) => {
   return esDelJuego(e) ? ajustesParaJuego() : { ...ajustes };
 });
 ipcMain.handle("abrir-carpeta", () => { fs.mkdirSync(carpetaBase(), { recursive: true }); return shell.openPath(carpetaBase()); });
-ipcMain.handle("sala", (e, texto) => { entrenar.cerrar(); interfaz?.webContents.send("cerrar-inicio"); abrirSala(texto); juego.webContents.focus(); });
-ipcMain.handle("panel", (e, abierto) => { panelAbierto = !!abierto; acomodar();
-  if (!abierto) entrenar.activo() ? entrenar.enfocar() : juego.webContents.focus(); });
+ipcMain.handle("sala", async (e, texto) => {
+  if((e.sender!==interfaz?.webContents && !esDelJuego(e)) || !juego || juego.webContents.isDestroyed())return {ok:false,mensaje:"El juego no está disponible."};
+  if(!urlSala(texto))return {ok:false,mensaje:"El código o enlace de la sala no es válido."};
+  try{
+    entrenar.cerrar();
+    await abrirSala(texto);
+    interfaz?.webContents.send("cerrar-inicio");
+    if(!panelAbierto&&!visorAbierto&&!cartelAbierto)juego.webContents.focus();
+    return {ok:true};
+  }catch(err){
+    console.warn("T3A: no pude abrir la sala:",err?.code||err?.message);
+    return {ok:false,mensaje:"No pude abrir la sala. Actualizá la lista o revisá tu conexión e intentá otra vez."};
+  }
+});
+ipcMain.handle("panel", (e, abierto) => {
+  if (e.sender !== interfaz?.webContents) return;
+  panelAbierto = !!abierto; acomodar();
+  if (panelAbierto) interfaz.webContents.focus();
+  else if (!visorAbierto && !cartelAbierto) entrenar.activo() ? entrenar.enfocar() : juego?.webContents.focus();
+});
 ipcMain.handle("enfocar-juego", () => juego.webContents.focus());
 ipcMain.handle("pagina-club", () => PAGINA && shell.openExternal(PAGINA));
 ipcMain.handle("estado-discord", () => estadoDiscord);
@@ -520,7 +560,7 @@ async function hacerTarea(argv) {
     if (!conAcceso) { mostrarPuerta(); return true; }
     mostrarVentana();
     const ultima = ajustes.salasRecientes[0];
-    if (ultima) abrirSala(ultima.codigo);
+    if (ultima) abrirSala(ultima.codigo).catch(()=>{});
   } else return false;
   return true;
 }

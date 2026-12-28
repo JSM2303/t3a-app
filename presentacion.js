@@ -96,8 +96,11 @@ function presentacionSala(N) {
       if (arcos.length !== 2 || Math.abs(arcos[0].x+arcos[1].x)>4 || Math.abs(arcos[0].y0-arcos[1].y0)>4) arcos=[];
     }
     for (const a of arcos) {
-      const p=postes.find(p=>Math.abs(p.x-a.x)<18 && Math.abs(p.y-a.y0)<5);
-      if(p) a.x=p.x;
+      const buscar=y=>postes.filter(p=>Math.abs(p.x-a.x)<18&&Math.abs(p.y-y)<=10)
+        .sort((p,q)=>Math.hypot(p.x-a.x,p.y-y)-Math.hypot(q.x-a.x,q.y-y))[0];
+      const p=buscar(a.y0),q=buscar(a.y1);
+      if(p&&q&&Math.abs(p.x-q.x)<=4){a.x=(p.x+q.x)/2;a.y0=p.y;a.y1=q.y;}
+      else if(p)a.x=p.x;
       a.prof=acotar(Math.abs(a.y1-a.y0)*.19,12,60);
       a.prof=Math.min(a.prof, Math.max(10,X-Math.abs(a.x)));
     }
@@ -107,21 +110,28 @@ function presentacionSala(N) {
     try { if(s?.[N.juego] && aj.redT3A && !desactivada) geometria(s); else medidas=null; }
     catch { medidas=null; }
   }
-  // Únicamente segmentos negros que están detrás de la boca del arco detectado.
+  // Oculta sólo el marco original que sobresale detrás de los postes, sea blanco, negro o de otro color.
+  // Conserva la línea de meta, el área y el resto de las marcas; no toca colisiones.
+  let cacheSegmentos=new WeakMap(), medidasSegmentos=null;
   function ocultarSegmento(seg) {
     try {
-      if (!aj.redT3A || desactivada || !N.segColor || !medidas?.arcos.length) return false;
-      const color=seg[N.segColor];
-      if (!Number.isInteger(color) || color<0 || (color>>16&255)>25 || (color>>8&255)>25 || (color&255)>25) return false;
+      if (!aj.redT3A || desactivada || !medidas?.arcos.length) return false;
+      if(medidasSegmentos!==medidas){medidasSegmentos=medidas;cacheSegmentos=new WeakMap();}
+      if(cacheSegmentos.has(seg))return cacheSegmentos.get(seg);
       const p=seg[N.segDe]?.[N.segPos], q=seg[N.segA]?.[N.segPos];
       if(!p || !q) return false;
-      return medidas.arcos.some(a=>{
-        const signo=Math.sign(a.x), h=a.y1-a.y0, profundidad=Math.max(a.prof*1.8,h*.36);
-        const dentro=v=>Number.isFinite(v.x)&&Number.isFinite(v.y)&&(v.x-a.x)*signo>=-3&&(v.x-a.x)*signo<=profundidad+3&&v.y>=a.y0-5&&v.y<=a.y1+5;
+      const oculto=medidas.arcos.some(a=>{
+        const signo=Math.sign(a.x), h=a.y1-a.y0;
+        const profundidad=Math.max(a.prof*2.3,h*.42);
+        const d=v=>(v.x-a.x)*signo;
+        const dentro=v=>Number.isFinite(v.x)&&Number.isFinite(v.y)&&d(v)>=-2&&d(v)<=profundidad+3&&v.y>=a.y0-6&&v.y<=a.y1+6;
         if(!dentro(p)||!dentro(q))return false;
-        // Un segmento de la línea de gol o del campo no es el contorno posterior.
-        return Math.max((p.x-a.x)*signo,(q.x-a.x)*signo)>3 || (0*seg[N.segCurva]===0 && Math.abs(p.y-q.y)>=h*.8);
+        if(Math.max(d(p),d(q))>3)return true;
+        // Arcos curvos nativos con los dos extremos justo sobre la boca (Classic).
+        return Number.isFinite(seg[N.segCurva]) && Math.abs(seg[N.segCurva])>1e-6 &&
+          Math.abs(p.y-q.y)>=h*.85 && Math.abs(d(p))<=2 && Math.abs(d(q))<=2;
       });
+      cacheSegmentos.set(seg,oculto);return oculto;
     }catch{return false;}
   }
   function redes(c,s) {
@@ -130,7 +140,7 @@ function presentacionSala(N) {
     catch(e){console.warn("T3A: red de repetición",e);}
   }
   // Malla anclada en las cuatro esquinas, con profundidad y deformación local del tejido.
-  function red(c,a,onda) {
+  function redOriginal(c,a,onda) {
     const signo=Math.sign(a.x), x=a.x, y0=a.y0,y1=a.y1, h=y1-y0, d=a.prof;
     const foco=acotar(impactoY===null?.5:(impactoY-y0)/h,.12,.88);
     const punto=(u,v)=>{
@@ -154,6 +164,31 @@ function presentacionSala(N) {
     c.beginPath();ir(punto(0,0));linea(punto(1,0));for(let i=1;i<=filas;i++)linea(punto(1,i/filas));linea(punto(0,1));
     c.strokeStyle="rgba(245,249,252,.86)";c.lineWidth=acotar(h/80,1.4,3);c.stroke();
     c.restore();
+  }
+  const redesEstaticas=new WeakMap();
+  function red(c,a,onda){
+    if(onda || typeof Path2D==="undefined")return redOriginal(c,a,onda);
+    let caminos=redesEstaticas.get(a);
+    if(!caminos){
+      const h=a.y1-a.y0,d=a.prof,signo=Math.sign(a.x),cols=acotar(Math.round(d/5),5,9),filas=acotar(Math.round(h/10),10,24);
+      const contorno=new Path2D(),malla=new Path2D(),marco=new Path2D();
+      const punto=(p,u,v,mover=false)=>p[mover?"moveTo":"lineTo"](a.x+signo*d*u,a.y0+h*v+h*(.5-v)*.07*u);
+      punto(contorno,0,0,true);for(let i=0;i<=12;i++)punto(contorno,1,i/12);punto(contorno,0,1);contorno.closePath();
+      for(let i=0;i<=filas;i++){const v=i/filas;punto(malla,0,v,true);for(let k=1;k<=6;k++)punto(malla,k/6,v);}
+      for(let j=1;j<=cols;j++){const u=j/cols;punto(malla,u,0,true);for(let k=1;k<=filas;k++)punto(malla,u,k/filas);}
+      punto(marco,0,0,true);punto(marco,1,0);for(let i=1;i<=filas;i++)punto(marco,1,i/filas);punto(marco,0,1);
+      caminos={contorno,malla,marco,fino:acotar(h/125,.65,1.9),borde:acotar(h/80,1.4,3)};redesEstaticas.set(a,caminos);
+    }
+    c.save();c.fillStyle="rgba(7,12,16,.12)";c.fill(caminos.contorno);
+    c.lineJoin="round";c.lineCap="round";c.strokeStyle="rgba(12,18,24,.24)";c.lineWidth=caminos.fino*1.65;c.stroke(caminos.malla);
+    c.strokeStyle="rgba(239,246,250,.65)";c.lineWidth=caminos.fino;c.stroke(caminos.malla);
+    c.strokeStyle="rgba(245,249,252,.86)";c.lineWidth=caminos.borde;c.stroke(caminos.marco);c.restore();
+  }
+  let matrizVista=null;
+  function visible(c,x,y,r){
+    const m=matrizVista;if(!m)return true;
+    const px=m.a*x+m.c*y+m.e,py=m.b*x+m.d*y+m.f,pr=r*Math.max(Math.abs(m.a)+Math.abs(m.c),Math.abs(m.b)+Math.abs(m.d));
+    return px+pr>=0&&py+pr>=0&&px-pr<=c.canvas.width&&py-pr<=c.canvas.height;
   }
   // Césped original de T3A: textura periódica de fibras finas, generada una vez y reutilizada.
   // Intervenimos exclusivamente el fill() de la rutina nativa de fondo; su recorrido,
@@ -259,7 +294,7 @@ function presentacionSala(N) {
   }
   // Una textura pequeña reutilizada: sombras suaves sin filtros sobre el piso.
   function sombra(c,x,y,r,intensidad=1) {
-    if (!aj.sombraFichas || !Number.isFinite(x) || !Number.isFinite(y) || !(r>0 && r<200)) return;
+    if (!aj.sombraFichas || !Number.isFinite(x) || !Number.isFinite(y) || !(r>0 && r<200) || !visible(c,x,y,r*2.2)) return;
     if (!texturaSombra) {
       const l=document.createElement("canvas"); l.width=l.height=64;
       const g=l.getContext("2d"), q=g.createRadialGradient(32,32,10,32,32,32);
@@ -267,27 +302,27 @@ function presentacionSala(N) {
       q.addColorStop(.72,"rgba(0,0,0,.25)"); q.addColorStop(1,"rgba(0,0,0,0)");
       g.fillStyle=q; g.fillRect(0,0,64,64); texturaSombra=l;
     }
-    c.save(); c.globalAlpha*=intensidad;
+    const alfa=c.globalAlpha; if(intensidad!==1)c.globalAlpha=alfa*intensidad;
     // Mantener la luz del mismo lado de la pantalla incluso con la cancha espejada.
-    const signo=c.getTransform().a<0?-1:1;
+    const signo=(matrizVista||c.getTransform()).a<0?-1:1;
     c.drawImage(texturaSombra,x+signo*r*.34-r*1.48,y+r*.39-r*1.27,r*2.96,r*2.54);
-    c.restore();
+    if(intensidad!==1)c.globalAlpha=alfa;
   }
   function sombrasJugadores(c,s) {
     if(!aj.sombraFichas)return;
-    const juego=s[N.juego], ids=new Set();
+    const juego=s[N.juego];
     const pelota=juego?.[N.fisica]?.[N.discos]?.[0];
     if(pelota && pelota[N.pos]){
-      const p=pelota[N.pos]; sombra(c,p.x,p.y,pelota[N.radio],.80); ids.add(pelota);
+      const p=pelota[N.pos]; sombra(c,p.x,p.y,pelota[N.radio],.80); 
     }
     for(const jugador of s[N.jugadores]||[]){
-      const d=jugador[N.disco]; if(!d||ids.has(d)||!d[N.pos])continue; ids.add(d);
+      const d=jugador[N.disco]; if(!d||d===pelota||!d[N.pos])continue;
       const p=d[N.pos]; sombra(c,p.x,p.y,d[N.radio]);
     }
   }
   // Capa óptica original, semitransparente: las camisetas, números y avatares de la sala siguen visibles.
   function relieve(c,x,y,r,intensidad) {
-    if(!Number.isFinite(x)||!Number.isFinite(y)||!(r>0&&r<200))return;
+    if(!Number.isFinite(x)||!Number.isFinite(y)||!(r>0&&r<200)||!visible(c,x,y,r+2))return;
     if(!texturaRelieve) {
       const l=document.createElement("canvas"); l.width=l.height=96;
       const q=l.getContext("2d"), m=48, radio=46;
@@ -304,23 +339,23 @@ function presentacionSala(N) {
       q.lineWidth=2.8;q.strokeStyle="rgba(3,7,12,.39)";q.beginPath();q.arc(m,m,43,Math.PI*.02,Math.PI*.90);q.stroke();
       q.restore(); texturaRelieve=l;
     }
-    c.save();c.globalAlpha*=intensidad;c.translate(x,y);
-    if(c.getTransform().a<0)c.scale(-1,1);
-    c.drawImage(texturaRelieve,-r,-r,r*2,r*2);c.restore();
+    if((matrizVista||c.getTransform()).a>=0){const alfa=c.globalAlpha;if(intensidad!==1)c.globalAlpha=alfa*intensidad;c.drawImage(texturaRelieve,x-r,y-r,r*2,r*2);if(intensidad!==1)c.globalAlpha=alfa;}
+    else {c.save();c.globalAlpha*=intensidad;c.translate(x,y);c.scale(-1,1);c.drawImage(texturaRelieve,-r,-r,r*2,r*2);c.restore();}
   }
   function arriba(c,s,dibujador) {
-    ultimoDibujo={ c, s, dibujador, transform:c.getTransform(), t:performance.now() };
+    matrizVista=c.getTransform();ultimoDibujo={ c, s, dibujador, transform:matrizVista, t:performance.now() };
     if(desactivada||!aj.relieveFichas)return;
     try{
-      const juego=s[N.juego], pelota=juego?.[N.fisica]?.[N.discos]?.[0], vistos=new Set();
-      if(pelota?.[N.pos]){const p=pelota[N.pos];relieve(c,p.x,p.y,pelota[N.radio],.8);vistos.add(pelota);}
+      const juego=s[N.juego], pelota=juego?.[N.fisica]?.[N.discos]?.[0];
+      if(pelota?.[N.pos]){const p=pelota[N.pos];relieve(c,p.x,p.y,pelota[N.radio],.8);}
       for(const j of s[N.jugadores]||[]){
-        const d=j[N.disco];if(!d?.[N.pos]||vistos.has(d))continue;vistos.add(d);
+        const d=j[N.disco];if(!d?.[N.pos]||d===pelota)continue;
         const p=d[N.pos];relieve(c,p.x,p.y,d[N.radio],1);
       }
     }catch(e){console.warn("T3A: relieve desactivado",e);aj.relieveFichas=false;}
   }
   function persona(c,x,y,r,signo,camara,tono) {
+    if(!visible(c,x,y,r*2.2))return;
     sombra(c,x,y,r,.9);
     c.save();c.translate(x,y);
     c.fillStyle=tono;c.strokeStyle="#151820";c.lineWidth=r*.14;c.beginPath();c.ellipse(0,0,r,r*.77,0,0,7);c.fill();c.stroke();
@@ -330,7 +365,7 @@ function presentacionSala(N) {
   }
   function dibujar(c,s) {
     if (desactivada || (!aj.sombraFichas && !aj.redT3A && !aj.genteT3A)) return;
-    c.save();
+    matrizVista=c.getTransform();c.save();
     try {
       if(!aj.redT3A&&!aj.genteT3A){sombrasJugadores(c,s);return;}
       const m=geometria(s); if(!m){sombrasJugadores(c,s);return;}
@@ -338,7 +373,7 @@ function presentacionSala(N) {
       for(const a of m.arcos){
         const signo=Math.sign(a.x), recibe=equipoGol==="rojo"?signo>0:equipoGol==="azul"?signo<0:false;
         const onda=recibe&&t>=0&&t<1200 ? a.prof*.39*Math.sin(t/82)*Math.exp(-t/520):0;
-        if(aj.redT3A)red(c,a,onda);
+        if(aj.redT3A&&visible(c,a.x+signo*a.prof*.5,(a.y0+a.y1)*.5,Math.max(a.prof*2,(a.y1-a.y0)*.6)))red(c,a,onda);
         if(!aj.genteT3A)continue;
         const r=acotar((a.y1-a.y0)*.062,5,13), ymid=(a.y0+a.y1)/2;
         for(const lado of [-1,1]) for(let i=0;i<4;i++){
@@ -366,22 +401,32 @@ function presentacionSala(N) {
       if(permitirCambio && !porEquipo.length && candidatos.length===1)porEquipo=candidatos;
       if(porEquipo.length!==1)return { ambiguo:porEquipo.length>1 || candidatos.length>1 };
       const j=porEquipo[0], id=j[N.id], d=j[N.disco];
-      let sprite=null;
+      let sprite=null,original=null;
       for(const m of Object.values(f.dibujador||{})){
         if(!(m instanceof Map))continue;
         const h=m.get(id); if(!h)continue;
         const lienzos=Object.values(h).map(x=>x?.canvas).filter(x=>x?.width===64&&x.height===64);
-        if(lienzos.length===1){sprite=lienzos[0].__t3aFoto||lienzos[0];break;}
+        if(lienzos.length===1){original=lienzos[0];sprite=original.__t3aFoto||original;break;}
       }
-      const l=document.createElement("canvas");l.width=l.height=96;const g=l.getContext("2d");
-      g.beginPath();g.arc(48,48,47,0,Math.PI*2);g.clip();
+      const l=document.createElement("canvas");l.width=l.height=256;const g=l.getContext("2d");
+      g.imageSmoothingEnabled=true;g.imageSmoothingQuality="high";
+      g.beginPath();g.arc(128,128,126,0,Math.PI*2);g.clip();
       if(sprite){
-        g.drawImage(sprite,0,0,96,96);
+        const hd=original?.__t3aFotoHD,txt=original?.__t3aTextoHD;
+        if(hd?.foto?.naturalWidth){
+          g.drawImage(hd.base,0,0,256,256);g.save();g.beginPath();g.arc(128,128,104,0,Math.PI*2);g.clip();
+          const f=hd.foto, lado=Math.min(f.naturalWidth,f.naturalHeight);
+          g.drawImage(f,(f.naturalWidth-lado)/2,(f.naturalHeight-lado)/2,lado,lado,24,24,208,208);g.restore();
+        }else if(txt?.base && txt.m){
+          g.drawImage(txt.base,0,0,256,256);g.save();g.scale(4,4);g.transform(txt.m.a,txt.m.b,txt.m.c,txt.m.d,txt.m.e,txt.m.f);
+          g.font=txt.font;g.textAlign=txt.align;g.textBaseline=txt.baseline;g.fillStyle=txt.fill;g.globalAlpha=txt.alpha;
+          g.fillText(txt.texto,...txt.args);g.restore();
+        }else g.drawImage(sprite,0,0,256,256);
       }else{
         const p=d[N.pos],m=f.transform,r=d[N.radio]*Math.hypot(m.a,m.b);
         const x=m.a*p.x+m.c*p.y+m.e,y=m.b*p.x+m.d*p.y+m.f;
         if(!(r>=3&&x-r>=0&&y-r>=0&&x+r<=f.c.canvas.width&&y+r<=f.c.canvas.height))return {id};
-        g.drawImage(f.c.canvas,x-r,y-r,r*2,r*2,0,0,96,96);
+        g.drawImage(f.c.canvas,x-r,y-r,r*2,r*2,0,0,256,256);
       }
       return {id, imagen:l.toDataURL("image/png")};
     }catch{return null;}

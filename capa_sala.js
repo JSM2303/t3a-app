@@ -8,10 +8,135 @@ const CAPA_BASE = { pastoRealista: false, sombraFichas: true, relieveFichas: tru
                     mini: false, miniPos: "abajo-der", miniTam: 220, miniOpacidad: 0.75, miniZoom: 1, pelota: "no", pelColor: "#ffffff", pelColor2: "#111111", lineas: 3, borde: 2, flechas: 1, lado: "no", falseo: false,
                     fps: 0, graba: false, conexion: "auto", camisetas: null, clipSeg: 30 };  // fps 0 = a la par del monitor, 5000 = sin límite · graba = guardar los últimos segundos (clips y repetición)
 
-function capaSala(N, BASE) {
+// Un solo despertar pendiente, cancelación independiente y salida segura al modo Monitor.
+function crearPlanificador(env, rapido, fps, alDibujar) {
+  const pendientes=new Map(), canal=new env.MessageChannel();
+  let id=0, despertando=false, temporizador=null, siguiente=0, coste=.4, epoca=0;
+  const ahora=()=>env.performance.now();
+  function despertar(){
+    if(despertando||temporizador!==null||![...pendientes.values()].some(f=>f.raf==null))return;
+    despertando=true;canal.port2.postMessage(epoca);
+  }
+  function nativo(){
+    for(const [k,f] of pendientes){
+      if(f.raf!=null)continue;
+      f.raf=env.requestAnimationFrame(t=>{if(pendientes.delete(k))f.fn(t);});
+    }
+  }
+  canal.port1.onmessage=({data})=>{
+    if(data!==epoca)return;
+    despertando=false;
+    if(!pendientes.size)return;
+    const objetivo=Number(fps());
+    if(!rapido()||!(objetivo>0)){siguiente=0;nativo();return;}
+    const falta=siguiente-ahora();
+    if(falta>.8){
+      temporizador=env.setTimeout(()=>{temporizador=null;despertar();},Math.max(1,falta-.4));return;
+    }
+    let k,f;
+    for(const [key,value] of pendientes)if(value.raf==null){k=key;f=value;break;}
+    if(!f)return;
+    pendientes.delete(k);
+    const inicio=ahora();
+    try{f.fn(inicio);}finally{
+      const duracion=Math.max(.05,ahora()-inicio);
+      coste=coste*.88+duracion*.12;alDibujar(duracion);
+      siguiente=inicio+Math.max(1000/objetivo,Math.min(40,coste*1.55),.8);
+      despertar();
+    }
+  };
+  return {
+    pedir(fn){if(!rapido()||!(Number(fps())>0))return env.requestAnimationFrame(fn);
+      const k=--id;pendientes.set(k,{fn,raf:null});despertar();return k;},
+    cancelar(k){if(k>=0){env.cancelAnimationFrame(k);return;}
+      const f=pendientes.get(k);if(f?.raf!=null)env.cancelAnimationFrame(f.raf);pendientes.delete(k);},
+    actualizar(){epoca++;despertando=false;if(temporizador!==null){env.clearTimeout(temporizador);temporizador=null;}
+      siguiente=0;coste=.4;if(!rapido()||!(Number(fps())>0))nativo();else despertar();},
+    estado:()=>({pendientes:pendientes.size,coste})
+  };
+}
+
+// Modo 5000: ancla la presentación al monitor, pero intercala trabajo en tareas independientes.
+ // MessageChannel evita el mínimo de 4 ms de los timers encadenados en Chromium/Windows.
+function crearPlanificadorFluido(env, activo, canvasComun) {
+  const pendientes=new Map(), canal=new env.MessageChannel();
+  let id=-1000000000,raf=null,extra=null,epoca=0,ultimo=null,periodo=16.67,muestras=[],lentos=[],
+      coste=.6,pico=.6,estable=0,frioHasta=0,fallos=0,nativos=0,extras=0,intermedios=0,ancla=0;
+  const ahora=()=>env.performance.now();
+  function cancelarExtra(){epoca++;if(extra!==null){env.clearTimeout(extra);extra=null;}}
+  function enfriar(ms=450){cancelarExtra();estable=0;frioHasta=Math.max(frioHasta,ahora()+ms);}
+  function agendar(){if(raf===null&&pendientes.size)raf=env.requestAnimationFrame(principal);}
+  function dibujar(lista,t){
+    if(!lista.length)return;
+    const inicio=ahora();
+    try{for(const k of lista){const f=pendientes.get(k);if(!f)continue;pendientes.delete(k);f(t);}}
+    finally{const dur=Math.max(.05,ahora()-inicio);coste=coste*.86+dur*.14;pico=Math.max(dur,pico*.90);}
+  }
+  // Reserva tiempo para el compositor, el teclado y la próxima actualización.
+  function margen(){return Math.max(.8,coste*1.22,pico*1.06)+Math.max(.65,periodo*.13);}
+  function hayMargen(){return activo()&&canvasComun()&&estable>=8&&ahora()>=frioHasta&&
+    pendientes.size&&intermedios<2&&ahora()+margen()<ancla+periodo;}
+  function pedirExtra(){
+    if(!hayMargen())return;
+    const token=epoca;
+    // El primer extra se despacha sin esperar un timer de alta resolución inexistente.
+    // Para un segundo extra dejamos una oportunidad adicional al bucle de eventos.
+    if(intermedios===0)canal.port2.postMessage(token);
+    else if(coste<periodo*.24 && pico<periodo*.33) extra=env.setTimeout(()=>{extra=null;if(epoca===token)canal.port2.postMessage(token);},1);
+  }
+  canal.port1.onmessage=({data})=>{
+    if(data!==epoca||!hayMargen())return;
+    const k=pendientes.keys().next();if(k.done)return;
+    dibujar([k.value],ahora());extras++;intermedios++;
+    if(ahora()>ancla+periodo*.92){enfriar(450);return;}
+    agendar();pedirExtra();
+  };
+  function principal(t){
+    raf=null;cancelarExtra();ancla=ahora();intermedios=0;
+    const delta=ultimo===null?0:t-ultimo;ultimo=t;
+    if(delta>0){
+      if(muestras.length>=8&&delta>periodo*1.50){
+        fallos++;enfriar(Math.min(1500,250+fallos*100));
+        if(delta<=45&&(!lentos.length||Math.abs(delta-lentos[lentos.length-1])<delta*.12))lentos.push(delta);
+        else lentos=delta<=45?[delta]:[];
+        if(lentos.length>=6){muestras=lentos.slice();periodo=[...lentos].sort((a,b)=>a-b)[3];lentos=[];fallos=0;frioHasta=ahora()+450;}
+      }else if(delta>=1.5&&delta<=45){
+        lentos=[];muestras.push(delta);if(muestras.length>20)muestras.shift();
+        const orden=[...muestras].sort((a,b)=>a-b);periodo=orden[Math.floor(orden.length*.5)];
+        if(delta<periodo*1.25){estable++;if(estable%60===0)fallos=Math.max(0,fallos-1);}else estable=Math.max(0,estable-3);
+      }
+    }
+    if(!activo())estable=0;
+    const lista=[...pendientes.keys()];dibujar(lista,t);if(lista.length)nativos++;
+    agendar();
+    // Si el cuadro principal fue demasiado caro no entra otro, pero probamos de nuevo en el siguiente.
+    pedirExtra();
+  }
+  return {
+    pedir(fn){const k=--id;pendientes.set(k,fn);agendar();return k;},
+    cancelar(k){pendientes.delete(k);if(!pendientes.size){if(raf!==null){env.cancelAnimationFrame(raf);raf=null;}cancelarExtra();}},
+    actualizar(){cancelarExtra();ultimo=null;muestras=[];lentos=[];periodo=16.67;coste=pico=.6;estable=0;frioHasta=0;fallos=0;agendar();},
+    enfriar,
+    acelerando:()=>activo()&&ahora()>=frioHasta,
+    estado:()=>({hz:Math.round(1000/periodo),coste,pico,nativos,extras,acelerado:activo()&&ahora()>=frioHasta,frio:ahora()<frioHasta,pendientes:pendientes.size})
+  };
+}
+
+function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido) {
   "use strict";
   if (window.__RC) return;
   let aj = { ...BASE }, fallas = 0;
+  // La presentación de baja latencia puede mostrar un frame a medio dibujar
+  // (cancha sin discos). Pedir un contexto compuesto cuando se usa la arena.
+  // No cambia VSync del sistema ni el reloj adaptativo.
+  if(typeof HTMLCanvasElement!=="undefined"){
+    const anterior=HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext=function(tipo,opciones,...resto){
+      if(tipo==="2d"&&opciones?.desynchronized===true&&(aj.arenaT3A!==false||!!aj.fps))
+        return anterior.call(this,tipo,{...opciones,desynchronized:false},...resto);
+      return anterior.call(this,tipo,opciones,...resto);
+    };
+  }
   let sala = null, yo = null, toque = null, rastro = [];
   const color = (n) => "#" + ((n >>> 0) & 0xffffff).toString(16).padStart(6, "0");
   const pos = (disco) => disco[N.pos];
@@ -42,8 +167,9 @@ function capaSala(N, BASE) {
   }
 
   // cuál es el dibujo de mi jugador: para ponerle mi foto sólo a él, aunque haya otro con el mismo nick
-  const mios = window.__rvMios = new WeakSet(), yaMarcado = new WeakMap();
+  const mios = window.__rvMios = new WeakSet(), yaMarcado = new WeakMap(), marcaTiempo=new WeakMap();
   function marcarMio(dib, miId) {
+    const t=performance.now(),prev=marcaTiempo.get(dib);if(prev&&prev.id===miId&&t-prev.t<200)return;marcaTiempo.set(dib,{id:miId,t});
     for (const m of Object.values(dib)) {
       const h = m instanceof Map ? m.get(miId) : null;
       if (!h || yaMarcado.get(dib) === h) continue;
@@ -87,7 +213,7 @@ function capaSala(N, BASE) {
     window.__TP?.observar(s);
     mirarLado(s);
     if (kits && kits.para === "mio") mirarEquipo(s);
-    if (juego == null) { sala = null; toque = null; rastro = []; intento = null; return; }
+    if (juego == null) { if(fpsDesde){fpsDesde=0;fpsReal=0;delete document.documentElement.dataset.t3aFpsReal;} sala = null; toque = null; rastro = []; intento = null; return; }
     if (aj.falseo && N.teclas) mirarFalseo(s);
     if (sala !== juego[N.fisica]) { sala = juego[N.fisica]; rastro = []; }
     const pelota = pelotaDe(s), p = pos(pelota);
@@ -147,6 +273,7 @@ function capaSala(N, BASE) {
 
   // debajo de los discos, con las coordenadas de la cancha
   const abajo = cuidado((c, s) => {
+    if(!dibujandoAparte) contextoReal=c;
     if (dibujandoAparte) { window.__TP?.redes(c,s); return; }
     if (window.__RE) window.__RE.dibujar(c, s);
     window.__TP?.dibujar(c, s);  // el estadio (estadio.js)
@@ -203,6 +330,7 @@ function capaSala(N, BASE) {
     const pelota = pelotaDe(s);
     if (aj.pelota !== "no") pintarPelota(c, pelota);  // también en los clips
     if (dibujandoAparte) return;
+    contarFPSReal(c);
     window.__TP?.principal(c);
     window.__TP?.arriba(c, s, enPantalla);
     if (toque && (aj.toque === "aro" || aj.toque === "ambos")) {
@@ -211,6 +339,7 @@ function capaSala(N, BASE) {
       c.beginPath(); c.arc(pos(pelota).x, pos(pelota).y, pelota[N.radio] + 4, 0, 2 * Math.PI); c.stroke();
       c.restore();
     }
+    if(!(aj.mini || (toque&&(aj.toque==="cartel"||aj.toque==="ambos")) || (aj.falseo && performance.now()-aviso<420)))return;
     c.save();
     c.resetTransform();
     const e = c.canvas.clientHeight ? c.canvas.height / c.canvas.clientHeight : 1;  // píxeles del lienzo por píxel de pantalla
@@ -404,8 +533,8 @@ function capaSala(N, BASE) {
         const cuadro = new VideoFrame(dibujo, { timestamp: Math.round((i * 1e6) / fps) });
         codificador.encode(cuadro, { keyFrame: i % fps === 0 });
         cuadro.close();
-        await esperar(4);
-        while (codificador.encodeQueueSize > 2 && !error) await esperar(4);
+        await esperar(aj.fps ? 12 : 8); // ceder tiempo al partido sin perder cuadros del clip
+        while (codificador.encodeQueueSize > 2 && !error) await esperar(8);
       }
       if (error) throw error;
       await codificador.flush();
@@ -434,52 +563,62 @@ function capaSala(N, BASE) {
   // Haxball dibuja una vez por cuadro del monitor. Con esto dibuja hasta `fps` veces por segundo, así lo que llega a la
   // pantalla es más nuevo (menos delay). Entre cuadro y cuadro se devuelve el control: las teclas entran siempre primero.
   // Si igual empiezan a llegar tarde, vuelve solo al ritmo del monitor hasta que se elija otra vez en Ajustes.
-  const canal = new MessageChannel();
-  let tarde = [], frenado = false, turno = 0, enEspera = null, previo = 0;
-  canal.port1.onmessage = () => {
-    const falta = previo + 1000 / aj.fps - performance.now();
-    if (falta > 0.7) { setTimeout(() => canal.port2.postMessage(0), falta - 0.5); return; }
-    const f = enEspera; enEspera = null;
-    previo = Math.max(previo + 1000 / (aj.fps || 60), performance.now() - 1000 / (aj.fps || 60));
-    if (f) f.fn(performance.now());
-  };
-  // Sólo con el canvas común: el de baja latencia no frena cuando se le manda de más y la pantalla queda segundos atrás
-  let enPantalla = null;
-  const rapido = () => !!aj.fps && !frenado && performance.now() >= pausaHasta;
-  // Si la placa no llega a dibujar bastante más que el monitor, ir rápido no suma y agrega atraso: un minuto a la par del
-  // monitor y se vuelve a probar.
-  let pausaHasta = 0, dibujados = 0, mostrados = 0, contando = false, desdeCuenta = 0;
-  function contar() {
-    if (!rapido()) { contando = false; return; }
+  let tarde=[], frenado=false, pausaHasta=0, dibujados=0, mostrados=0, contando=false, desdeCuenta=0, ultimoMonitor=0, intervaloMonitor=16.7, saltos=0;
+  let enPantalla=null, contextoReal=null;
+  const manualRapido=()=>!!aj.fps&&aj.fps!==5000&&!frenado&&!document.hidden&&performance.now()>=pausaHasta;
+  const esFluido=()=>aj.fps===5000&&!document.hidden;
+  function contar(t) {
+    if(!manualRapido()){contando=false;ultimoMonitor=0;return;}
     window.requestAnimationFrame(contar);
-    const t = performance.now();
-    if (!contando) { contando = true; dibujados = mostrados = 0; desdeCuenta = t; return; }
-    mostrados++;
-    if (t - desdeCuenta < 2000 || mostrados < 4) return;
-    if (dibujados < mostrados * 1.4) pausaHasta = t + 60000;
-    dibujados = mostrados = 0; desdeCuenta = t;
+    if(!contando){contando=true;dibujados=mostrados=saltos=0;desdeCuenta=t;ultimoMonitor=t;return;}
+    if(ultimoMonitor){
+      const dt=t-ultimoMonitor;
+      if(dt>0&&dt<intervaloMonitor*1.5)intervaloMonitor=intervaloMonitor*.92+dt*.08;
+      if(dt>Math.max(intervaloMonitor*2.2,32))saltos++;
+    }
+    ultimoMonitor=t;mostrados++;
+    if(t-desdeCuenta<1800||mostrados<4)return;
+    if(saltos>=4 || (aj.fps>1000/intervaloMonitor*1.3 && dibujados<mostrados*1.18))pausaHasta=t+15000;
+    dibujados=mostrados=saltos=0;desdeCuenta=t;
   }
-  function frena() {
-    const c = enPantalla && lienzoDe(enPantalla);
-    return !!c && c.getContext("2d").getContextAttributes?.().desynchronized === false;
+  let fpsReal=0,fpsDesde=0,fpsCuadros=0;
+  function contarFPSReal(c){
+    if(!c.canvas?.isConnected)return;
+    const t=performance.now();
+    if(!fpsDesde||t-fpsDesde>3000){fpsDesde=t;fpsCuadros=0;}
+    fpsCuadros++;
+    if(t-fpsDesde>=1000){fpsReal=Math.round(fpsCuadros*1000/(t-fpsDesde));fpsDesde=t;fpsCuadros=0;
+      document.documentElement.dataset.t3aFpsReal=String(fpsReal);
+    }
   }
-  function cuadro(fn) {
-    if (!rapido() || document.hidden || !frena()) return window.requestAnimationFrame(fn);
-    dibujados++;
-    if (!contando) contar();
-    enEspera = { fn, id: --turno };
-    canal.port2.postMessage(0);
-    return turno;
+  const infoCanvas=new WeakMap();
+  function frena(){
+    const ctx=contextoReal;
+    if(!ctx||!ctx.canvas?.isConnected)return false;
+    if(!infoCanvas.has(ctx)){
+      // Los motores anteriores no exponen el atributo: en ese caso el canvas común es el predeterminado.
+      const attrs=ctx.getContextAttributes?.();
+      infoCanvas.set(ctx,attrs?.desynchronized!==true);
+    }
+    return infoCanvas.get(ctx);
   }
-  function cancelar(id) {
-    if (id < 0) { if (enEspera && enEspera.id === id) enEspera = null; } else window.cancelAnimationFrame(id);
+  const fluido=crearPlanificadorFluido(window,esFluido,frena);
+  const rapido=()=>aj.arenaT3A!==false || !!aj.fps;
+  const plan=crearPlanificador(window,()=>manualRapido()&&frena(),()=>aj.fps,()=>{dibujados++;});
+  function cuadro(fn){
+    if(aj.fps===5000)return fluido.pedir(fn);
+    if(manualRapido()&&frena()&&!contando)contar(performance.now());
+    return plan.pedir(fn);
   }
-  window.addEventListener("keydown", (e) => {
-    if (!aj.fps || frenado || e.repeat || !e.isTrusted) return;
-    tarde.push(performance.now() - e.timeStamp);
-    if (tarde.length > 12) tarde.shift();
-    if (tarde.filter((d) => d > 60).length >= 4) { frenado = true; tarde = []; window.dispatchEvent(new CustomEvent("river-fps-frenado")); }
-  }, true);
+  function cancelar(id){if(id < -1000000000)fluido.cancelar(id);else plan.cancelar(id);}
+  document.addEventListener("visibilitychange",()=>{if(document.hidden){fluido.enfriar(4000);plan.actualizar();}});
+  window.addEventListener("keydown",e=>{
+    if(!aj.fps||frenado||e.repeat||!e.isTrusted)return;
+    const demora=performance.now()-e.timeStamp;if(demora<0||demora>10000)return;
+    if(aj.fps===5000){if(demora>18)fluido.enfriar(600);return;}
+    tarde.push(demora);if(tarde.length>12)tarde.shift();
+    if(tarde.filter(d=>d>45).length>=3){frenado=true;tarde=[];plan.actualizar();window.dispatchEvent(new CustomEvent("river-fps-frenado"));}
+  },true);
 
   // ---------- la conexión con el host ----------
   // Haxball se conecta por el primer camino que anda, aunque haya otro mejor. Con «Sólo IPv4» no se ofrecen ni se prueban
@@ -518,7 +657,8 @@ function capaSala(N, BASE) {
       const v = { ...BASE, ...(n || {}) };
       if (window.__RE) window.__RE.ajustar(n);
       window.__TP?.ajustar(v);
-      if (v.fps !== aj.fps) { frenado = false; tarde = []; pausaHasta = 0; }
+      const cambiaFPS=v.fps!==aj.fps;
+      if(cambiaFPS){frenado=false;tarde=[];pausaHasta=0;fpsDesde=0;fpsReal=0;delete document.documentElement.dataset.t3aFpsReal;}
       if (!v.graba) { cuadros = []; molde = null; aparte = null; }
       aj = { ...v,
         toque: ["no", "aro", "cartel", "ambos"].includes(v.toque) ? v.toque : "no",
@@ -530,13 +670,14 @@ function capaSala(N, BASE) {
         pelota: ["no", "lisa", "clasica", "estrellas", "banda"].includes(v.pelota) ? v.pelota : "no", pelColor: /^#[0-9a-f]{6}$/i.test(v.pelColor) ? v.pelColor : BASE.pelColor, pelColor2: /^#[0-9a-f]{6}$/i.test(v.pelColor2) ? v.pelColor2 : BASE.pelColor2,
         fps: v.fps ? num(v.fps, 60, 5000, 0) : 0, graba: v.graba === true, conexion: v.conexion === "ipv4" ? "ipv4" : "auto",
         lineas: num(v.lineas, 1, 8, 3), borde: num(v.borde, 0.5, 6, 2), flechas: num(v.flechas, 0.5, 3, 1) };
+      if(cambiaFPS){plan.actualizar();fluido.actualizar();}
       SEGUNDOS = num(v.clipSeg, 10, 60, 30) + 8;
       kits = armarKits(v.camisetas);
       if (aj.toque === "no") toque = null;
       dibujoPelota = null;
       fallas = 0;
     },
-    estado: () => ({ fallas, toque, rastro: rastro.length, yo, aj, kits, miEquipo, dadoVuelta, falseos: aviso, cuadros: cuadros.length, frenado, enPausa: performance.now() < pausaHasta }),
+    estado: () => ({ fallas, toque, rastro: rastro.length, yo, aj, kits, miEquipo, dadoVuelta, falseos: aviso, cuadros: cuadros.length, frenado, enPausa: performance.now() < pausaHasta, planificador:plan.estado(),fluido:fluido.estado(),fpsReal,relojEnganchado:N.relojEnganchado }),
   };
   window.__RC.ajustar(window.__riverCapa);
 }
@@ -574,4 +715,4 @@ function encontrarNombres(js) {
   return N;
 }
 
-module.exports = { capaSala, encontrarNombres, CAPA_BASE };
+module.exports = { capaSala, encontrarNombres, CAPA_BASE, crearPlanificador, crearPlanificadorFluido };

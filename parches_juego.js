@@ -6,7 +6,7 @@ const ES_JUEGO = /^https:\/\/(www\.|html5\.)?haxball\.com\/[^?#]*\/game-min\.js(
 
 // [nombre, qué hace (para Ajustes), función que recibe el texto y devuelve el texto cambiado o null si no encontró el patrón]
 const { presentacionSala } = require("./presentacion");
-const { capaSala, encontrarNombres, CAPA_BASE } = require("./capa_sala"), { estadioSala, ESTADIO_BASE } = require("./estadio");
+const { capaSala, encontrarNombres, CAPA_BASE, crearPlanificador, crearPlanificadorFluido } = require("./capa_sala"), { estadioSala, ESTADIO_BASE } = require("./estadio");
 
 // cambia un pedazo que tiene que estar una sola vez (si está dos veces o ninguna, no se arriesga)
 function unaVez(js, re, por) {
@@ -82,19 +82,23 @@ const PARCHES = [
     ];
     // el reloj de la sala: cada cuadro se pide por la capa, que puede ir más rápido que el monitor. En la sala y en el
     // visor de recs; si no está justo así, queda el de Haxball (los otros pasos valen igual)
-    const reloj = /window\.requestAnimationFrame\((\w+)\(this,this\.([\w$]+)\)\)/g;
-    if ((js.match(reloj) || []).length === 4 && (js.match(/window\.cancelAnimationFrame\(this\.[\w$]+\)/g) || []).length === 2) {
-      js = js.replace(/(\{this\.[\w$]+=)window\.requestAnimationFrame(\([\w$]+\(this,this\.[\w$]+\)\))/g,
-        "$1(window.__RC?window.__RC.cuadro$2:window.requestAnimationFrame$2)")
-        .replace(/window\.cancelAnimationFrame\((this\.[\w$]+)\)/g, "(window.__RC?window.__RC.cancelar($1):window.cancelAnimationFrame($1))");
+    const reloj = /(this\.([\w$]+)\s*=\s*)window\.requestAnimationFrame\s*(\([\w$]+\(this,this\.[\w$]+\)\))/g;
+    const cancelables=new Set([...js.matchAll(/window\.cancelAnimationFrame\(this\.([\w$]+)\)/g)].map(m=>m[1]));
+    const campos=new Set([...js.matchAll(reloj)].filter(m=>cancelables.has(m[2])).map(m=>m[2]));
+    if(campos.size){
+      js=js.replace(reloj,(todo,asignacion,campo,args)=>campos.has(campo)?
+        asignacion+"(window.__RC?window.__RC.cuadro"+args+":window.requestAnimationFrame"+args+")":todo);
+      js=js.replace(/window\.cancelAnimationFrame\((this\.([\w$]+))\)/g,(todo,arg,campo)=>campos.has(campo)?
+        "(window.__RC?window.__RC.cancelar("+arg+"):window.cancelAnimationFrame("+arg+"))":todo);
     }
+    N.relojEnganchado=campos.size;
     // cada renglón de la lista de jugadores dice de qué jugador es (para el VOS); si no está así, el VOS va por nick
     js = js.replace(/this\.([\w$]+)\.ondragstart=function\((\w)\)\{\2\.dataTransfer\.setData\("player",[\w$]+\.[\w$]+\(\w\.([\w$]+)\)\)\}/,
       "this.$1.dataset.rvId=this.$3;$&");
     // con más cuadros que el monitor, el «canvas de baja latencia» no frena: junta segundos de cola y se ve el pasado.
-    // Mientras se dibuja rápido, Haxball usa el canvas común (él mismo sabe cambiarlo en el momento)
-    js = js.replace(/(A\(a\)\{var b=)([\w$.]+\.v\(\))(;if\(this\.([\w$]+)\.[\w$]+!=b\)\{let c=this\.\4\.[\w$]+;this\.\4=new )/,
-      "$1$2&&!(window.__RC&&window.__RC.rapido())$3");
+    // Con la arena o FPS extra, Haxball usa el canvas común para presentar cuadros completos sin recreaciones al iniciar.
+    js = unaVez(js, /([\w$]+\(a\)\{var b=)([\w$.]+\.v\(\))(;if\(this\.([\w$]+)\.[\w$]+!=b\)\{let c=this\.\4\.[\w$]+;this\.\4=new )/,
+      "$1$2&&!(window.__RC&&window.__RC.rapido())$3") || js;
     for (const [re, por] of pasos) { js = unaVez(js, re, por); if (!js) return null; }
     // Sólo modifica la rutina de dibujo de segmentos, nunca los datos del estadio.
     const arco = js.match(/\{if\(a\.([\w$]+)\)\{this\.[\w$]+\.beginPath\(\);\s*this\.[\w$]+\.strokeStyle=[\w$]+\.[\w$]+\(a\.([\w$]+)\);\s*var b=a\.([\w$]+)\.([\w$]+),\s*c=a\.([\w$]+)\.([\w$]+);\s*if\(0!=0\*a\.([\w$]+)\)/);
@@ -114,7 +118,7 @@ const PARCHES = [
     if (gr && ga && vt) Object.assign(N, { golesRojo: gr[1], golesAzul: ga[1], tiempo: vt[1] });  // para el marcador de los clips
     const exp = js.match(/([\w$]+)\(\)\{return JSON\.stringify\(this\.([\w$]+)\(\)\)\}\2\(\)\{if\(!this\.[\w$]+\)throw/);
     if (exp) N.exportar = exp[1];  // para guardar el mapa de la sala
-    return `(${presentacionSala})(${JSON.stringify(N)});(${capaSala})(${JSON.stringify(N)},${JSON.stringify(CAPA_BASE)});(${estadioSala})(${JSON.stringify(N)},${JSON.stringify(ESTADIO_BASE)});\n${js}`;
+    return `(${presentacionSala})(${JSON.stringify(N)});(${capaSala})(${JSON.stringify(N)},${JSON.stringify(CAPA_BASE)},(${crearPlanificador}),(${crearPlanificadorFluido}));(${estadioSala})(${JSON.stringify(N)},${JSON.stringify(ESTADIO_BASE)});\n${js}`;
   }],
 ];
 
