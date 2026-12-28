@@ -23,8 +23,8 @@ const AJUSTES_BASE = {
   prioridadVideo:"normal",pantallaActiva:false,medirDibujo:false,menuLigero:false,cacheCompacta:false,zoomRueda:false,pasoZoom:20,calidadCancha:"alta",calidadArena:"alta",protegerLatencia:true, fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 0,
   nickManual: "", marcarVos: true, salasRecientes: [], sinAnuncios: true,
   salasFavoritas: [], favoritasLista: [], perfiles: [], perfilActivo: "", limitesSala: "clasico", discordCuenta: null, fotosCancha: true, avisosPartido: true, clips: true, arrancarConWindows: false, tema: "noche", silenciados: [],
-  estadisticas:true,mvpPartido:true,
-  bienvenidaVista: false, panelGrande: false,
+  estadisticas:true,mvpPartido:true,repeticionCine:true,repeticionLenta:true,perfilCompetitivo:true,
+  bienvenidaVista: false, novedadesVistas:"", panelGrande: false,
   atajosChat: [{ atajo: "/e", texto: "/extrapolation" }, { atajo: ";vt", texto: "VAMOS AGUJAS" }],
 };
 
@@ -266,6 +266,20 @@ function crearVentana() {
 const kitsParaJuego = () => { const k = camisetas.paraCapa(ajustes.camisetas); if (!k) return null; const l = camisetas.limpiar(ajustes.camisetas); return { ...k, fondoRojo: camisetas.degrade(l.rojo), fondoAzul: camisetas.degrade(l.azul) }; };
 const ajustesParaJuego = () => ({ ...ajustes, acento: colorTema.acento(ajustes.colorTema), kits: kitsParaJuego(), mapaTeclas: teclas.mapa(ajustes.teclas, ajustes.macros), perfiles: (ajustes.perfiles || []).map(({ clave, ...resto }) => ({ ...resto, conClave: !!clave })) });
 const esDelJuego = (e) => juego && e.sender === juego.webContents;
+const competitivo = require("./competitivo").crearRegistro(path.join(app.getPath("userData"),"competitivo.json"));
+ipcMain.handle("competitivo-leer",(e,id)=>{
+  if(e.sender!==interfaz?.webContents)return null;
+  const p=(ajustes.perfiles||[]).find(x=>x.id===id);
+  return p?competitivo.leer(p.id):null;
+});
+ipcMain.handle("competitivo-fin",(e,d)=>{
+  if(!esDelJuego(e)||!esHaxball(e.senderFrame?.url||"")||ajustes.perfilCompetitivo===false||ajustes.estadisticas===false)return {ok:false};
+  const p=(ajustes.perfiles||[]).find(x=>x.id===ajustes.perfilActivo&&x.id===d?.perfil);
+  if(!p)return {ok:false};
+  const r=competitivo.registrar(p.id,p.nombre,d);
+  if(r.ok)interfaz?.webContents.send("competitivo-actualizado",p.id);
+  return r;
+});
 ipcMain.handle("ajustes", (e) => (esDelJuego(e) ? ajustesParaJuego() : { ...ajustes }));
 ipcMain.handle("video-ahora", () => ({ ...videoAhora, volvio: arranqueVideo.volvio, resultadoCache }));
 ipcMain.handle("limpiar-cache-video",async(e)=>{
@@ -277,6 +291,7 @@ ipcMain.handle("limpiar-cache-video",async(e)=>{
 ipcMain.handle("reiniciar-app", () => { video.anduvo(MARCA_VIDEO); app.relaunch(); app.exit(0); });
 ipcMain.on("ajustes-ya", (e) => { e.returnValue = ajustesParaJuego(); });  // el juego, antes de que arranque Haxball
 ipcMain.handle("version", () => app.getVersion());
+ipcMain.handle("novedades",e=>e.sender===interfaz?.webContents?require("./novedades").obtenerNovedades(app.getVersion()):null);
 // modo Entrenar: partido contra la IA de T3A en una ventana aparte, con el nick y el avatar del perfil activo
 entrenar.registrar({
   mapas: () => misMapas,

@@ -9,7 +9,7 @@ let ajustes = { marcarVos: true, nickManual: "", festejoGol: true, festejoVictor
                 silenciados: [], atajosChat: [], clips: true, escala: 1 };
 try { ajustes = ipcRenderer.sendSync("ajustes-ya") || ajustes; } catch { /* se piden de nuevo abajo */ }
 ipcRenderer.invoke("ajustes").then((a) => { ajustes = a; revisar(); }).catch(() => {});
-ipcRenderer.on("ajustes", (e, a) => { ajustes = a; ponerCapa(); ponerEscala(); ponerTema(); ponerMarcador(); ponerChat(); setTimeout(() => pedirFotos(true), 300); limpiarVos(); mostrarSilenciados(); revisar(); });
+ipcRenderer.on("ajustes", (e, a) => { if(a.perfilCompetitivo===false||a.estadisticas===false||a.perfilActivo!==ajustes.perfilActivo)perfilCompetitivoPartido=null;ajustes = a; ponerCapa(); ponerEscala(); ponerTema(); ponerMarcador(); ponerChat(); setTimeout(() => pedirFotos(true), 300); limpiarVos(); mostrarSilenciados(); revisar(); });
 
 const clipSeg = () => ([15, 30, 45, 60].includes(ajustes.clipSeg) ? ajustes.clipSeg : 30);
 // ---------- la capa de T3A en la cancha (capa_sala.js): sus ajustes ----------
@@ -22,9 +22,9 @@ function ponerCapa() {
 }
 ponerCapa();
 // si la capa guarda los últimos segundos (posiciones, no video), los clips y la repetición salen de ahí: no pesan mientras jugás
-let capaGraba = false;
+let capaGraba = false, capaRepite=false;
 const pedirCapa = (codigo) => webFrame.executeJavaScript(codigo);
-function mirarCapa() { return pedirCapa("!!(window.__RC&&window.__RC.graba())").then((si) => { capaGraba = si === true;return capaGraba; }).catch(() => capaGraba); }
+function mirarCapa() { return pedirCapa("({graba:!!window.__RC?.graba(),repite:!!window.__RC?.repite?.()})").then((v) => { capaGraba=v?.graba===true;capaRepite=v?.repite===true;return capaGraba; }).catch(() => capaGraba); }
 window.addEventListener("river-fps-frenado", () => cartelito("Las teclas estaban llegando tarde: volví los FPS al ritmo del monitor"));
 
 // ---------- gráficos: escala de resolución ----------
@@ -935,9 +935,11 @@ html.rv-auto [data-hook=popups]{opacity:0!important}
 /* repetición del gol */
 .rv-repe{position:fixed;top:58px;right:12px;z-index:29;width:400px;border-radius:10px;overflow:hidden;background:#000;
   box-shadow:0 10px 30px rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.12);animation:rv-repe-entra .25s ease-out}
-.rv-repe canvas{display:block;width:100%;height:auto}
+.rv-repe canvas{display:block;width:100%;height:auto;image-rendering:auto}
 .rv-repe b{position:absolute;left:10px;top:8px;padding:3px 10px;background:var(--rv-rojo);color:var(--rv-sobre);font:800 13px var(--rv-titulo);letter-spacing:.5px;transform:skewX(-12deg)}
 .rv-repe i{position:absolute;left:0;bottom:0;height:3px;background:var(--rv-rojo);color:var(--rv-sobre)}
+.rv-repe{width:min(440px,43vw);pointer-events:none;background:#10141d;border-bottom:3px solid var(--repe-equipo,#b91f36)}
+.rv-repe.t3a-cine{width:min(490px,46vw)}.rv-repe footer{display:flex;align-items:center;gap:10px;padding:8px 12px;color:#f4f0e9;font:700 13px system-ui;background:#10141d}.rv-repe footer strong{font-size:19px;font-weight:800;color:var(--repe-equipo,#ec6666)}.rv-repe footer small{font-size:12px;color:#bac0cc}.rv-repe .rv-repe-vel{position:absolute;right:36px;top:10px;font:800 10px system-ui;color:#fff;background:#10141dcc;padding:4px 7px;border-radius:4px}.rv-repe .rv-repe-cerrar{position:absolute;right:6px;top:6px;width:26px;height:26px;padding:0;border:1px solid #ffffff33;background:#10141dcc;color:#fff;border-radius:5px;cursor:pointer;pointer-events:auto;font:18px system-ui}.rv-repe i{background:var(--repe-equipo,#b91f36);width:0}
 .rv-repe.sale{animation:rv-repe-sale .3s ease-in forwards}
 @keyframes rv-repe-entra{from{opacity:0;transform:translateY(-8px)}}
 @keyframes rv-repe-sale{to{opacity:0;transform:translateY(-8px)}}
@@ -1600,6 +1602,7 @@ function revisarSala() {
   miEquipo = null;
   marcador = null;
   reiniciarGoles();
+  cancelarRepeticion();perfilCompetitivoPartido=null;
   cerrarFestejo();
 }
 
@@ -1754,14 +1757,14 @@ function revisarGoles() {
   const cambio = !marcador || m.rojo !== marcador.rojo || m.azul !== marcador.azul;
   if (cambio) avisar({ tipo: "marcador", rojo: m.rojo, azul: m.azul, equipo: miEquipo });  // para Discord
   if (!marcador && m.rojo+m.azul>0) registroParcial=true;
-  if (marcador && (m.rojo < marcador.rojo || m.azul < marcador.azul)) { reiniciarGoles(m.rojo+m.azul>0); marcador=m; return; }
+  if (marcador && (m.rojo < marcador.rojo || m.azul < marcador.azul)) { reiniciarGoles(m.rojo+m.azul>0); cancelarRepeticion();marcador=m; return; }
   if (marcador) {
     if (m.visible && m.rojo === marcador.rojo + 1 && m.azul === marcador.azul) avisar({ tipo: "gol", equipo: "rojo", nuestro: miEquipo === "rojo" });
     if (m.visible && m.azul === marcador.azul + 1 && m.rojo === marcador.rojo) avisar({ tipo: "gol", equipo: "azul", nuestro: miEquipo === "azul" });
     const deQuien = m.rojo === marcador.rojo + 1 && m.azul === marcador.azul ? "rojo" : m.azul === marcador.azul + 1 && m.rojo === marcador.rojo ? "azul" : null;
     if (deQuien) {
       const evento=registrarGol(deQuien,m);
-      if(m.visible){festejar("gol",false,{equipo:deQuien,...m,evento});repeticionGol();clipDelGol(deQuien===miEquipo);}
+      if(m.visible){festejar("gol",false,{equipo:deQuien,...m,evento});repeticionGol(deQuien,m);clipDelGol(deQuien===miEquipo);}
     }else if(cambio)registroParcial=true;
   }
   marcador = m;
@@ -1896,16 +1899,30 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&panelEstadisticas){
 function cerrarMvp(){if(mvpTimer)clearTimeout(mvpTimer);mvpTimer=null;mvpCaja?.remove();mvpCaja=null;}
 window.addEventListener("t3a-mvp",e=>{
   try{
-    if(ajustes.mvpPartido===false||ajustes.estadisticas===false||!document.querySelector(".game-view"))return;
+    if(ajustes.mvpPartido===false||ajustes.estadisticas===false||!document.querySelector(".game-view,.room-view"))return;
     const d=JSON.parse(e.detail),j=d.mvp;if(!j||!Number.isFinite(j.nota))return;
     cerrarMvp();estilosEstadisticas();
     const c=document.createElement("aside");c.className="t3a-mvp";c.setAttribute("role","status");
-    c.innerHTML=`<div class="avatar" style="background:${j.equipo==="rojo"?"#912f3a":"#2e609c"}">${escapar(j.nombre.slice(0,2).toUpperCase())}</div><div class="detalle"><div class="label">MVP DEL PARTIDO</div><div class="nombre">${escapar(j.nombre)}</div><div>${j.goles} G · ${j.asistencias} A · ${j.atajadas??"—"} ATJ</div><small>Evaluación local${d.parcial?" · parcial":""}</small></div><div class="nota">${j.nota.toFixed(1)}<small>/ 10</small></div>`;
+    c.innerHTML=`<div class="avatar" style="background:${j.equipo==="rojo"?"#912f3a":"#2e609c"}">${escapar(j.nombre.slice(0,2).toUpperCase())}</div><div class="detalle"><div class="label">${d.provisional?"MVP LOCAL · CIERRE DE SALA":"MVP DEL PARTIDO"}</div><div class="nombre">${escapar(j.nombre)}</div><div>${j.goles} G · ${j.asistencias} A · ${j.atajadas??"—"} ATJ</div><small>Evaluación local${d.provisional?" · sin victoria confirmada":d.parcial?" · parcial":""}</small></div><div class="nota">${j.nota.toFixed(1)}<small>/ 10</small></div>`;
     if(typeof d.imagen==="string"&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(d.imagen)){const img=document.createElement("img");img.alt="Avatar del partido";img.src=d.imagen;c.querySelector(".avatar").replaceWith(img);}
     document.body.appendChild(c);mvpCaja=c;mvpTimer=setTimeout(cerrarMvp,6000);
   }catch{}
 });
-window.addEventListener("t3a-stats-inicio",()=>{cerrarMvp();});
+let perfilCompetitivoPartido=null;
+window.addEventListener("t3a-stats-inicio",()=>{
+  cancelarRepeticion();
+  perfilCompetitivoPartido=ajustes.perfilCompetitivo===false?null:(ajustes.perfilActivo||null);
+});
+window.addEventListener("t3a-competitivo-fin",e=>{
+  if(ajustes.perfilCompetitivo===false||!perfilCompetitivoPartido||perfilCompetitivoPartido!==ajustes.perfilActivo||!document.querySelector(".game-view"))return;
+  const perfil=perfilCompetitivoPartido;perfilCompetitivoPartido=null;
+  try{
+    const d=JSON.parse(e.detail);if(d.parcial||!d.jugador)return;
+    ipcRenderer.invoke("competitivo-fin",{...d,perfil,sala:nombreSala()||"Sala"}).then(r=>{
+      if(r?.ok)cartelito("Perfil competitivo · "+(r.delta>=0?"+":"")+r.delta+" puntos · "+r.rango);
+    }).catch(()=>{});
+  }catch{}
+});
 
 // la barra de la sala, arriba a la derecha (sirve sobre todo en pantalla completa, donde la barra de T3A se esconde)
 const ICONOS_BARRA = {
@@ -1953,56 +1970,64 @@ function barraSala() {
 
 // repetición del gol: se guardan los últimos 5 segundos de la cancha en chiquito (20 por segundo) y, con cada gol,
 // se pasan en una ventanita arriba a la derecha. Usa poca memoria (100 cuadros chicos que se reciclan).
-const REPE = { cuadros: [], prox: 0, lleno: 0, jugando: false, tomar: null };
-function tomarCuadroRepe() {
-  if (REPE.jugando || capaGraba || ajustes.repeticionGol === false) return;
-  const cancha = canchaDelJuego();
-  if (!cancha || !cancha.width || !document.querySelector(".game-view")) { REPE.lleno = 0; return; }
-  const w = 400, h = Math.round(400 * cancha.height / cancha.width) || 225;
-  let c = REPE.cuadros[REPE.prox];
-  if (!c) { c = document.createElement("canvas"); REPE.cuadros[REPE.prox] = c; }
-  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-  try { c.getContext("2d").drawImage(cancha, 0, 0, w, h); } catch { return; }
-  REPE.prox = (REPE.prox + 1) % 100; REPE.lleno = Math.min(100, REPE.lleno + 1);
+const REPE = { cuadros:[],prox:0,lleno:0,jugando:false,token:0,espera:null,paso:null,caja:null };
+function cancelarRepeticion(){
+  REPE.token++;clearTimeout(REPE.espera);clearInterval(REPE.paso);REPE.espera=REPE.paso=null;
+  REPE.caja?.remove();REPE.caja=null;REPE.jugando=false;REPE.lleno=0;
 }
-REPE.tomar = setInterval(tomarCuadroRepe, 50);
-function repeticionGol() {
-  if (ajustes.repeticionGol === false || REPE.jugando) return;
-  if (capaGraba) { setTimeout(repeticionDeLaCapa, 600); return; }
-  setTimeout(() => {  // un poquito después, para que entre la pelota adentro del arco
-    if (REPE.lleno < 20) return;
-    const orden = [];
-    for (let i = REPE.lleno; i > 0; i--) orden.push(REPE.cuadros[(REPE.prox - i + 100) % 100]);
-    REPE.jugando = true;
-    const caja = document.createElement("div"); caja.className = "rv-repe";
-    const lienzo = document.createElement("canvas"); lienzo.width = orden[0].width; lienzo.height = orden[0].height;
-    caja.append(lienzo); caja.insertAdjacentHTML("beforeend", "<b>REPETICIÓN</b><i></i>");
-    document.body.appendChild(caja);
-    const g = lienzo.getContext("2d"), barra = caja.querySelector("i");
-    let k = 0;
-    const paso = setInterval(() => {
-      if (k >= orden.length) {
-        clearInterval(paso); caja.classList.add("sale");
-        setTimeout(() => { caja.remove(); REPE.jugando = false; REPE.lleno = 0; }, 320);
-        return;
-      }
-      g.drawImage(orden[k], 0, 0); barra.style.width = `${((k + 1) / orden.length) * 100}%`; k++;
-    }, 50);
-  }, 600);
+function tomarCuadroRepe(){
+  if(REPE.jugando||capaRepite||ajustes.repeticionGol===false)return;
+  const cancha=canchaDelJuego();
+  if(!cancha||!cancha.width||!document.querySelector(".game-view")||!cancha.height){REPE.lleno=0;return;}
+  const w=400,h=Math.round(400*cancha.height/cancha.width)||225;
+  let c=REPE.cuadros[REPE.prox];if(!c){c=document.createElement("canvas");REPE.cuadros[REPE.prox]=c;}
+  if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
+  try{c.getContext("2d").drawImage(cancha,0,0,w,h);}catch{return;}
+  REPE.prox=(REPE.prox+1)%100;REPE.lleno=Math.min(100,REPE.lleno+1);
 }
-
-async function repeticionDeLaCapa() {
-  if (REPE.jugando || !document.body) return;
-  REPE.jugando = true;
-  const caja = document.createElement("div"); caja.className = "rv-repe";
-  caja.innerHTML = '<canvas width="480" height="270"></canvas><b>REPETICIÓN</b><i></i>';
-  document.body.appendChild(caja);
-  const barra = caja.querySelector("i");
-  barra.style.transition = "width 5s linear";
-  requestAnimationFrame(() => { barra.style.width = "100%"; });
-  try { if (!await pedirCapa('window.__RC.repetir(".rv-repe canvas",5)')) { caja.remove(); REPE.jugando = false; return; } } catch { /* se saca igual */ }
-  caja.classList.add("sale");
-  setTimeout(() => { caja.remove(); REPE.jugando = false; }, 320);
+setInterval(tomarCuadroRepe,50);
+function cajaRepeticion(eq,m,cine,token){
+  const caja=document.createElement("div");caja.className="rv-repe"+(cine?" t3a-cine":"");caja.style.setProperty("--repe-equipo",eq==="azul"?"#528ce4":"#e45958");caja.dataset.repe=String(token);
+  caja.innerHTML='<canvas width="480" height="270"></canvas><b>'+ (cine?"T3A / REPLAY":"REPETICIÓN")+'</b><span class="rv-repe-vel"></span><button class="rv-repe-cerrar" type="button" aria-label="Cerrar repetición">×</button><footer><strong></strong><small></small></footer><i></i>';
+  caja.querySelector("strong").textContent=m.rojo+" – "+m.azul;
+  caja.querySelector("small").textContent=eq==="azul"?"Gol del azul":"Gol del rojo";
+  caja.querySelector("button").onclick=cancelarRepeticion;caja.querySelector("button").tabIndex=-1;
+  document.body.appendChild(caja);REPE.caja=caja;return caja;
+}
+function cerrarRepeDespues(token){
+  if(token!==REPE.token)return;
+  REPE.caja?.classList.add("sale");
+  REPE.espera=setTimeout(()=>{if(token===REPE.token)cancelarRepeticion();},320);
+}
+function repeticionGol(eq,m){
+  if(ajustes.repeticionGol===false||REPE.jugando||REPE.espera)return;
+  const token=++REPE.token;
+  REPE.espera=setTimeout(async()=>{
+    REPE.espera=null;if(token!==REPE.token||ajustes.repeticionGol===false||!document.querySelector(".game-view"))return;
+    REPE.jugando=true;
+    const estilo=ajustes.repeticionCine!==false&&!matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if(capaRepite){
+      const caja=cajaRepeticion(eq,m,estilo,token),c=caja.querySelector("canvas"),barra=caja.querySelector("i");
+      let observer=new MutationObserver(()=>{const v=c.dataset.fase==="lenta"?"0.55× · CÁMARA LENTA":"1×";if(caja.querySelector(".rv-repe-vel").textContent!==v)caja.querySelector(".rv-repe-vel").textContent=v;});
+      observer.observe(c,{attributes:true,attributeFilter:["data-fase"]});
+      const progreso=new MutationObserver(()=>{if(!c.dataset.duracion)return;barra.style.transition="width "+(Number(c.dataset.duracion)/1000)+"s linear";requestAnimationFrame(()=>{barra.style.width="100%";});progreso.disconnect();});
+      progreso.observe(c,{attributes:true,attributeFilter:["data-duracion"]});
+      try{
+        const ok=await pedirCapa(`window.__RC?.repetir(${JSON.stringify('[data-repe="'+token+'"] canvas')},5,${JSON.stringify({cine:estilo,lenta:ajustes.repeticionLenta!==false})})`);
+        if(!ok&&token===REPE.token){caja.remove();REPE.caja=null;REPE.jugando=false;return;}
+      }catch{}finally{observer.disconnect();progreso.disconnect();}
+      cerrarRepeDespues(token);return;
+    }
+    // Si el parche no está disponible, conservar la repetición clásica sin simular una cámara.
+    if(REPE.lleno<20){REPE.jugando=false;return;}
+    const orden=[];for(let i=REPE.lleno;i>0;i--)orden.push(REPE.cuadros[(REPE.prox-i+100)%100]);
+    const caja=cajaRepeticion(eq,m,false,token),c=caja.querySelector("canvas");c.width=orden[0].width;c.height=orden[0].height;
+    const g=c.getContext("2d"),barra=caja.querySelector("i");let k=0;
+    REPE.paso=setInterval(()=>{
+      if(token!==REPE.token||k>=orden.length||!c.isConnected||document.hidden){clearInterval(REPE.paso);REPE.paso=null;cerrarRepeDespues(token);return;}
+      g.drawImage(orden[k++],0,0,c.width,c.height);barra.style.width=(k/orden.length*100)+"%";
+    },50);
+  },600);
 }
 
 // ---------- vigilar la pantalla (Haxball la cambia todo el tiempo) ----------
@@ -2015,7 +2040,8 @@ function revisar() {
   try { misMapasEnHaxball(); } catch { /* la ventana de elegir estadio queda como viene */ }
   try { mejorarHerramientas(); revisarSalir(); barraSala(); } catch { /* quedan los de Haxball */ }
   try { if (document.querySelector(".game-view, .roomlist-view")) pedirFotos(); } catch { /* sin fotos */ }
-  try { if(!document.querySelector(".game-view")||ajustes.estadisticas===false){cerrarEstadisticas();cerrarMvp();}else if(ajustes.mvpPartido===false)cerrarMvp(); }catch{}
+  try { if(!document.querySelector(".game-view")||ajustes.estadisticas===false)cerrarEstadisticas();if(!document.querySelector(".game-view,.room-view")||ajustes.estadisticas===false||ajustes.mvpPartido===false)cerrarMvp(); }catch{}
+  try { if((REPE.jugando||REPE.espera)&&(!document.querySelector(".game-view")||ajustes.repeticionGol===false))cancelarRepeticion(); }catch{}
   try { avisarCancha(); } catch { /* la barra queda como está */ }
 }
 // le dice a la app si estás dentro de una sala o en los menús (en pantalla completa la barra sólo se va en la sala).
@@ -2547,7 +2573,15 @@ function vigilarChat() {
   new MutationObserver((cambios) => {
     if (ajustes.capa?.chatApaga && cambios.some((c) => c.addedNodes.length)) moverChat();
     const nuevas=[];
-    for (const c of cambios) for (const n of c.addedNodes) if (n.nodeType === 1 && n.tagName === "P"){revisarAnuncioDeGol(n);nuevas.push(n);}
+    for (const c of cambios) for (const n of c.addedNodes) if (n.nodeType === 1 && n.tagName === "P"){revisarAnuncioDeGol(n);
+      if(n.classList.contains("notice")&&!n.classList.contains("announcement")){
+        const aviso=n.textContent.trim();if(aviso.length<=90&&/victor|wins|won|gan|venceu|kazand/i.test(aviso)){
+          pedirCapa(`window.__TP?.avisoVictoria(${JSON.stringify(aviso)})||false`).catch(()=>{});
+        }else if(/^(?:game stopped(?: by .+)?|game was stopped(?: by .+)?|partido detenido(?: por .+)?|partido terminado(?: por .+)?|jogo interrompido(?: por .+)?)[.!]?$/i.test(aviso)){
+          pedirCapa("window.__TE?.finLocal(true);0").catch(()=>{});
+        }
+      }
+      nuevas.push(n);}
     if(nuevas.length){colorearChat(nuevas);esconderSilenciados(nuevas);}
   }).observe(log, { childList: true });
 }

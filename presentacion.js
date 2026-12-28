@@ -1,50 +1,58 @@
 // Capa de presentación original de T3A. Sólo usa el lienzo; no crea discos ni modifica el mapa.
 // Se inyecta como función autocontenida en el dibujador de Haxball.
-function presentacionSala(N) {
+function presentacionSala(N,reconocerVictoria) {
   "use strict";
   if (window.__TP) return;
   let aj = {}, estadio = null, medidas = null, principal = null, marcador = null, partida = null, victoria = false, gol = -Infinity, equipoGol = null, impactoY = null;
-  let ultimoDibujo = null;
+  let ultimoDibujo = null, ultimoPartido=-Infinity;
   let desactivada = false, texturaSombra = null, texturaRelieve = null;
   const texto = new WeakMap();
   const originalTexto = CanvasRenderingContext2D.prototype.fillText, originalImagen = CanvasRenderingContext2D.prototype.drawImage;
   function tipoTexto(valor) {
     const t = String(valor).trim().toLowerCase().replace(/[¡!]/g, "");
-    if (/^(red is|red wins|red team wins|red team won|el red ha|el rojo ha|o vermelho é|kırmızı takım)$/.test(t)) return { tipo: "victoria", equipo: "rojo" };
-    if (/^(blue is|blue wins|blue team wins|blue team won|el azul ha|o azul é|mavi takım)$/.test(t)) return { tipo: "victoria", equipo: "azul" };
-    if (/^(victorious|ganado|vitorioso|kazandı)$/.test(t)) return { tipo: "victoria" };
+    const eq=typeof reconocerVictoria==="function"?reconocerVictoria(valor,true):null;
+    if(eq)return {tipo:"victoria",equipo:eq==="lider"?null:eq};
     if (/^(red|blue|scores|red scores|blue scores|punto para el|marca|gol attı|pontuações|azuis)$/.test(t)) return { tipo: "gol" };
     return null;
   }
-  // El juego prepara sus textos en lienzos pequeños y sólo los dibuja al ocurrir el evento.
-  // Etiquetamos esas imágenes; no inferimos una victoria al detener manualmente la sala.
-  CanvasRenderingContext2D.prototype.fillText = function (valor, ...resto) {
-    if (parseFloat(/([\d.]+)px/.exec(this.font)?.[1]) >= 40 && this.canvas !== principal) {
-      const tipo = tipoTexto(valor);
-      if (tipo) texto.set(this.canvas, tipo);
+  function confirmarVictoria(eq){
+    if(!marcador||performance.now()-ultimoPartido>10000)return false;
+    const lider=marcador.rojo>marcador.azul?"rojo":marcador.azul>marcador.rojo?"azul":null;
+    if(!lider||(eq&&eq!==lider))return false;
+    if(!victoria){
+      // Si el resultado aún no se procesó, dejamos que el siguiente aviso reintente.
+      window.__TE?.victoria(lider,marcador);
+      victoria=true;
+      if(aj.festejoVisual&&aj.victoriaVisual!==false)window.dispatchEvent(new CustomEvent("t3a-victoria",{detail:JSON.stringify({equipo:lider,...marcador})}));
     }
+    return true;
+  }
+  function avisoVictoria(texto){
+    if(typeof reconocerVictoria!=="function")return false;
+    const eq=reconocerVictoria(texto,false);
+    return !!eq&&confirmarVictoria(eq);
+  }
+  CanvasRenderingContext2D.prototype.fillText = function (valor, ...resto) {
+    try{
+      const tam=parseFloat(/([\d.]+)px/.exec(this.font)?.[1]);
+      if(tam>=20){
+        const tipo=tipoTexto(valor);
+        if(tipo&&this.canvas!==principal)texto.set(this.canvas,tipo);
+        else if(tipo?.tipo==="victoria"&&this.canvas===principal&&principal.isConnected){
+          if(confirmarVictoria(tipo.equipo)&&aj.festejoVisual&&aj.victoriaVisual!==false)return;
+        }
+      }
+    }catch{}
     return originalTexto.call(this, valor, ...resto);
   };
   CanvasRenderingContext2D.prototype.drawImage = function (imagen, ...resto) {
     try {
       const t = texto.get(imagen);
-      if (t && this.canvas === principal && principal.isConnected && !desactivada && document.querySelector(".game-view")) {
-        if (t?.tipo === "gol" && aj.festejoVisual && aj.golVisual && performance.now() - gol < 3300) return;
-        if (t?.tipo === "victoria") {
-          const datos = ["red-score","blue-score"].map(k=>document.querySelector('[data-hook="'+k+'"]')?.textContent?.trim());
-          const m = marcador || (datos.every(v=>/^\d+$/.test(v||"")) ? {rojo:Number(datos[0]),azul:Number(datos[1])}:null);
-          const equipo = m && m.rojo !== m.azul ? (m.rojo > m.azul ? "rojo" : "azul") : null;
-          if (equipo && (!t.equipo || t.equipo === equipo)) {
-            if (!victoria) {
-              victoria = true;
-              window.__TE?.victoria(equipo,m);
-              if(aj.festejoVisual && aj.victoriaVisual !== false)window.dispatchEvent(new CustomEvent("t3a-victoria", { detail: JSON.stringify({ equipo, ...m }) }));
-            }
-            if(aj.festejoVisual && aj.victoriaVisual !== false)return;
-          }
-        }
+      if (t && this.canvas === principal && principal.isConnected) {
+        if(t.tipo==="gol"&&aj.festejoVisual&&aj.golVisual&&performance.now()-gol<3300)return;
+        if(t.tipo==="victoria"&&confirmarVictoria(t.equipo)&&aj.festejoVisual&&aj.victoriaVisual!==false)return;
       }
-    } catch { /* el mensaje original sigue disponible */ }
+    }catch{}
     return originalImagen.call(this, imagen, ...resto);
   };
   function marcarGol(eq, punto) {
@@ -112,7 +120,7 @@ function presentacionSala(N) {
     if (!j) { window.__TE?.observar(s,null,0);if(partida||medidas||ultimoDibujo){partida=null;medidas=null;ultimoDibujo=null;reiniciarContacto();reiniciarPisadas();}return; }
     preparar(s);
     if (!partida) { partida = true; victoria = false; marcador = null; gol = -Infinity; reiniciarContacto(); }
-    const t=performance.now();
+    const t=performance.now();ultimoPartido=t;
     muestrearPisadas(s,j,t);
     let rojo=Number(j[N.golesRojo]),azul=Number(j[N.golesAzul]);
     // Si una actualización del cliente cambia los nombres internos del marcador,
@@ -631,6 +639,6 @@ function presentacionSala(N) {
     }catch{return null;}
   }
   function marcarPrincipal(c) { principal=c.canvas; }
-  window.__TP={ ajustar(v){if(!v?.pisadas&&aj.pisadas)reiniciarPisadas();if(!!v?.cacheCompacta!==!!aj.cacheCompacta||calidadTextura()!==(v?.calidadCancha==="baja"?.5:v?.calidadCancha==="media"?.75:1)){mosaicosPasto.clear();texturasPista.clear();}aj={...v};desactivada=false;}, observar,patada,golLocal,preparar,ocultarSegmento,redes,avatar,fondo,dibujar,arriba,principal:marcarPrincipal,gol:marcarGol, estado:()=>({marcador,victoria,gol,desactivada,pisadas:marcas.length}) };
+  window.__TP={ ajustar(v){if(!v?.pisadas&&aj.pisadas)reiniciarPisadas();if(!!v?.cacheCompacta!==!!aj.cacheCompacta||calidadTextura()!==(v?.calidadCancha==="baja"?.5:v?.calidadCancha==="media"?.75:1)){mosaicosPasto.clear();texturasPista.clear();}aj={...v};desactivada=false;}, observar,patada,golLocal,preparar,ocultarSegmento,redes,avatar,fondo,dibujar,arriba,avisoVictoria,principal:marcarPrincipal,gol:marcarGol, estado:()=>({marcador,victoria,gol,desactivada,pisadas:marcas.length}) };
 }
 module.exports = { presentacionSala };

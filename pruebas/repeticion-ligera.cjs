@@ -1,0 +1,14 @@
+const assert=require("node:assert/strict"),fs=require("node:fs"),{muestraCine,puntoCine}=require("../repeticion");
+const estadio={},m1={estadio,firmaReplay:"4:1:2"},m2={estadio,firmaReplay:"4:1:2"},m3={estadio,firmaReplay:"4:8:2"};
+const lista=[{t:100,molde:m1,d:[0,0,0,0]},{t:120,molde:m2,d:[0,0,20,10]},{t:140,molde:m3,d:[0,0,25,15]},{t:160,molde:m3,d:[0,0,900,900]}];
+assert.deepEqual(puntoCine(muestraCine(lista,10),2),[10,5]);
+assert.deepEqual(puntoCine(muestraCine(lista,30),2),[20,10]);
+assert.deepEqual(puntoCine(muestraCine(lista,50),2),[25,15]);
+assert.deepEqual(puntoCine(muestraCine(lista,200),2),[900,900]);
+const s=fs.readFileSync(require.resolve("../capa_sala"),"utf8");
+const f=s.slice(s.indexOf("async function repetir("),s.indexOf("// ---------- más cuadros"));
+assert.equal((f.match(/dibujarCuadro\(/g)||[]).length,1);
+assert(f.indexOf("dibujarCuadro(")<f.indexOf("for(;;)"));
+assert(!f.includes("guardia.estado().proteccion"));assert(f.includes("g.drawImage(fondo"));
+assert(f.includes("navigator.scheduling?.isInputPending?.()"));
+console.log("OK: interpolación real entre moldes compatibles, saltos y saques sin interpolar, fondo nativo una sola vez, sin bloqueo prolongado por protección.");

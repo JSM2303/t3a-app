@@ -167,3 +167,7 @@ Con **Sumarlo a la IA de T3A para todos** (prendido de entrada), cuando una tand
 (nada tuyo: un id al azar y números) a la página del club. Todas las noches GitHub (`integrar-ia.yml`) los prueba jugando
 contra la IA actual y, si ganan, arma el cerebro nuevo y publica la app: les llega a todos con la actualización.
 **Exportar** sigue estando para guardar el archivo a mano.
+
+### T3A 0.1.9
+- **Replay cinematográfico:** Ajustes → Cancha. Seguimiento virtual del balón y cámara lenta en la ventanita del gol. Puede cerrarse sin interrumpir el partido.
+- **Perfil competitivo local:** Perfiles → Perfil competitivo. Importa o crea un perfil, úsalo y juega encuentros completos; los puntos e historial se guardan en este equipo. Requiere las estadísticas locales activadas. No es una clasificación oficial ni online.

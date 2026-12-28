@@ -6,7 +6,9 @@ const fs=require("fs"),path=require("path");
 const ES_JUEGO = /^https:\/\/(www\.|html5\.)?haxball\.com\/[^?#]*\/game-min\.js(\?|$)/;
 
 // [nombre, qué hace (para Ajustes), función que recibe el texto y devuelve el texto cambiado o null si no encontró el patrón]
+const { tiempoCine,encuadreCine,muestraCine,puntoCine,resolucionReplay }=require("./repeticion");
 const { crearEstadisticas, estadisticasSala } = require("./estadisticas");
+const { reconocerVictoria }=require("./victoria");
 const { presentacionSala } = require("./presentacion");
 const { capaSala, encontrarNombres, CAPA_BASE, crearPlanificador, crearPlanificadorFluido,crearGuardianLatencia,resumirRuta } = require("./capa_sala"), { estadioSala, ESTADIO_BASE } = require("./estadio");
 
@@ -70,7 +72,7 @@ const PARCHES = [
       [/(\(a,b\)\{)(var c=window\.performance\.now\(\);let d=\(c-this\.[\w$]+\)\/1E3;)/, "$1window.__RC&&window.__RC.inicio(a,b,this);$2"],
       // la cancha ya está dibujada y todavía no los discos: va lo de abajo
       [/(this\.([\w$]+)\.lineWidth=)3;this\.([\w$]+)\(c\.([\w$]+)\);(this\.[\w$]+\(c\.[\w$]+\);)/,
-        (todo, pref, ctx, fondo, est, segs) => `${pref}window.__RC?window.__RC.lineas():3;window.__TP?window.__TP.fondo(this.${ctx},this,this.${fondo},c.${est}):this.${fondo}(c.${est});${segs}window.__RC&&window.__RC.abajo(this.${ctx},a);`],
+        (todo, pref, ctx, fondo, est, segs) => `${pref}window.__RC?window.__RC.lineas():3;window.__RC&&window.__RC.fondoReplay(this.${ctx},c.${est});window.__TP?window.__TP.fondo(this.${ctx},this,this.${fondo},c.${est}):this.${fondo}(c.${est});${segs}window.__RC&&window.__RC.abajo(this.${ctx},a);`],
       // el borde de los discos
       [/(this\.[\w$]+\.lineWidth=)2(;f=0;for\()/, "$1window.__RC?window.__RC.borde():2$2"],
       // terminó la cancha y sigue lo de la pantalla (pausa, goles): va lo de arriba
@@ -122,7 +124,7 @@ const PARCHES = [
     if(vt)N.tiempo=vt[1];  // para el marcador de los clips
     const exp = js.match(/([\w$]+)\(\)\{return JSON\.stringify\(this\.([\w$]+)\(\)\)\}\2\(\)\{if\(!this\.[\w$]+\)throw/);
     if (exp) N.exportar = exp[1];  // para guardar el mapa de la sala
-    return `(${presentacionSala})(${JSON.stringify(N)});(${estadisticasSala})(${JSON.stringify(N)},(${crearEstadisticas}));(${capaSala})(${JSON.stringify(N)},${JSON.stringify(CAPA_BASE)},(${crearPlanificador}),(${crearPlanificadorFluido}),(${crearGuardianLatencia}),(${resumirRuta}));(${estadioSala})(${JSON.stringify(N)},${JSON.stringify(ESTADIO_BASE)});\n${js}`;
+    return `(${presentacionSala})(${JSON.stringify(N)},(${reconocerVictoria}));(${estadisticasSala})(${JSON.stringify(N)},(${crearEstadisticas}));(${capaSala})(${JSON.stringify(N)},${JSON.stringify(CAPA_BASE)},(${crearPlanificador}),(${crearPlanificadorFluido}),(${crearGuardianLatencia}),(${resumirRuta}),(${tiempoCine}),(${encuadreCine}),(${muestraCine}),(${puntoCine}),(${resolucionReplay}));(${estadioSala})(${JSON.stringify(N)},${JSON.stringify(ESTADIO_BASE)});\n${js}`;
   }],
 ];
 

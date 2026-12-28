@@ -185,7 +185,9 @@ input[type=range]{accent-color:var(--rojo);width:100%}
 .fila-campos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 select.entrada{appearance:none;background:var(--negro) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%239b9ea6' fill='none' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 12px center}
 
-/* perfiles */
+/* perfil competitivo */
+.t3a-comp .comp-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.t3a-comp .comp-head h3{margin:0;font-size:19px}.t3a-comp .comp-head select{max-width:45%;min-width:105px}.comp-rango{display:flex;align-items:center;gap:14px;padding:16px;border:1px solid var(--borde);border-radius:12px;background:linear-gradient(115deg,#692b3442,var(--tarjeta2))}.comp-emblema{width:64px;height:72px;flex:none;display:grid;place-items:center;clip-path:polygon(50% 0,95% 22%,95% 70%,50% 100%,5% 70%,5% 22%);background:linear-gradient(150deg,#e2b47c,#754629);color:#121118;font-size:29px;font-weight:900}.comp-rango b{font-size:25px;display:block}.comp-rango .comp-puntos{margin-left:auto;text-align:right;font-variant-numeric:tabular-nums}.comp-progreso{height:7px;border-radius:6px;background:var(--tarjeta2);overflow:hidden;margin:9px 0 5px}.comp-progreso i{display:block;height:100%;background:#c63e4e;border-radius:6px}.comp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(93px,1fr));gap:7px;margin:13px 0}.comp-kpi{padding:9px;background:var(--tarjeta2);border:1px solid var(--borde);border-radius:9px}.comp-kpi b{display:block;font-size:21px;font-variant-numeric:tabular-nums}.comp-kpi small{color:var(--gris);font-size:11px}.comp-hist{max-height:260px;overflow:auto}.comp-partido{display:grid;grid-template-columns:32px minmax(0,1fr) 44px 54px;gap:8px;align-items:center;border-top:1px solid var(--borde);padding:8px 2px;font-size:12px}.comp-partido i{display:grid;place-items:center;width:26px;height:26px;border-radius:6px;font-style:normal;font-weight:800;background:#8a303b;color:#fff}.comp-partido i.v{background:#276647}.comp-partido b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.comp-partido small{display:block;color:var(--gris);font-size:11px}.comp-partido .delta{text-align:right;font-weight:700}.comp-partido .nota-partido{text-align:right;color:#cfa66a}
+ /* perfiles */
 .perfiles{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .perfiles li{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:var(--tarjeta);border:1.5px solid transparent;cursor:pointer}
 .perfiles li:hover{background:var(--tarjeta2)}
@@ -236,7 +238,10 @@ select.entrada{appearance:none;background:var(--negro) url("data:image/svg+xml,%
   .cats hr{display:none}
 }
 
-/* bienvenida (la primera vez que abrís la app) */
+/* Aviso de novedades por versión */
+#versionRiel{cursor:pointer}#versionRiel:hover{color:var(--blanco);text-decoration:underline}
+#novedades{z-index:21}.caja-novedades{width:min(640px,calc(100vw - 40px));max-height:88vh;overflow:auto;padding:28px;border-radius:18px;background:var(--fondo);border:1px solid var(--linea);box-shadow:0 24px 70px #000a}.novedad-cab{display:flex;justify-content:space-between;gap:12px;align-items:center;border-bottom:1px solid var(--linea);padding-bottom:15px}.novedad-cab h2{margin:5px 0 0;font:800 32px/1 var(--f-titulos)}.novedad-version{font-size:11px;font-weight:800;letter-spacing:1px;color:var(--rojo)}.novedad-lista{list-style:none;padding:0;margin:16px 0;display:grid;gap:8px}.novedad-lista li{padding:12px 14px;background:var(--tarjeta);border-left:3px solid var(--rojo);border-radius:7px}.novedad-lista b,.novedad-lista small{display:block}.novedad-lista small{font-size:13px;color:var(--gris);margin-top:4px}.novedad-hist{max-height:200px;overflow:auto;margin:8px 0}.novedad-hist details{padding:8px;border-bottom:1px solid var(--linea)}.novedad-hist summary{cursor:pointer;font-weight:600}.novedad-hist p{font-size:12px;color:var(--gris);margin:6px 0}
+ /* bienvenida (la primera vez que abrís la app) */
 .bienvenida{position:fixed;inset:0;z-index:19;display:grid;place-items:center;background:rgba(0,0,0,.66)}
 .bienvenida[hidden]{display:none}
 .caja-bien{position:relative;overflow:hidden;width:min(560px,calc(100vw - 40px));padding:30px 30px 24px;border-radius:18px;background:var(--fondo);border:1px solid var(--linea);box-shadow:0 30px 80px rgba(0,0,0,.6)}
@@ -404,7 +409,7 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
 <body>
 <nav class="riel" aria-label="T3A app">
   <button class="escudo" title="Inicio" aria-label="Ir al Inicio"><img src="recursos/logo.png" alt=""><b>T3A app</b></button>
-  <div class="version-riel" id="versionRiel" title="Versión de T3A app"></div>
+  <div class="version-riel" id="versionRiel" title="Ver novedades de T3A app" role="button" tabindex="0"></div>
   <button class="nav" data-panel="jugar" title="Jugar" aria-label="Jugar">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5l3.6 2.6-1.4 4.2H9.8L8.4 10.1z"/><path d="M12 3v4.5M20.5 9.5l-4.9.6M17.3 19.3l-3.1-5M6.7 19.3l3.1-5M3.5 9.5l4.9.6"/></svg><span class="txt">Jugar</span></button>
   <button class="nav" data-panel="perfiles" title="Perfiles" aria-label="Perfiles">
@@ -480,6 +485,14 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
   </div>
 </div>
 
+<div class="bienvenida" id="novedades" hidden>
+  <div class="caja-novedades" role="dialog" aria-modal="true" aria-labelledby="novTitulo">
+    <div class="novedad-cab"><div><span class="novedad-version" id="novVersion"></span><h2 id="novTitulo">Novedades</h2></div><button class="btn chico" id="novCerrar" aria-label="Cerrar novedades">×</button></div>
+    <ul class="novedad-lista" id="novLista"></ul>
+    <details><summary>Historial de versiones</summary><div class="novedad-hist" id="novHist"></div></details>
+    <div class="fila-btns" style="justify-content:flex-end;margin-top:18px"><button class="btn rojo" id="novListo">¡A jugar!</button></div>
+  </div>
+</div>
 <div class="bienvenida" id="bienvenida" hidden>
   <div class="caja-bien" role="dialog" aria-modal="true" aria-labelledby="bienTitulo">
     <h2 id="bienTitulo">Bienvenido a T3A app</h2>
@@ -549,6 +562,10 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
       <div class="fila-btns" style="margin-top:10px">
         <button class="btn" id="crearPerfil"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Crear perfil</button>
         <button class="btn" id="importarPerfil">Traer el de Haxball</button>
+      </div>
+      <div class="tarjeta t3a-comp" id="perfilCompetitivo" style="margin-top:16px">
+        <div class="comp-head"><h3>Perfil competitivo</h3><select class="entrada" id="compPerfil" aria-label="Seleccionar perfil competitivo"></select></div>
+        <div id="compDatos"><p class="nota">Selecciona un perfil para ver su rendimiento.</p></div>
       </div>
       <p class="nota" id="avisoPerfil" style="margin:10px 0 0" hidden></p>
       <div class="editor-perfil" id="editorPerfil" hidden>
@@ -751,10 +768,16 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
           <span class="switch"><input type="checkbox" id="optPirotecnia"><span></span></span></label>
         <label class="opcion"><span class="txt"><b>Repetición del gol</b><small>Con cada gol, una ventanita arriba a la derecha repite los últimos 5 segundos.</small></span>
           <span class="switch"><input type="checkbox" id="optRepe"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Repetición cinematográfica</b><small>Zoom suave con seguimiento del balón y presentación T3A. Requiere repetición de gol.</small></span>
+          <span class="switch"><input type="checkbox" id="optRepeCine"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Cámara lenta en la repetición</b><small>El tramo final se muestra a 0,55×, sin modificar el partido real.</small></span>
+          <span class="switch"><input type="checkbox" id="optRepeLenta"><span></span></span></label>
         <label class="opcion"><span class="txt"><b>Estadísticas del partido</b><small>Registro local de goles, pases, posesión y mapa de calor. Disponible en la barra de sala.</small></span>
           <span class="switch"><input type="checkbox" id="optEstadisticas"><span></span></span></label>
         <label class="opcion"><span class="txt"><b>MVP del partido</b><small>Tarjeta del jugador destacado al terminar un partido con ganador. Requiere estadísticas.</small></span>
           <span class="switch"><input type="checkbox" id="optMvp"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Perfil competitivo</b><small>Guarda el rendimiento de partidos completos en el perfil activo. Requiere estadísticas locales.</small></span>
+          <span class="switch"><input type="checkbox" id="optCompetitivo"><span></span></span></label>
         <label class="opcion"><span class="txt"><b>Barra de la sala</b><small>Arriba a la derecha adentro de la sala: menú, grabar, clip, entrenar, perfiles y ajustes. En el lobby, apretá Shift para dar admin, kickear o banear.</small></span>
           <span class="switch"><input type="checkbox" id="optBarraSala"><span></span></span></label>
       </div>
@@ -1347,6 +1370,8 @@ function pintarAjustes() {
   $("optDiscord").checked = aj.discordPresencia; $("optSalaDiscord").checked = aj.discordMostrarSala; $("optUnirseDiscord").checked = aj.discordUnirse === true; $("optUnirseDiscord").disabled = $("optSalaDiscord").disabled = !aj.discordPresencia; $("unirseNota").hidden = !(aj.discordUnirse && aj.parchesJuego === false);
   if (document.activeElement !== $("optAppId")) $("optAppId").value = aj.discordAppId || "";
   $("optFuegos").checked = aj.fuegosBienvenida; $("optFestejo").checked = aj.festejoGol;
+  $("optRepeCine").checked=aj.repeticionCine!==false;$("optRepeLenta").checked=aj.repeticionLenta!==false;$("optCompetitivo").checked=aj.perfilCompetitivo!==false;
+  $("optRepeCine").disabled=aj.repeticionGol===false;$("optRepeLenta").disabled=aj.repeticionGol===false||aj.repeticionCine===false;$("optCompetitivo").disabled=aj.estadisticas===false;
   $("optEstadisticas").checked = aj.estadisticas !== false; $("optMvp").checked = aj.mvpPartido !== false;
   $("optVictoria").checked = aj.festejoVictoria !== false;
   $("optPirotecnia").checked = aj.pirotecnia !== false; $("optPirotecnia").disabled = !aj.festejoGol && aj.festejoVictoria === false;
@@ -1428,6 +1453,9 @@ $("optAnuncios").onchange = (e) => guardar({ sinAnuncios: e.target.checked });
 document.querySelectorAll("#escala .chip").forEach((b) => (b.onclick = () => guardar({ escala: Number(b.dataset.escala) })));
 $("optPirotecnia").onchange = (e) => guardar({ pirotecnia: e.target.checked });
 $("optFuegos").onchange = (e) => guardar({ fuegosBienvenida: e.target.checked });
+$("optRepeCine").onchange=e=>guardar({repeticionCine:e.target.checked});
+$("optRepeLenta").onchange=e=>guardar({repeticionLenta:e.target.checked});
+$("optCompetitivo").onchange=e=>guardar({perfilCompetitivo:e.target.checked});
 $("optEstadisticas").onchange = e => guardar({estadisticas:e.target.checked});
 $("optMvp").onchange = e => guardar({mvpPartido:e.target.checked});
 $("optVictoria").onchange = (e) => guardar({ festejoVictoria: e.target.checked });
@@ -1602,6 +1630,7 @@ function cerrarCartelAct(respuesta) {
   cartelVisible = false;
   $("cartelAct").hidden = true;
   river.responderActualizacion(respuesta);
+  if(respuesta!=="ahora")setTimeout(()=>mostrarNovedades(),150);
 }
 $("cartelActAhora").onclick = () => {
   cartelInstalando = true;
@@ -1780,6 +1809,29 @@ let paises = [], perfilEditado = null, claveEditada = null, claveVisibleP = fals
 const perfilesDe = () => aj.perfiles || [];
 function avisoPerfil(t, mal) { const a = $("avisoPerfil"); a.hidden = !t; a.textContent = t || ""; a.style.color = mal ? "#ff6b73" : ""; }
 function nombrePais(c) { return c === "auto" ? "Bandera automática" : (paises.find((p) => p[0] === c)?.[1] || c.toUpperCase()); }
+let compConsulta=0,compSeleccion=null;
+async function pintarCompetitivo(){
+  const lista=perfilesDe(),select=$("compPerfil"),cont=$("compDatos"),turno=++compConsulta;
+  if(!lista.length){select.hidden=true;cont.innerHTML='<p class="nota">Crea o importa un perfil y actívalo para registrar tus partidos.</p>';return;}
+  select.hidden=false;
+  const id=lista.some(p=>p.id===compSeleccion)?compSeleccion:(aj.perfilActivo||lista[0].id);
+  select.innerHTML=lista.map(p=>`<option value="${esc(p.id)}">${esc(p.nombre)}${p.id===aj.perfilActivo?" · activo":""}</option>`).join("");
+  select.value=lista.some(p=>p.id===id)?id:lista[0].id;
+  try{
+    const r=await river.competitivo(select.value);if(turno!==compConsulta||!r)return;
+    const colores={"Bronce":"#b47847","Plata":"#c4d3df","Oro":"#e4b952","Platino":"#76cfca","Diamante":"#8da8f7","Aguja Élite":"#e66b7b"};
+    const tono=colores[r.rango]||colores.Bronce,progreso=r.meta?Math.max(0,Math.min(100,100*(r.puntos-r.desde)/(r.meta-r.desde))):100;
+    const kpis=[["Partidos",r.partidos],["Victorias",r.victorias],["Derrotas",r.derrotas],["Win rate",r.victoriasPct+"%"],["Goles",r.goles],["Asistencias",r.asistencias],["Atajadas",r.partidosAtajadas?r.atajadas:"—"],["MVP",r.mvps],["Nota media",r.notaMedia===null?"—":r.notaMedia.toFixed(1)],["Precisión",r.pasesPct===null?"—":r.pasesPct+"%"],["Racha",r.racha>0?r.racha+" V":r.racha<0?-r.racha+" D":"—"],["Mejor racha",r.mejorRacha]];
+    const hist=r.historial.map(m=>`<div class="comp-partido"><i class="${m.resultado==="V"?"v":""}">${m.resultado}</i><div><b title="${esc(m.sala)}">${esc(m.sala)} · ${m.rojo}–${m.azul}</b><small>${new Date(m.fecha).toLocaleDateString("es-CL")} · ${m.goles}G / ${m.asistencias}A${m.mvp?" · MVP":""}</small></div><span class="nota-partido">${m.nota.toFixed(1)}</span><span class="delta" style="color:${m.delta>=0?"#55bd87":"#ee7884"}">${m.delta>=0?"+":""}${m.delta} P</span></div>`).join("");
+    cont.innerHTML=`<div class="comp-rango"><span class="comp-emblema" style="background:linear-gradient(145deg,#f3e9d5,${tono})">Ⅲ</span><div><small class="nota">RANGO LOCAL</small><b style="color:${tono}">${esc(r.rango)}</b><small class="nota">${r.siguiente?"Siguiente: "+esc(r.siguiente):"Rango máximo"}</small></div><div class="comp-puntos"><b>${r.puntos}</b><small class="nota">PUNTOS</small></div></div>
+    <div class="comp-progreso"><i style="width:${progreso}%;background:${tono}"></i></div><small class="nota">${r.meta?r.puntos+" / "+r.meta+" puntos":"Rango máximo alcanzado"}</small>
+    <div class="comp-grid">${kpis.map(([k,v])=>`<div class="comp-kpi"><b>${esc(v)}</b><small>${esc(k)}</small></div>`).join("")}</div>
+    <h3 style="margin:12px 0 8px">Últimos partidos</h3><div class="comp-hist">${hist||'<p class="nota">Aún no hay partidos completos registrados.</p>'}</div>
+    <p class="nota" style="margin:12px 0 0">Progresión personal, no ranking oficial. Victoria +25, derrota −15, MVP +5. Registra partidos completos con el perfil activo desde el inicio, sin cambiar de equipo y jugando al menos la mitad. Las estadísticas son estimaciones locales.</p>${aj.perfilCompetitivo===false||aj.estadisticas===false?'<p class="nota">El registro está desactivado en Ajustes → Cancha.</p>':""}`;
+  }catch{if(turno===compConsulta)cont.textContent="No se pudo leer el historial local.";}
+}
+$("compPerfil").onchange=e=>{compSeleccion=e.target.value;pintarCompetitivo();};
+river.alCompetitivo(()=>{if(abierta==="perfiles")pintarCompetitivo();});
 function pintarPerfiles() {
   const lista = perfilesDe();
   $("listaPerfiles").innerHTML = lista.length ? lista.map((p) => `<li data-perfil="${esc(p.id)}" class="${perfilEditado?.id === p.id ? "elegido" : ""}">
@@ -1788,6 +1840,7 @@ function pintarPerfiles() {
       ${aj.perfilActivo === p.id ? '<span class="activo">ACTIVO</span>' : ""}</li>`).join("")
     : '<li class="vacia"><span class="nota">Todavía no tenés perfiles. Traé el que ya usás en Haxball o creá uno nuevo.</span></li>';
   $("importarPerfil").hidden = lista.length > 0;
+  if(abierta==="perfiles")pintarCompetitivo();
 }
 function pintarClaveP() {
   $("pClave").textContent = !claveEditada ? "Sin clave propia (usa la de Haxball)" : claveVisibleP ? claveEditada : "•".repeat(22);
@@ -1865,6 +1918,31 @@ document.querySelectorAll("#conexionModo .chip").forEach((b) => (b.onclick = () 
 document.querySelectorAll("#fpsModo .chip").forEach((b) => (b.onclick = () => guardar({ fps: Number(b.dataset.fps) })));
 $("optProtegerLatencia").onchange=e=>guardar({protegerLatencia:e.target.checked});
 
+/* Aviso de novedades: una vez al instalar cada versión y acceso desde el número de versión. */
+let novDatos=null,novAbierto=false;
+async function mostrarNovedades(forzar=false){
+  if(novAbierto)return;
+  try{
+    novDatos=novDatos||await river.novedades();
+    if(!novDatos||(!forzar&&(aj.novedadesVistas===novDatos.id)))return;
+    if(!$("bienvenida").hidden||cartelVisible)return;
+    $("novVersion").textContent="T3A APP · v"+novDatos.version;
+    $("novTitulo").textContent=novDatos.titulo;
+    $("novLista").innerHTML=novDatos.cambios.map(([t,d])=>`<li><b>${esc(t)}</b><small>${esc(d)}</small></li>`).join("")||'<li>No hay notas disponibles para esta versión.</li>';
+    $("novHist").innerHTML=novDatos.historial.filter(h=>h.version!==novDatos.version).map(h=>`<details><summary>v${esc(h.version)} · ${esc(h.titulo)}</summary>${h.cambios.map(([t,d])=>`<p><b>${esc(t)}</b> · ${esc(d)}</p>`).join("")}</details>`).join("");
+    novAbierto=true;$("novedades").hidden=false;river.panel(true);$("novListo").focus();
+  }catch{}
+}
+function cerrarNovedades(){
+  if(!novAbierto)return;
+  novAbierto=false;$("novedades").hidden=true;
+  if(novDatos)guardar({novedadesVistas:novDatos.id});
+  river.panel(!!abierta||!!(window.inicioAbierto&&window.inicioAbierto()));
+}
+$("novListo").onclick=$("novCerrar").onclick=cerrarNovedades;
+$("versionRiel").onclick=()=>mostrarNovedades(true);
+$("versionRiel").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();mostrarNovedades(true);}};
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&novAbierto){e.stopImmediatePropagation();cerrarNovedades();}},true);
 /* ---------- bienvenida: una sola vez, para el que abre la app por primera vez ---------- */
 function mostrarBienvenida() {
   $("bienvenida").hidden = false; river.panel(true);
@@ -1874,6 +1952,7 @@ function cerrarBienvenida(despues) {
   $("bienvenida").hidden = true;
   guardar({ bienvenidaVista: true });
   if (despues) abrir(despues); else river.panel(!!(window.inicioAbierto && window.inicioAbierto()));
+  mostrarNovedades();
 }
 $("bienPerfil").onclick = () => cerrarBienvenida("perfiles");
 $("bienJugar").onclick = () => cerrarBienvenida(null);
@@ -1885,7 +1964,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("bien
   river.alAbrirPanel((nombre) => { if (abierta !== nombre) abrir(nombre, ["ajustes","perfiles"].includes(nombre)?"der":"izq"); else river.panel(true); });
   pintarAjustes();
   prepararPerfiles();
-  if (!aj.bienvenidaVista) mostrarBienvenida();
+  if (!aj.bienvenidaVista) mostrarBienvenida();else mostrarNovedades();
   pintarDiscord(await river.estadoDiscord());
   pintarProximo(); setInterval(pintarProximo, 5 * 60 * 1000);
 })();

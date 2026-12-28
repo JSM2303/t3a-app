@@ -15,7 +15,7 @@ const SECCIONES = {
   general: { app: { tema: uno("noche", "noche", "carbon", "claro", "rojo"), colorTema: { def: "", vale: (v) => v === "" || /^#[0-9a-f]{6}$/i.test(v) }, fuente: uno("condensada", "condensada", "rivercamp", "barlow", "sistema", "propia"),
     fuenteEn: objeto({ menu: true, titulos: true, cancha: true }, ["menu", "titulos", "cancha"]), sinAnuncios: si(true), avisosPartido: si(true),
     arrancarConWindows: si(false), abrirEnInicio: si(true), parchesJuego: si(true), salirSinConfirmar: si(false) } },
-  cancha: { app: { fotosCancha: si(true), fuegosBienvenida: si(true), festejoGol: si(true), pirotecnia: si(true), repeticionGol: si(true), barraSala: si(true), estadisticas:si(true),mvpPartido:si(true),
+  cancha: { app: { fotosCancha: si(true), fuegosBienvenida: si(true), festejoGol: si(true), pirotecnia: si(true), repeticionGol: si(true), barraSala: si(true), estadisticas:si(true),mvpPartido:si(true),repeticionCine:si(true),repeticionLenta:si(true),perfilCompetitivo:si(true),
     capa: objeto({}), limitesSala: uno("clasico", "clasico", "tarjetas") } },
   estadio: { app: {} },
   marcador: { app: {} },

@@ -185,7 +185,7 @@ function resumirRuta(datos){
     tipo:suyo.candidateType||null,ms:Number.isFinite(par.currentRoundTripTime)?Math.round(par.currentRoundTripTime*1000):null};
 }
 
-function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuardianLatencia, resumirRuta) {
+function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuardianLatencia, resumirRuta, tiempoCine, encuadreCine, muestraCine, puntoCine, resolucionReplay) {
   "use strict";
   if (window.__RC) return;
   let aj = { ...BASE }, fallas = 0;
@@ -280,7 +280,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     if (dibujador === aparte) { window.__TP?.preparar(s); return; }  // sólo geometría, no el estado del partido
     enPantalla = dibujador;
     if(aj.medirDibujo===true&&s[N.juego])dibujoInicio=performance.now();else if(dibujoN||dibujoInicio!==null||document.documentElement.dataset.t3aDibujo)limpiarMedicion();
-    if (yo !== miId) { yo = miId; document.documentElement.dataset.rvYo = miId; }  // para el VOS de la lista: hay quien juega con tu mismo nick
+    if (yo !== miId) { yo = miId; window.__TE?.identidad(miId);document.documentElement.dataset.rvYo = miId; }  // para el VOS de la lista: hay quien juega con tu mismo nick
     if (aj.graba) guardarCuadro(s, dibujador);
     const juego = s[N.juego];
     if(juego&&!document.hidden)guardia.latido();else guardia.parar();
@@ -350,7 +350,14 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   // debajo de los discos, con las coordenadas de la cancha
   const abajo = cuidado((c, s) => {
     if(!dibujandoAparte) contextoReal=c;
-    if (dibujandoAparte) { window.__TP?.redes(c,s); return; }
+    if (dibujandoAparte) {
+      window.__TP?.redes(c,s);
+      if(cineActivo){
+        matrizAparte=c.getTransform();
+        if(fondoCine){fondoCine.getContext("2d").drawImage(c.canvas,0,0);fondoDisponible=true;}
+      }
+      return;
+    }
     if (window.__RE) window.__RE.dibujar(c, s);
     window.__TP?.dibujar(c, s);  // el estadio (estadio.js)
     const pelota = pelotaDe(s), r = pelota[N.radio];
@@ -549,7 +556,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   // zoom). El video se dibuja recién cuando hace falta, con el mismo dibujador de Haxball y la misma cámara.
   let SEGUNDOS = 38;  // lo que dura un clip y un poco más (el del gol se arma cuando termina la repetición)
   const CADA = 1000 / 60 - 1.5;
-  let cuadros = [], molde = null, aparte = null, dibujandoAparte = false, vueltaAparte = false, principal = null, armando = false;
+  let cuadros = [], molde = null, aparte = null, dibujandoAparte = false, vueltaAparte = false, principal = null, armando = false, registroEnJuego=false, relojGrabado=null,cineActivo=false,matrizAparte=null,fondoCine=null,fondoDisponible=false;
 
   const conProto = (o, cambios) => Object.assign(Object.create(Object.getPrototypeOf(o)), o, cambios);
   function armarMolde(s, dib) {
@@ -561,7 +568,8 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     });
     const jugadores = s[N.jugadores].map((j) => conProto(j, { [N.disco]: j[N.disco] ? mapa.get(j[N.disco]) || null : null }));
     const lienzo = lienzoDe(dib);
-    return { t: performance.now(), discos, jugadores, activos: jugadores.filter((j) => j[N.disco]), vuelta: dadoVuelta, estadio: juego[N.estadio],
+    const firmaReplay=discos.length+":"+jugadores.map(j=>j[N.id]+":"+discos.indexOf(j[N.disco])).join("|");
+    return { t: performance.now(), discos, jugadores,firmaReplay, activos: jugadores.filter((j) => j[N.disco]), vuelta: dadoVuelta, estadio: juego[N.estadio],
              w: lienzo.width, h: lienzo.height, zoom: dib[N.zoom], alto: dib[N.alto], escala: dib[N.escala],
              sala: conProto(s, { [N.jugadores]: jugadores, [N.juego]: conProto(juego, { [N.fisica]: conProto(fis, { [N.discos]: discos }) }) }) };
   }
@@ -569,7 +577,12 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
 
   function guardarCuadro(s, dib) {
     const juego = s[N.juego], t = performance.now(), ult = cuadros[cuadros.length - 1];
-    if (juego == null || !dib || (ult && t - ult.t < CADA)) return;
+    if(juego==null){registroEnJuego=false;return;}
+    const reloj=Number(juego[N.tiempo]);
+    if(!registroEnJuego||(Number.isFinite(reloj)&&Number.isFinite(relojGrabado)&&reloj<relojGrabado-1)){
+      cuadros=[];molde=null;registroEnJuego=true;
+    }else if(!dib||(ult&&t-ult.t<CADA))return;
+    if(!dib)return;relojGrabado=reloj;
     principal = dib;
     const discos = juego[N.fisica][N.discos], jugs = s[N.jugadores], lienzo = lienzoDe(dib);
     let activos = 0;
@@ -679,17 +692,113 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   }
 
   // la repetición del gol: los últimos segundos, dibujados en el lienzo que puso la app
-  async function repetir(selector, seg) {
-    const destino = document.querySelector(selector), lista = elegir(seg, 30);
-    if (!destino || lista.length < 30) return false;
-    const m = lista[lista.length - 1].molde, w = 480, h = Math.round((480 * m.h) / m.w);
-    destino.width = w; destino.height = h;
-    const g = destino.getContext("2d"), t0 = performance.now();
-    for (let i = 0; i < lista.length && destino.isConnected; i = Math.max(i + 1, Math.floor((performance.now() - t0) / (1000 / 30)))) {
-      if (!armando) g.drawImage(dibujarCuadro(lista[i], w, h), 0, 0);
-      await esperar(Math.max(4, t0 + (i + 1) * (1000 / 30) - performance.now()));
+  // En el replay se dibuja el fondo nativo UNA vez, sin cambiar la cámara del partido.
+  function fondoReplay(c,est){
+    if(!dibujandoAparte||!cineActivo)return;
+    const X=Number(est?.[N.limiteX]),Y=Number(est?.[N.limiteY]);
+    if(!(X>0&&Y>0))return;
+    const w=c.canvas.width,h=c.canvas.height,k=Math.min(w/(2*X+12),h/(2*Y+12));
+    c.setTransform(vueltaAparte?-k:k,0,0,k,w/2,h/2);
+  }
+  function spritesReplay(dib,lista){
+    const fotos=new Map(),nombres=new Map();
+    const jugadores=lista[lista.length-1].molde.activos;
+    for(const j of jugadores){
+      const id=j[N.id];
+      for(const m of Object.values(dib||{})){
+        if(!(m instanceof Map))continue;
+        const h=m.get(id);if(!h)continue;
+        const l=Object.values(h).map(x=>x?.canvas).filter(x=>x?.width===64&&x.height===64);
+        if(l.length!==1)continue;
+        const c=document.createElement("canvas");c.width=c.height=256;
+        try{
+          const g=c.getContext("2d"),original=l[0],hd=original.__t3aFotoHD,txt=original.__t3aTextoHD;
+          g.imageSmoothingEnabled=true;g.imageSmoothingQuality="high";
+          g.beginPath();g.arc(128,128,126,0,Math.PI*2);g.clip();
+          if(hd?.foto?.naturalWidth&&hd.base){
+            g.drawImage(hd.base,0,0,256,256);g.save();g.beginPath();g.arc(128,128,104,0,Math.PI*2);g.clip();
+            const f=hd.foto,lado=Math.min(f.naturalWidth,f.naturalHeight);
+            g.drawImage(f,(f.naturalWidth-lado)/2,(f.naturalHeight-lado)/2,lado,lado,24,24,208,208);g.restore();
+          }else if(txt?.base&&txt.m){
+            g.drawImage(txt.base,0,0,256,256);g.save();g.scale(4,4);
+            g.transform(txt.m.a,txt.m.b,txt.m.c,txt.m.d,txt.m.e,txt.m.f);
+            g.font=txt.font;g.textAlign=txt.align;g.textBaseline=txt.baseline;g.fillStyle=txt.fill;g.globalAlpha=txt.alpha;
+            g.fillText(txt.texto,...txt.args);g.restore();
+          }else g.drawImage(original.__t3aFoto||original,0,0,256,256);
+          fotos.set(id,c);
+        }catch{}
+        break;
+      }
+      const n=document.createElement("canvas");n.width=432;n.height=60;
+      const g=n.getContext("2d");g.font="600 36px Arial";g.textAlign="center";g.textBaseline="middle";g.fillStyle="#fff";g.strokeStyle="#151515";g.lineWidth=6;const nombre=String(j[N.nombre]||"").slice(0,22);g.strokeText(nombre,216,30,420);g.fillText(nombre,216,30,420);nombres.set(id,n);
     }
-    return true;
+    return {fotos,nombres};
+  }
+  async function repetir(selector, seg, op={}){
+    const destino=document.querySelector(selector);
+    if(!destino||!principal||!cuadros.length)return false;
+    const fin=cuadros[cuadros.length-1].t;
+    const lista=cuadros.filter(c=>c.t>=fin-seg*1000&&c.molde.estadio===cuadros[cuadros.length-1].molde.estadio);
+    if(lista.length<12||fin-lista[0].t<700||performance.now()-fin>2400)return false;
+    const cine=op.cine===true&&typeof muestraCine==="function",lenta=op.lenta!==false;
+    const m=lista[lista.length-1].molde;
+    const {w,h,bw,bh}=resolucionReplay(destino.getBoundingClientRect().width,window.devicePixelRatio,m.h/m.w,cine);
+    destino.width=w;destino.height=h;
+    const g=destino.getContext("2d");g.imageSmoothingEnabled=true;g.imageSmoothingQuality="medium";
+    let M=null;fondoCine=document.createElement("canvas");fondoCine.width=bw;fondoCine.height=bh;fondoDisponible=false;
+    const fondo=fondoCine;
+    // Un único fotograma nativo para capturar cancha, líneas y redes. El resto son sprites.
+    try{
+      cineActivo=true;matrizAparte=null;dibujarCuadro(lista[lista.length-1],bw,bh);M=matrizAparte;
+    }finally{cineActivo=false;fondoCine=null;}
+    if(!fondoDisponible||!M)return false;
+    const {fotos,nombres}=spritesReplay(principal,lista),descriptores=new WeakMap();
+    function discosDe(molde){
+      if(descriptores.has(molde))return descriptores.get(molde);
+      const js=new Map(molde.jugadores.filter(j=>j[N.disco]).map(j=>[j[N.disco],j]));
+      const ds=molde.discos.map((d,i)=>{
+        const j=js.get(d),id=j?.[N.id],r=d[N.radio];
+        return {i:2+i*2,r:Number(r),color:color(j?j[N.equipo]?.[N.color]:d[N.color]),visible:Number.isFinite(r)&&r>0&&(j||d[N.color]!==-1),foto:fotos.get(id),nombre:j?nombres.get(id):null,balon:i===0};
+      });descriptores.set(molde,ds);return ds;
+    }
+    const duracion=fin-lista[0].t,total=cine?tiempoCine(0,duracion,lenta).total:duracion;
+    destino.dataset.duracion=String(Math.round(total));destino.dataset.fase="normal";
+    const t0=performance.now();let anterior=null,ultimo=-Infinity,cuadrosDibujados=0;
+    const paso=1000/30;
+    for(;;){
+      if(!destino.isConnected||document.hidden||!aj.graba)return false;
+      const ahora=performance.now(),ms=Math.min(total,ahora-t0);
+      if(ahora-ultimo<paso-2&&ms<total){await esperar(Math.max(4,paso-(ahora-ultimo)));continue;}
+      // No congelar durante toda la ventana de protección. Sólo ceder si hay entrada pendiente.
+      if(navigator.scheduling?.isInputPending?.()&&ms<total){await esperar(8);continue;}
+      ultimo=ahora;const f=cine?tiempoCine(ms,duracion,lenta):{instante:ms,lenta:false};
+      const muestra=muestraCine(lista,f.instante),ds=discosDe(muestra.x.molde);
+      // Recortar sólo el fondo HD y dibujar las fichas directamente a la resolución
+      // de salida: evita ampliar toda una escena de píxeles y una copia adicional.
+      let corte={x:0,y:0,w:bw,h:bh};
+      if(cine){
+        const [x,y]=puntoCine(muestra,2),px=M.a*x+M.c*y+M.e,py=M.b*x+M.d*y+M.f;
+        corte=anterior=encuadreCine(bw,bh,px,py,f.instante/Math.max(1,duracion),anterior);
+      }
+      const sx=w/corte.w,sy=h/corte.h,k=Math.hypot(M.a,M.b)*sx,etiqueta=w/480*(corte.zoom||1);
+      g.drawImage(fondo,corte.x,corte.y,corte.w,corte.h,0,0,w,h);
+      for(const d of ds){
+        if(!d.visible)continue;
+        const [x,y]=puntoCine(muestra,d.i);
+        const px=(M.a*x+M.c*y+M.e-corte.x)*sx,py=(M.b*x+M.d*y+M.f-corte.y)*sy,r=Math.max(1,d.r*k);
+        if(!Number.isFinite(px+py+r)||px<-r||px>w+r||py<-r||py>h+r)continue;
+        if(d.foto)g.drawImage(d.foto,px-r,py-r,r*2,r*2);
+        else if(d.balon&&aj.pelota!=="no"&&(esfera?.length||dibujoPelota)){g.drawImage(esfera?.[0]||dibujoPelota,px-r,py-r,r*2,r*2);}
+        else{g.beginPath();g.arc(px,py,r,0,Math.PI*2);g.fillStyle=d.color;g.fill();g.lineWidth=Math.max(1,etiqueta);g.strokeStyle="#171717";g.stroke();}
+        if(d.nombre&&r>=3*w/480)g.drawImage(d.nombre,px-36*etiqueta,py+r+.5*etiqueta,72*etiqueta,10*etiqueta);
+      }
+      if(cine){const banda=Math.round(h*.055);g.fillStyle="#080a0e";g.fillRect(0,0,w,banda);g.fillRect(0,h-banda,w,banda);}
+      cuadrosDibujados++;
+      if(destino.dataset.fase!==(f.lenta?"lenta":"normal"))destino.dataset.fase=f.lenta?"lenta":"normal";
+      if(ms>=total)break;
+      await esperar(Math.max(4,paso-(performance.now()-ahora)));
+    }
+    return cuadrosDibujados>0;
   }
 
   // ---------- más cuadros que los del monitor ----------
@@ -796,6 +905,8 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
 
   window.__RC = {
     inicio, abajo, arriba, cuadro, cancelar, rapido, clip, repetir, red, espejo, entrada, pateo, camiseta, mapa,
+    fondoReplay,
+    repite:()=>aj.graba&&fallas<3,
     graba: () => aj.graba && fallas < 3 && typeof VideoEncoder !== "undefined",
     sinHalo: () => aj.halo && fallas < 3 && !dibujandoAparte,
     lineas: () => aj.lineas, borde: () => aj.borde, flechas: () => aj.flechas,
@@ -808,7 +919,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
       if(v.medirDibujo!==true&&aj.medirDibujo===true)limpiarMedicion();
       const pelotaAnterior=[aj.pelota,aj.pelColor,aj.pelColor2,aj.pelFoto].join("|");
       if(cambiaFPS){frenado=false;tarde=[];pausaHasta=0;fpsDesde=0;fpsReal=0;delete document.documentElement.dataset.t3aFpsReal;}
-      if (!v.graba) { cuadros = []; molde = null; aparte = null; }
+      if (!v.graba) { cuadros = []; molde = null; aparte = null;registroEnJuego=false; }
       aj = { ...v,
         toque: ["no", "aro", "cartel", "ambos"].includes(v.toque) ? v.toque : "no",
         toquePos: /^(arriba|abajo)(-izq|-der)?$/.test(v.toquePos) ? v.toquePos : BASE.toquePos,

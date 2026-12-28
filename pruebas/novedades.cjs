@@ -1,0 +1,5 @@
+const assert=require("node:assert/strict"),{obtenerNovedades}=require("../novedades"),fs=require("node:fs");
+const n=obtenerNovedades("0.1.9");assert.equal(n.id,"0.1.9-r3");assert(n.cambios.length>=3);assert(n.historial.some(x=>x.version==="0.1.8"));
+assert.equal(obtenerNovedades("0.1.8").id,"0.1.8");assert.equal(obtenerNovedades("1.0.0").cambios.length,0);
+const s=fs.readFileSync("interfaz.html","utf8");assert(s.includes("aj.novedadesVistas===novDatos.id"));assert(s.includes("guardar({novedadesVistas:novDatos.id})"));assert(s.includes("mostrarNovedades(true)"));
+console.log("OK: notas por versión y revisión, historial, memoria del aviso y reapertura manual.");

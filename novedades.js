@@ -1,0 +1,30 @@
+// Historial propio de T3A. Agregar una entrada por versión antes de publicar la nueva build.
+const novedades={
+  "0.1.2":{titulo:"Grabaciones y estabilidad",cambios:[["Grabaciones","Guardado local y subida manual."],["Bot","Separación del control local."]]},
+  "0.1.3":{titulo:"Una cancha con identidad",cambios:[["Estadio","Gradas, redes y sombras de fichas."],["Festejos","Efectos de gol y victoria."]]},
+  "0.1.4":{titulo:"Más realismo",cambios:[["Gol","Tarjetas con avatar y goles del encuentro."],["Superficies","Pasto realista y estadio configurable."]]},
+  "0.1.5":{titulo:"Fluidez",cambios:[["Rendimiento","Mejoras en FPS y latencia local."],["Ambiente","Movimiento de gradas y exterior del estadio."]]},
+  "0.1.6":{titulo:"GO3L",cambios:[["Marcador","Diseños y animación de tres agujas."],["Estadios","Opciones de cancha, pisadas y arcos."]]},
+  "0.1.7":{titulo:"Personalización",cambios:[["Pelota","Balón 3D y textura personalizable."],["Video y sonido","Opciones de rendimiento, hinchada y controles de presentación."]]},
+  "0.1.8":{titulo:"Estadísticas y MVP",cambios:[["Estadísticas","Goles, asistencias, posesión, pases y mapa de calor."],["MVP","Tarjeta del jugador destacado."]]},
+  "0.1.9":{revision:"r3",titulo:"Replay y perfil competitivo",cambios:[["Repetición optimizada","Cámara lenta interpolada, fondo de alta resolución, avatares HD y zoom nítido sin redibujar la cancha completa."],["MVP en salas públicas","Más señales de victoria y MVP local en cierres por bot, sin puntos si no hay victoria confirmada."],["Perfil competitivo","Rangos, puntos e historial personal guardados localmente."],["Novedades","Este recuadro aparecerá al instalar una nueva versión."]]}
+};
+function notasArchivo(version){
+  if(!/^\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?$/i.test(version))return null;
+  try{
+    const texto=require("fs").readFileSync(require("path").join(__dirname,"CAMBIOS-"+version+".md"),"utf8");
+    const titulo=(texto.match(/^# (.+)$/m)?.[1]||"Novedades de T3A").replace(/[*`]/g,"");
+    let seccion="Cambios",cambios=[];
+    for(const linea of texto.split(/\r?\n/)){
+      if(/^##+ /.test(linea)){seccion=linea.replace(/^#+ /,"").replace(/[*`]/g,"");continue;}
+      if(/^- /.test(linea)&&!/validaci|pruebas|pendiente/i.test(seccion))cambios.push([seccion,linea.slice(2).replace(/[*`]/g,"").slice(0,380)]);
+      if(cambios.length>=8)break;
+    }
+    return {titulo,cambios};
+  }catch{return null;}
+}
+function obtenerNovedades(version){
+  const actual=novedades[version]||notasArchivo(version)||{titulo:"T3A app",cambios:[]};
+  return {version,id:version+(actual.revision?"-"+actual.revision:""),...actual,historial:Object.entries(novedades).reverse().map(([version,d])=>({version,titulo:d.titulo,cambios:d.cambios}))};
+}
+module.exports={obtenerNovedades};
