@@ -1,17 +1,14 @@
 // T3A app: el Haxball oficial adentro, con la interfaz de T3A alrededor
-// (riel a la izquierda con paneles: Jugar, Gráficos, T3A BOT y Ajustes).
+// (riel a la izquierda con paneles: Jugar, Gráficos y Ajustes).
 // El juego en sí no se toca: las salas, el clic en tu nick y el cartel del medio para la SS quedan igual.
 const { app, BaseWindow, BrowserWindow, WebContentsView, ipcMain, shell, dialog, nativeImage, nativeTheme, Notification, Tray, Menu, clipboard, safeStorage, screen } = require("electron");
 const path = require("path");
 const fs = require("fs");
-const net = require("net");
-const { spawn } = require("child_process");
 const crypto = require("crypto");
 const { Presencia, actividadDe } = require("./discord");
 
 const HAXBALL = process.env.RIVERHAX_URL || "https://www.haxball.com/play";  // RIVERHAX_URL solo para probar
 const BARRA = 56;  // la barra de T3A, arriba
-const PUERTO_BOT = 47555;
 const PAGINA = "";  // T3A: sin página todavía; poné la dirección acá para volver a activarla
 // Los links que vienen de la sala (el chat, un cartel) se abren en el navegador solo si son páginas web: un link con
 // otro esquema (file:, ms-settings:, un programa registrado) podría abrir cualquier cosa en la PC.
@@ -24,7 +21,7 @@ const HEADLESS = process.env.RIVERHAX_HEADLESS || "https://www.haxball.com/headl
 const AJUSTES_BASE = {
   discordPresencia: true, discordAppId: "", discordMostrarSala: false, discordUnirse: false,
   fuegosBienvenida: true, festejoGol: true, pirotecnia: true, escala: 1, fps: 0,
-  carpetaBot: "", nickManual: "", marcarVos: true, salasRecientes: [], sinAnuncios: true,
+  nickManual: "", marcarVos: true, salasRecientes: [], sinAnuncios: true,
   salasFavoritas: [], favoritasLista: [], perfiles: [], perfilActivo: "", limitesSala: "clasico", discordCuenta: null, fotosCancha: true, avisosPartido: true, clips: true, arrancarConWindows: false, tema: "noche", silenciados: [],
   bienvenidaVista: false, panelGrande: false,
   atajosChat: [{ atajo: "/e", texto: "/extrapolation" }, { atajo: ";vt", texto: "VAMOS AGUJAS" }],
@@ -87,115 +84,7 @@ const configurarDiscord = () => { presencia.configurar(ajustes.discordAppId, aju
 
 const carpetaBase = () => path.join(app.getPath("documents"), "T3A app");  // ahí queda el diagnóstico
 
-// ---------- T3A BOT (habla con la app T3ABot por el puerto local) ----------
-function hablarConBot(orden) {
-  return new Promise((listo) => {
-    let respuesta = "";
-    const s = net.createConnection({ host: "127.0.0.1", port: PUERTO_BOT });
-    s.setTimeout(1500);
-    s.on("connect", () => s.write(orden + "\n"));
-    s.on("data", (d) => (respuesta += d));
-    s.on("close", () => listo(respuesta || null));
-    s.on("timeout", () => { s.destroy(); listo(null); });
-    s.on("error", () => listo(null));
-  });
-}
-async function estadoBot() {
-  const r = await hablarConBot("estado");
-  if (!r) return { estado: "cerrado" };
-  try { return JSON.parse(r); } catch { return { estado: "viejo" }; }  // contesta, pero es un T3A BOT de antes
-}
-
-// Dónde está T3A BOT: primero lo que dejó anotado él mismo al abrirse (%APPDATA%\T3ABot\ubicacion.json),
-// después la carpeta elegida en Ajustes, donde lo deja el instalador y las carpetas de al lado de esta app.
-// Sirve la carpeta del programa instalado (T3ABot.exe y bot\bot.py) o la de antes (todo suelto, con bot.py).
-const esCarpetaBot = (c) => fs.existsSync(path.join(c, "bot", "bot.py")) || fs.existsSync(path.join(c, "bot.py"));
-function ubicacionAnotada() {
-  try {
-    const u = JSON.parse(fs.readFileSync(path.join(app.getPath("appData"), "T3ABot", "ubicacion.json"), "utf8"));
-    if (u.carpeta && esCarpetaBot(u.carpeta)) return u;
-  } catch { /* todavía no se abrió nunca */ }
-  return null;
-}
-function buscarCarpetaBot() {
-  const anotada = ubicacionAnotada();
-  const instalado = process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "Programs", "T3A BOT") : null;
-  const candidatos = [ajustes.carpetaBot, anotada?.carpeta, instalado, path.dirname(app.getAppPath()), path.dirname(path.dirname(app.getAppPath())),
-                      path.dirname(process.execPath)].filter(Boolean);
-  return candidatos.find(esCarpetaBot) || null;
-}
-// La carpeta donde T3A BOT agarra las recs para subirlas: la que anotó él (Documentos\T3A BOT\Recs para subir)
-// o, en un T3A BOT de antes, recs_entrantes al lado de bot.py.
-function carpetaRecsParaSubir(c) {
-  const anotada = ubicacionAnotada();
-  if (anotada?.recs_para_subir && path.resolve(anotada.carpeta) === path.resolve(c)) return anotada.recs_para_subir;
-  return path.join(c, "recs_entrantes");
-}
-async function elegirCarpetaBot() {
-  const r = await dialog.showOpenDialog(ventana, { title: "¿Dónde está T3A BOT? (la carpeta donde está instalado)", properties: ["openDirectory"] });
-  if (r.canceled || !r.filePaths[0]) return null;
-  const c = r.filePaths[0];
-  if (!esCarpetaBot(c)) {
-    dialog.showMessageBox(ventana, { type: "warning", message: "Ahí no está T3A BOT.", detail: "Elegí la carpeta donde está instalado T3A BOT (la que tiene T3ABot.exe). Si lo instalaste con el setup, está en AppData\\Local\\Programs\\T3A BOT." });
-    return null;
-  }
-  ajustes.carpetaBot = c;
-  guardarAjustes();
-  return c;
-}
-
-// Las formas de abrir T3A BOT, de la más segura a la menos.
-function formasDeAbrir(c) {
-  const formas = [];
-  const anotada = ubicacionAnotada();
-  if (anotada && path.resolve(anotada.carpeta) === path.resolve(c) && Array.isArray(anotada.comando) && anotada.comando[0]) {
-    formas.push(anotada.comando);  // el mismo Python (o el .exe) con el que T3A BOT ya se abrió bien
-  }
-  const exe = path.join(c, "T3ABot.exe");
-  const pyw = [path.join(c, "escritorio", "T3ABot.pyw"), path.join(c, "T3ABot.pyw")].find((x) => fs.existsSync(x)) || "";
-  if (fs.existsSync(exe)) formas.push([exe]);
-  if (pyw) {
-    if (process.platform === "win32") formas.push(["pythonw", pyw], ["pyw", pyw]);
-    else formas.push(["python3", pyw]);
-  }
-  return formas;
-}
-
-function lanzar(comando, cwd) {
-  // Ojo: nada de windowsHide. En Windows eso le dice al programa nuevo que esconda su primera ventana,
-  // y T3A BOT abría sin que se viera nada.
-  return new Promise((listo) => {
-    let hijo;
-    try { hijo = spawn(comando[0], comando.slice(1), { cwd, detached: true, stdio: "ignore" }); }
-    catch (e) { return listo(e); }
-    hijo.once("error", (e) => listo(e));
-    hijo.once("spawn", () => { hijo.unref(); listo(null); });
-  });
-}
-
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function abrirT3ABot(verVentana) {
-  let c = buscarCarpetaBot();
-  if (!c) {
-    c = await elegirCarpetaBot();
-    if (!c) return { ok: false, mensaje: "No sé dónde está T3A BOT. Elegí su carpeta en Ajustes." };
-  }
-  const formas = formasDeAbrir(c);
-  if (!formas.length) return { ok: false, mensaje: `En ${c} no están T3ABot.exe ni T3ABot.pyw.` };
-  const errores = [];
-  for (const forma of formas) {
-    const error = await lanzar(verVentana ? [...forma, "--ventana"] : forma, c);
-    if (error) { errores.push(`${path.basename(forma[0])}: ${error.code || error.message}`); continue; }
-    // arrancó: esperar a que conteste (hasta 25 s; la primera vez puede tardar)
-    for (let i = 0; i < 25; i++) {
-      await esperar(1000);
-      if ((await estadoBot()).estado !== "cerrado") return { ok: true };
-    }
-    return { ok: false, mensaje: "T3A BOT no se abrió. Abrilo una vez desde su acceso directo para ver qué pasa; si hay un error queda en Documentos\\T3A BOT\\Registros\\error_app.log." };
-  }
-  return { ok: false, mensaje: "No pude abrir T3A BOT (" + errores.join(" · ") + "). Probá abrirlo desde su acceso directo, o reinstalalo con T3ABot-Setup.exe." };
-}
 
 // ---------- ventana ----------
 function acomodar() {
@@ -401,22 +290,6 @@ ipcMain.handle("guardar-ajustes", (e, cambios) => {
   return esDelJuego(e) ? ajustesParaJuego() : { ...ajustes };
 });
 ipcMain.handle("abrir-carpeta", () => { fs.mkdirSync(carpetaBase(), { recursive: true }); return shell.openPath(carpetaBase()); });
-ipcMain.handle("estado-bot", () => estadoBot());
-async function accionBot(orden) {
-  const { estado } = await estadoBot();
-  if (estado === "cerrado") {
-    if (orden !== "prender" && orden !== "mostrar") return { ok: false, mensaje: "T3A BOT está cerrado." };
-    return abrirT3ABot(orden === "mostrar");
-  }
-  if (estado === "viejo" && orden !== "mostrar") {
-    return { ok: false, mensaje: "Tu T3A BOT es de una versión vieja y no entiende esta orden. Cerralo (clic derecho en el escudo, al lado del reloj → Salir) y abrilo de nuevo." };
-  }
-  const r = await hablarConBot(orden);
-  return r ? { ok: true } : { ok: false, mensaje: "T3A BOT no contestó." };
-}
-ipcMain.handle("accion-bot", (e, orden) => accionBot(orden));
-ipcMain.handle("elegir-carpeta-bot", async () => (await elegirCarpetaBot()) || ajustes.carpetaBot || "");
-ipcMain.handle("carpeta-bot", () => buscarCarpetaBot() || "");
 ipcMain.handle("sala", (e, texto) => { entrenar.cerrar(); interfaz?.webContents.send("cerrar-inicio"); abrirSala(texto); juego.webContents.focus(); });
 ipcMain.handle("panel", (e, abierto) => { panelAbierto = !!abierto; acomodar();
   if (!abierto) entrenar.activo() ? entrenar.enfocar() : juego.webContents.focus(); });
@@ -631,20 +504,18 @@ function crearBandeja() {
   bandeja.setContextMenu(Menu.buildFromTemplate([
     { label: "Abrir T3A app", click: mostrarVentana },
     { label: "Volver a la última sala", click: () => hacerTarea(["--tarea=ultima-sala"]) },
-    { label: "Prender T3A BOT", click: () => accionBot("prender") },
     { type: "separator" },
     { label: "Salir", click: () => { bandeja?.destroy(); bandeja = null; app.quit(); } },
   ]));
   bandeja.on("click", mostrarVentana);
 }
 
-// Clic derecho en T3A app en la barra de tareas: tres atajos
+// Clic derecho en T3A app en la barra de tareas
 const tareaDe = (argv) => (argv || []).find((a) => String(a).startsWith("--tarea="))?.slice(8) || null;
 async function hacerTarea(argv) {
   const tarea = tareaDe(argv);
   if (!tarea) return false;
   if (tarea === "pagina") { if (PAGINA) shell.openExternal(PAGINA); }
-  else if (tarea === "bot") await accionBot("prender");
   else if (tarea === "ultima-sala") {
     if (!conAcceso) { mostrarPuerta(); return true; }
     mostrarVentana();
@@ -660,26 +531,6 @@ function ponerBarraDeTareas() {
                                               iconPath: programa, iconIndex: 0, title: titulo, description: descripcion });
   app.setUserTasks([
     tarea("ultima-sala", "Volver a la última sala", "Entra a la última sala de Haxball en la que estuviste"),
-  ]);
-  pintarEstadoBot();
-}
-
-// El estado de T3A BOT en el ícono de la barra de tareas (puntito) y un botón en la miniatura
-const PUNTOS = { conectado: "punto-verde.png", prendiendo: "punto-ambar.png", reconectando: "punto-ambar.png",
-                 caido: "punto-rojo.png", error: "punto-rojo.png" };
-const DICE = { conectado: "T3A BOT conectado", prendiendo: "T3A BOT conectando", reconectando: "T3A BOT reconectando",
-               caido: "T3A BOT se cayó", error: "T3A BOT no pudo arrancar" };
-let ultimoEstadoBot = null;
-async function pintarEstadoBot() {
-  if (!ventana || process.platform !== "win32") return;
-  const { estado } = await estadoBot();
-  if (!ventana || estado === ultimoEstadoBot) return;
-  ultimoEstadoBot = estado;
-  ventana.setOverlayIcon?.(PUNTOS[estado] ? nativeImage.createFromPath(RECURSO(PUNTOS[estado])) : null, DICE[estado] || "");
-  const vivo = ["conectado", "prendiendo", "reconectando"].includes(estado);
-  ventana.setThumbarButtons?.([
-    { tooltip: vivo ? "Abrir la ventana de T3A BOT" : "Prender T3A BOT", icon: nativeImage.createFromPath(RECURSO("barra-bot.png")),
-      click: () => accionBot(vivo ? "mostrar" : "prender").then(() => { ultimoEstadoBot = null; pintarEstadoBot(); }) },
   ]);
 }
 
@@ -725,8 +576,7 @@ function avisarPartido(p, min) {
 }
 
 // ---------- la rec del partido: cuando Haxball la baja, la app pregunta qué hacer ----------
-// En la PC donde corre T3A BOT, la deja en su carpeta «Recs para subir» y el bot la sube a #recs y la analiza.
-// En las demás abre #recs en Discord y la carpeta con la rec, para arrastrarla (la app no lleva ninguna clave).
+// Se guarda localmente; compartirla en Discord es siempre manual.
 const carpetaRecs = () => path.join(carpetaBase(), "Recs");
 const TITULOS_REC = { ofi: "🏆 Rec del ofi", amistoso: "🤝 Rec del amistoso", entrenamiento: "🏋️ Rec del entrenamiento" };
 let descargasVigiladas = false;
@@ -748,39 +598,22 @@ function vigilarDescargas(sesion) {
     });
   });
 }
-async function miNickEnHaxball() {
-  if (ajustes.nickManual) return ajustes.nickManual;
-  const m = (await marcosDelJuego()).find((x) => x.nick);
-  try { const v = JSON.parse(m.nick); if (typeof v === "string") return v; } catch { /* no era JSON */ }
-  return m ? m.nick : "";
-}
 async function mandarRec(ruta, tipo) {
-  if (!ruta || !fs.existsSync(ruta) || !carpetaBase() || !path.resolve(ruta).startsWith(path.resolve(carpetaRecs()))) {
+  if (typeof ruta !== "string" || !/\.hbr2?$/i.test(ruta) || !fs.existsSync(ruta) || path.dirname(path.resolve(ruta)) !== path.resolve(carpetaRecs()) || !fs.lstatSync(ruta).isFile()) {
     return { ok: false, mensaje: "No encontré la rec." };
   }
   if (tipo === "guardar") { shell.showItemInFolder(ruta); return { ok: true, mensaje: "Quedó guardada en Documentos\\T3A app\\Recs." }; }
-  if (!TITULOS_REC[tipo]) return { ok: false };
-  const quien = (await miNickEnHaxball()) || "alguien";
-  const c = buscarCarpetaBot(), { estado } = await estadoBot();
-  if (c && ["conectado", "prendiendo", "reconectando"].includes(estado)) {
-    const entrantes = carpetaRecsParaSubir(c);
-    fs.mkdirSync(entrantes, { recursive: true });
-    const destino = path.join(entrantes, path.basename(ruta));
-    fs.writeFileSync(destino + ".json", JSON.stringify({ tipo, quien }));
-    fs.copyFileSync(ruta, destino + ".parte");  // primero con otro nombre: el bot no la agarra a medio copiar
-    fs.renameSync(destino + ".parte", destino);
-    return { ok: true, mensaje: "Listo: T3A BOT la sube a #recs y la analiza en unos segundos." };
-  }
+  if (!Object.hasOwn(TITULOS_REC, tipo)) return { ok: false, mensaje: "Tipo de grabación no válido." };
   // a mano: el título copiado, la carpeta con la rec y #recs abierto en Discord
   if (!datosClub) await traerProximos();
   clipboard.writeText(TITULOS_REC[tipo]);
   shell.showItemInFolder(ruta);
   const g = datosClub?.discord?.id, r = datosClub?.discord?.recs;
   if (g && r && /^\d+$/.test(g) && /^\d+$/.test(r)) {
-    await shell.openExternal(`discord://-/channels/${g}/${r}`).catch(() => shell.openExternal(`https://discord.com/channels/${g}/${r}`));
+    try { await shell.openExternal(`discord://-/channels/${g}/${r}`).catch(() => shell.openExternal(`https://discord.com/channels/${g}/${r}`)); } catch { return { ok: true, manual: true, mensaje: "La rec está guardada y el título copiado. Abrí Discord y compartila manualmente." }; }
     return { ok: true, manual: true, mensaje: "Te abrí #recs en Discord y la carpeta con la rec: arrastrala al canal y pegá el título con Ctrl+V (ya está copiado)." };
   }
-  return { ok: true, manual: true, mensaje: "Te abrí la carpeta con la rec: subila a #recs en Discord y pegá el título con Ctrl+V (ya está copiado)." };
+  return { ok: true, manual: true, mensaje: "Te abrí la carpeta con la rec. Elegí el canal de Discord donde quieras compartirla y pegá el título con Ctrl+V (ya está copiado)." };
 }
 ipcMain.handle("mandar-rec", (e, ruta, tipo) => mandarRec(ruta, tipo));
 
@@ -1509,7 +1342,7 @@ if (!app.requestSingleInstanceLock()) {
     avisoPuerta = recordado.mensaje || "";
     const tarea = tareaDe(process.argv);
     const soloBandeja = process.argv.includes("--bandeja") && bandeja;
-    if (tarea === "pagina" || tarea === "bot") {  // desde la barra de tareas, sin T3A app abierto
+    if (tarea === "pagina") {  // desde la barra de tareas, sin T3A app abierto
       await hacerTarea(process.argv);
       if (!bandeja) return app.quit();
     } else if (!soloBandeja) {
@@ -1519,7 +1352,6 @@ if (!app.requestSingleInstanceLock()) {
     traerProximos().then(revisarAvisos);
     setInterval(traerProximos, 5 * 60 * 1000);
     setInterval(revisarAvisos, 30 * 1000);
-    setInterval(pintarEstadoBot, 10 * 1000);
     if (arranqueVideo.volvio) guardarAjustes();
     if (arranqueVideo.interruptores.length) { video.probar(MARCA_VIDEO); setTimeout(() => video.anduvo(MARCA_VIDEO), 20000); }
     setTimeout(buscarActualizaciones, 15 * 1000);  // al rato de abrir, y después cada 6 horas

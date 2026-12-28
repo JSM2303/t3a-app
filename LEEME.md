@@ -12,9 +12,8 @@ igual que en Haxball normal.
 - **Jugar**: el **próximo partido** del club (lo saca de lo que T3A BOT publica en la página), entrar con el link
   o el código de la sala, la lista de salas, tus salas recientes (con el nombre de la sala) y tus **favoritas** (la estrella).
 - **La rec del partido**: cuando tocás «Rec» en Haxball, se guarda sola en Documentos\T3A app\Recs y la app
-  pregunta: Ofi, Amistoso, Entrenamiento o Solo guardarla. En la PC donde corre T3A BOT, el bot la sube a #recs y la
-  analiza solo; en las demás, la app abre #recs en Discord y la carpeta con la rec para arrastrarla, con el título ya
-  copiado. Los entrenamientos se analizan pero no se publican como resultado.
+  pregunta: Ofi, Amistoso, Entrenamiento o Solo guardarla. Si elegís un tipo, abre la carpeta y copia el título
+  para compartir el archivo manualmente en Discord. Nunca sube archivos de forma automática.
 - **Crear sala** (el ícono de la cancha en el riel): una sala hosteada desde tu PC con el script de T3A.
   Elegís el modo, el nombre, la contraseña y los lugares; se abre una ventanita de Haxball, pasás el captcha y la app te
   da el link para copiar o entrar. La sala vive mientras T3A app esté abierto (también minimizado o en la bandeja).
@@ -58,17 +57,14 @@ igual que en Haxball normal.
   del «GOL» aparece quién la metió y quién asistió.
 - **Avisos de partido**: una notificación de Windows 30 y 5 minutos antes de cada oficial y amistoso del club;
   a los 5 minutos el ícono de la barra de tareas titila si estás en otra cosa.
-- **Barra de tareas de Windows**: clic derecho en T3A app → **Volver a la última sala**, **Prender T3A BOT**
-  o **Página del club**. El ícono muestra un puntito con el estado de T3A BOT (verde conectado, amarillo conectando,
-  rojo caído) y la miniatura tiene botones para T3A BOT y la página.
+- **Barra de tareas de Windows**: clic derecho en T3A app → **Volver a la última sala**.
 - **Haxball con el estilo de T3A**: la lista de salas, la sala, el chat, los ajustes, el marcador y todos los cuadros
   de Haxball van con los colores, botones y letras de T3A app (siguen el tema Noche, Carbón o Rojo). Sin la barra
   de arriba de la página (HaxBall / News / Play / About / Community). Es sólo CSS: todo se clickea y se juega igual.
   De fondo, una cancha de Haxball apenas marcada con la banda roja cruzando por el medio, y los menús quedan en el
   centro de la ventana (no al lado de la barra de T3A).
 - **Bienvenida**: la primera vez que abrís la app, un cartel con tres cosas para arrancar (perfil, salas y clips).
-- **Barra de T3A arriba**: Jugar, Perfiles, Clips, Crear sala, tu perfil y Ajustes (T3A BOT aparece sólo en la PC donde
-  está instalado; si no, está en Ajustes). Los paneles se abren
+- **Barra de T3A arriba**: Jugar, Perfiles, Clips, Crear sala, tu perfil y Ajustes. Los paneles se abren
   debajo, del lado del botón que tocaste (Ajustes y tu perfil, a la derecha); tocando afuera se cierran. El botón de al lado
   de la X agranda el panel a toda la ventana (y queda así hasta que lo achicás). En pantalla completa (F11) la barra se esconde dentro de una sala; en la lista y los menús sigue.
 - **Noticias** (a la izquierda de la lista de salas, en pantallas anchas): **T3A**, lo último del canal
@@ -103,7 +99,7 @@ igual que en Haxball normal.
   En pantalla completa (F11) los botones de arriba a la derecha de Haxball se siguen viendo y un cartelito dice cómo salir.
 - **Sonidos**: los de Haxball (patadas, goles, la tribuna), como en el juego original.
 - **Ajustes** (un solo panel, con los temas a la izquierda: General, Cancha, Rendimiento, Chat, Clips, Discord, Teclas,
-  Avanzado y T3A BOT)
+  Avanzado)
   - **Cancha → Efectos de T3A**: **Alta** (fuegos al entrar y festejo con pirotecnia), **Media** (sin pirotecnia: sólo la
     banda de T3A con «GOL») y **Baja** (sin efectos de T3A). Los efectos se dibujan en una capa transparente:
     no tapan ningún clic.
@@ -111,9 +107,7 @@ igual que en Haxball normal.
     wiki de Haxball para bajar el delay (`--disable-frame-rate-limit` con ANGLE en D3D9, sin `--disable-gpu-vsync`, que fue
     lo que en la 1.7.3 trababa las teclas). Se aplica al reiniciar. Si sentís delay, volvé a Monitor.
   - **Rendimiento → Escala de resolución**: 100%, 75% o 50% (la misma de los ajustes de Haxball; se aplica al abrir la app).
-- **T3A BOT**: estado y botones para prender, reiniciar, apagar o abrir su ventana.
-  Si la app de T3A BOT no está abierta, «Prender» la abre (con su pantalla de carga) y «Abrir ventana» la abre y muestra la ventana.
-  T3A app la encuentra solo si abriste T3A BOT alguna vez con doble clic; si no, elegí la carpeta en «Carpeta de T3A BOT».
+- **T3A BOT**: integración de partidos, resultados y noticias pendiente de configurar. No se controla ni inicia desde la app.
 - **Discord**: tu perfil muestra «Jugando T3A app» con el marcador (y el nombre de la sala si querés).
   Para activarlo, una sola vez: discord.com/developers → **New Application** → nombre **T3A app** →
   copiá el **Application ID** y pegalo en Ajustes → Avanzado → App de Discord. No es secreto y no usa tu cuenta ni el token del bot;

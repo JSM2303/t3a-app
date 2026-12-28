@@ -81,7 +81,7 @@ svg.lleno{fill:currentColor;stroke:none}
 .maximizar:hover{background:var(--tarjeta);color:var(--blanco)}
 .maximizar svg{width:18px;height:18px}
 .maximizar .chico,.panel.max .maximizar .grande{display:none}.panel.max .maximizar .chico{display:block}
-/* los paneles que se abren desde los botones de la derecha (tu perfil, T3A bot, Ajustes) salen de la derecha */
+/* los paneles que se abren desde los botones de la derecha (tu perfil, Ajustes) salen de la derecha */
 .panel.derecha{left:auto;right:0;border-right:0;border-left:1px solid #000;box-shadow:-12px 0 32px rgba(0,0,0,.45)}
 body.panel-der .aviso{left:auto;right:24px}
 .cuerpo{flex:1;overflow-y:auto;padding:6px 24px 28px;scrollbar-width:thin;scrollbar-color:var(--linea) transparent}
@@ -388,7 +388,7 @@ body[data-tema=rojo] .nav.activo{background:rgba(0,0,0,.24)}
 </style>
 <link rel="stylesheet" href="inicio.css">
 <link rel="stylesheet" href="pantallas.css">
-<style>#catBot,#navBot,.opcion:has(#kitDaltonico){display:none!important}</style>
+<style>.opcion:has(#kitDaltonico){display:none!important}</style>
 <style>#paginaClub{display:none!important}</style>
 </head>
 <body>
@@ -407,9 +407,6 @@ body[data-tema=rojo] .nav.activo{background:rgba(0,0,0,.24)}
   <button class="nav" id="navEntrenar" title="Entrenar contra la IA (sin internet)" aria-label="Entrenar contra la IA">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v4l3.5 2.5M12 7.5 8.5 10l1.3 4h4.4l1.3-4M9.8 14l-2.3 3.2M14.2 14l2.3 3.2M3.6 11l4.9-1M20.4 11l-4.9-1"/></svg><span class="txt">Entrenar</span></button>
   <div class="espacio"></div>
-  <button class="nav solo-icono" data-panel="bot" id="navBot" hidden title="T3A bot" aria-label="T3A bot">
-    <svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9.5 16.5h5"/></svg>
-    <span class="punto" id="puntoRiel"></span></button>
   <button class="yo" id="yo" title="Tu perfil"><span class="ava" id="yoAva"></span><span id="yoNombre"></span></button>
   <button class="nav solo-icono" data-panel="ajustes" title="Ajustes" aria-label="Ajustes">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg></button>
@@ -622,10 +619,10 @@ body[data-tema=rojo] .nav.activo{background:rgba(0,0,0,.24)}
     </section>
 
     <!-- REC NUEVA (se abre sola cuando Haxball baja una rec) -->
-    <section class="seccion" data-seccion="rec" data-titulo="Rec del partido" data-sub="Haxball bajó la rec. ¿Qué hacemos con ella?">
+    <section class="seccion" data-seccion="rec" data-titulo="Rec del partido" data-sub="La grabación está guardada. ¿Qué querés hacer?">
       <div class="tarjeta">
         <p class="nota" id="recNombre" style="margin:0 0 12px;overflow-wrap:anywhere"></p>
-        <p style="margin:0 0 4px">Mandala a T3A bot para que la analice y publique el resultado:</p>
+        <p style="margin:0 0 4px">Elegí el tipo de grabación para compartirla manualmente en Discord:</p>
         <div class="grilla">
           <button class="btn rojo" data-rec="ofi">Ofi</button>
           <button class="btn" data-rec="amistoso">Amistoso</button>
@@ -634,27 +631,10 @@ body[data-tema=rojo] .nav.activo{background:rgba(0,0,0,.24)}
         </div>
         <p class="aviso-bot esperando" id="recAviso" hidden></p>
       </div>
-      <p class="nota" style="margin-top:12px">Los entrenamientos se analizan pero no se publican como resultado. Todas las recs quedan en Documentos\T3A app\Recs.</p>
+      <p class="nota" style="margin-top:12px">No se envía nada automáticamente. Todas las recs quedan en Documentos\T3A app\Recs.</p>
     </section>
 
     <!-- GRÁFICOS -->
-
-    <!-- T3A BOT -->
-    <section class="seccion" data-seccion="bot" data-titulo="T3A bot" data-sub="El bot del club en Discord.">
-      <div class="tarjeta">
-        <div class="estado-bot"><span class="grande" id="puntoBot"></span><span><b id="botTitulo">Buscando…</b><small id="botDetalle"></small></span></div>
-        <div class="grilla">
-          <button class="btn rojo" data-orden="prender">Prender</button>
-          <button class="btn" data-orden="reiniciar">Reiniciar</button>
-          <button class="btn" data-orden="apagar">Apagar</button>
-          <button class="btn" data-orden="mostrar">Abrir ventana</button>
-        </div>
-        <p class="aviso-bot" id="botAviso" hidden></p>
-      </div>
-      <h3>Carpeta de T3A bot</h3>
-      <div class="carpeta-bot"><span id="carpetaBot">Buscando…</span><button class="btn" id="cambiarCarpetaBot">Cambiar…</button></div>
-      <p class="nota" style="margin-top:12px">T3A bot es una app aparte: sigue andando aunque cierres T3A app.</p>
-    </section>
 
     <!-- AJUSTES -->
     <!-- AJUSTES (con Gráficos adentro: todo lo que se configura, en un solo lugar y por temas) -->
@@ -675,7 +655,6 @@ body[data-tema=rojo] .nav.activo{background:rgba(0,0,0,.24)}
         <button role="tab" data-ir="teclas"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></svg>Teclas y macros</button>
         <hr role="presentation">
         <button role="tab" data-ir="avanzado"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 01-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 005.4-5.4l-2.4 2.4-2.6-.6-.6-2.6z"/></svg>Avanzado</button>
-        <button data-ir-panel="bot" id="catBot"><svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg>T3A bot</button>
       </div>
       <div class="cats-cuerpo" id="catsCuerpo">
       <div class="buscar-aj"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>
@@ -1074,7 +1053,6 @@ function abrir(nombre, lado) {
   $("panel").hidden = false;
   $("fondoPanel").hidden = false;
   river.panel(true);
-  if (nombre === "bot") { refrescarBot(); pintarCarpetaBot(); }
   if (nombre === "jugar") { pintarProximo(); setTimeout(() => $("link").focus(), 30); }
   if (nombre === "ajustes") { claveVisible = false; pintarClave(); }
   if (nombre === "perfiles") { avisoPerfil(""); pintarPerfiles(); }
@@ -1547,7 +1525,9 @@ river.alRec((rec) => {
 document.querySelectorAll("[data-rec]").forEach((b) => (b.onclick = async () => {
   if (!recActual) return;
   document.querySelectorAll("[data-rec]").forEach((x) => (x.disabled = true));
-  const r = await river.mandarRec(recActual.ruta, b.dataset.rec);
+  let r;
+  try { r = await river.mandarRec(recActual.ruta, b.dataset.rec); }
+  catch { r = { ok: false, mensaje: "No pude abrir la grabación. Revisá la carpeta de Recs." }; }
   $("recAviso").textContent = r.mensaje || (r.ok ? "Listo." : "No pude.");
   $("recAviso").classList.toggle("esperando", !!r.ok);
   $("recAviso").hidden = false;
@@ -1566,57 +1546,6 @@ const clicSala = async (e) => {
   if (n) { river.sala(n.dataset.codigo); cerrar(); }
 };
 $("salas").onclick = clicSala; $("favoritas").onclick = clicSala;
-
-/* ---------- T3A bot ---------- */
-const BOT = {
-  conectado: ["Conectado", (e) => `Como ${e.usuario || "T3A bot"}`],
-  prendiendo: ["Conectando", () => "Entrando a Discord…"],
-  reconectando: ["Reconectando", () => "Se cortó Discord y está volviendo a entrar solo."],
-  caido: ["Se cayó", () => "Lo vuelve a prender solo en unos segundos."],
-  error: ["No pudo arrancar", (e) => e.problema || "Mirá la ventana de T3A bot."],
-  apagado: ["Apagado", () => "La app está abierta, el bot está apagado."],
-  cerrado: ["Cerrado", () => "La app de T3A bot no está abierta. Prender la abre."],
-  viejo: ["Versión vieja", () => "T3A bot está abierto pero es de antes: cerralo y abrilo de nuevo."],
-};
-let ocupado = false;  // mientras se está abriendo T3A bot no pisar el cartel
-function avisoBot(texto, esperando) {
-  const a = $("botAviso");
-  a.hidden = !texto; a.textContent = texto || ""; a.classList.toggle("esperando", !!esperando);
-}
-async function pintarCarpetaBot() {
-  const c = await river.carpetaBot();
-  $("carpetaBot").textContent = c ? "\u200E" + c + "\u200E" : "No la encontré: elegila con Cambiar…";
-  $("carpetaBot").title = c || "";
-}
-$("cambiarCarpetaBot").onclick = async () => { await river.elegirCarpetaBot(); pintarCarpetaBot(); };
-async function refrescarBot() {
-  if (ocupado) return;
-  const e = await river.estadoBot(), k = BOT[e.estado] ? e.estado : "cerrado";
-  $("puntoRiel").className = "punto " + k; $("puntoBot").className = "grande " + k;
-  if (k !== "cerrado") $("navBot").hidden = false;
-  $("botTitulo").textContent = BOT[k][0]; $("botDetalle").textContent = BOT[k][1](e);
-  const vivo = ["conectado", "prendiendo", "reconectando"].includes(k);
-  document.querySelector('[data-orden="prender"]').disabled = vivo;
-  document.querySelector('[data-orden="reiniciar"]').disabled = k === "cerrado";
-  document.querySelector('[data-orden="apagar"]').disabled = !vivo && k !== "caido";
-  document.querySelector('[data-orden="mostrar"]').disabled = false;  // abrir la ventana siempre se puede (si está cerrado, lo abre)
-}
-document.querySelectorAll("[data-orden]").forEach((b) => (b.onclick = async () => {
-  if (ocupado) return;
-  const botones = document.querySelectorAll("[data-orden]");
-  const antes = (await river.estadoBot()).estado;
-  ocupado = true; botones.forEach((x) => (x.disabled = true));
-  if (antes === "cerrado" && (b.dataset.orden === "prender" || b.dataset.orden === "mostrar")) {
-    avisoBot("Abriendo T3A bot… (la primera vez puede tardar unos segundos)", true);
-    $("botTitulo").textContent = "Abriendo"; $("puntoBot").className = "grande prendiendo";
-  } else avisoBot("");
-  let r;
-  try { r = await river.accionBot(b.dataset.orden); } catch (err) { r = { ok: false, mensaje: String(err.message || err) }; }
-  ocupado = false;
-  avisoBot(r && r.ok === false ? r.mensaje : "");
-  refrescarBot(); pintarCarpetaBot();
-  setTimeout(refrescarBot, 1500); setTimeout(refrescarBot, 4000);
-}));
 
 /* ---------- visor de clips ---------- */
 let pestanaVisor = "recientes", clipsCache = [];
@@ -1849,8 +1778,6 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("bien
   river.alAbrirPanel((nombre) => { if (abierta !== nombre) abrir(nombre); });
   pintarAjustes();
   prepararPerfiles();
-  refrescarBot(); setInterval(refrescarBot, 4000);
-  river.carpetaBot().then((c) => { if (c) $("navBot").hidden = false; }).catch(() => {});
   if (!aj.bienvenidaVista) mostrarBienvenida();
   pintarDiscord(await river.estadoDiscord());
   pintarProximo(); setInterval(pintarProximo, 5 * 60 * 1000);

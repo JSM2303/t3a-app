@@ -2,7 +2,7 @@
 
 ## Dónde estamos
 T3A app es el Haxball **oficial** con la interfaz de T3A alrededor. Tiene más club que HaxOfi: próximo
-partido, recs que se suben solas, sala con script, avisos, noticias, perfiles con Discord y clips F9. Pero la cancha
+partido, recs guardadas localmente y compartidas a mano, sala con script, avisos, noticias, perfiles con Discord y clips F9. Pero la cancha
 la dibuja Haxball, así que todo lo "de juego" de HaxOfi no se puede hacer: 3D, estela de la pelota, minimapa, cámara,
 extrapolación, indicador de último toque, teclas en pantalla y estadio.
 

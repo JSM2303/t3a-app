@@ -14,7 +14,7 @@ call npm run armar || goto :falla
 echo.
 echo  ======================================================================
 echo   LISTO. El instalador quedo en la carpeta dist:
-echo     dist\T3A-app-Setup-1.7.0.exe
+echo     dist\T3A-app-Setup-0.1.2.exe
 echo   Instalalo con doble clic: te deja el acceso directo en el escritorio.
 echo  ======================================================================
 echo.
