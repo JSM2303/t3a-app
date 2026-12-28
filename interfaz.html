@@ -1161,6 +1161,7 @@ pintarCantos();
 const LUGARES = [["arriba-izq", "Arriba izq."], ["arriba", "Arriba"], ["arriba-der", "Arriba der."],
                  ["abajo-izq", "Abajo izq."], ["abajo", "Abajo"], ["abajo-der", "Abajo der."]];
 const CAPA = [
+  { k: "pastoRealista", def: false, t: "Pasto realista", d: "Césped de grano fino con franjas verticales de corte. Sólo en mapas de pasto; apagado conserva la superficie de Haxball." },
   { k: "relieveFichas", def: true, t: "Relieve de las fichas", d: "Brillo suave y borde con volumen, sin cambiar camiseta, avatar ni tamaño." },
   { k: "sombraFichas", def: true, t: "Sombras de las fichas", d: "Sombra suave debajo de los jugadores y la pelota sin cambiar el piso." },
   { k: "redT3A", en: "estadioOpciones", def: true, t: "Redes de los arcos", d: "Mallas visuales con movimiento al recibir un gol." },
@@ -1185,7 +1186,8 @@ const CAPA = [
   { k: "pelColor2", def: "#111111", t: "Color del dibujo", color: true, si: (c) => !["no", "lisa"].includes(c.pelota) },
   { k: "lineas", def: 3, t: "Grosor de las líneas de la cancha", min: 1, max: 8, paso: 0.5 },
   { k: "borde", def: 2, t: "Grosor del borde de los jugadores", min: 0.5, max: 6, paso: 0.5 },
-  { k: "arenaT3A", en: "estadioOpciones", def: true, t: "Arena T3A", d: "Tribunas con dos niveles, público por sectores y carteles al alejar la cámara." },
+  { k: "arenaT3A", en: "estadioOpciones", def: true, t: "Arena T3A", d: "Tribunas llenas, tres niveles, banderas del club, confeti y carteles al alejar la cámara." },
+  { k: "bengalasTribuna", en: "estadioOpciones", def: true, t: "Bengalas de las tribunas", d: "Luces ambientales en las gradas, sin tapar la cancha.", si: (c) => c.arenaT3A },
   { k: "estadio", en: "estadioOpciones", def: "no", t: "Estadio alrededor", d: "Carteles LED en el borde de la cancha y, si la cámara llega a ver más allá del mapa, las tribunas llenas. En los goles festejan. En una PC justa, dejalo en No.",
     ops: [["no", "No"], ["carteles", "Carteles"], ["todo", "Carteles y tribunas"]], si: (c) => !c.arenaT3A },
   { k: "estTexto", en: "estadioOpciones", def: "", t: "Qué dicen los carteles", d: "Vacío, los de T3A.", texto: "DALE T3A", largo: 40, si: (c) => c.arenaT3A || c.estadio !== "no" },

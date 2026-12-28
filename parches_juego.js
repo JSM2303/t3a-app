@@ -66,8 +66,8 @@ const PARCHES = [
       // el dibujador: (a = la sala, b = mi número). Ahí empieza cada cuadro
       [/(\(a,b\)\{)(var c=window\.performance\.now\(\);let d=\(c-this\.[\w$]+\)\/1E3;)/, "$1window.__RC&&window.__RC.inicio(a,b,this);$2"],
       // la cancha ya está dibujada y todavía no los discos: va lo de abajo
-      [/(this\.([\w$]+)\.lineWidth=)3(;this\.[\w$]+\(c\.[\w$]+\);this\.[\w$]+\(c\.[\w$]+\);)/,
-        "$1window.__RC?window.__RC.lineas():3$3window.__RC&&window.__RC.abajo(this.$2,a);"],
+      [/(this\.([\w$]+)\.lineWidth=)3;this\.([\w$]+)\(c\.([\w$]+)\);(this\.[\w$]+\(c\.[\w$]+\);)/,
+        (todo, pref, ctx, fondo, est, segs) => `${pref}window.__RC?window.__RC.lineas():3;window.__TP?window.__TP.fondo(this.${ctx},this,this.${fondo},c.${est}):this.${fondo}(c.${est});${segs}window.__RC&&window.__RC.abajo(this.${ctx},a);`],
       // el borde de los discos
       [/(this\.[\w$]+\.lineWidth=)2(;f=0;for\()/, "$1window.__RC?window.__RC.borde():2$2"],
       // terminó la cancha y sigue lo de la pantalla (pausa, goles): va lo de arriba
@@ -96,6 +96,15 @@ const PARCHES = [
     js = js.replace(/(A\(a\)\{var b=)([\w$.]+\.v\(\))(;if\(this\.([\w$]+)\.[\w$]+!=b\)\{let c=this\.\4\.[\w$]+;this\.\4=new )/,
       "$1$2&&!(window.__RC&&window.__RC.rapido())$3");
     for (const [re, por] of pasos) { js = unaVez(js, re, por); if (!js) return null; }
+    // Sólo modifica la rutina de dibujo de segmentos, nunca los datos del estadio.
+    const arco = js.match(/\{if\(a\.([\w$]+)\)\{this\.[\w$]+\.beginPath\(\);\s*this\.[\w$]+\.strokeStyle=[\w$]+\.[\w$]+\(a\.([\w$]+)\);\s*var b=a\.([\w$]+)\.([\w$]+),\s*c=a\.([\w$]+)\.([\w$]+);\s*if\(0!=0\*a\.([\w$]+)\)/);
+    if (arco && arco[1] === N.segVisible && arco[3] === N.segDe && arco[5] === N.segA && arco[4] === arco[6] && arco[7] === N.segCurva) {
+      const fragmento = arco[0];
+      if (js.indexOf(fragmento) === js.lastIndexOf(fragmento)) {
+        N.segColor = arco[2]; N.segPos = arco[4];
+        js = js.replace(fragmento, () => fragmento.replace(`if(a.${N.segVisible})`, `if(a.${N.segVisible}&&!(window.__TP&&window.__TP.ocultarSegmento(a)))`));
+      }
+    }
     js = espejar(js, N) || js;
     js = escucharPatadas(js, N) || js;
     js = cambiarCamisetas(js, N) || js;

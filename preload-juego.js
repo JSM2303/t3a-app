@@ -1441,7 +1441,7 @@ let sinSalaDesde = 0, festejoHecho = false, nombreAvisado = "";
 let codigoAvisado = "", enPartido = null;
 function mirarInicio() {  // arrancó un partido (no cuenta el que ya estaba cuando entraste)
   const va = !!document.querySelector(".game-state-view:not([hidden])");
-  if (va && enPartido === false) avisar({ tipo: "empezo", equipo: miEquipo });
+  if (va && enPartido === false) { if(marcador && marcador.rojo+marcador.azul>0 && !leerMarcador()?.rojo && !leerMarcador()?.azul) { reiniciarGoles(); marcador=null; } avisar({ tipo: "empezo", equipo: miEquipo }); }
   enPartido = va;
 }
 function mirarCodigo() {
@@ -1484,12 +1484,47 @@ function revisarSala() {
   codigoAvisado = ""; enPartido = null; webFrame.executeJavaScript("window.__rvSala=null;0").catch(() => {});
   miEquipo = null;
   marcador = null;
-  anuncioUsado = null;
+  reiniciarGoles();
   cerrarFestejo();
 }
 
 // ---------- el marcador (para la canción de gol) ----------
 let marcador = null;
+let golesPartido = new Map(), pendientesGol = [], anunciosGol = [], numeroPartido = 0, registroParcial = false, clavesGoleadores = new Map();
+function reiniciarGoles(parcial = false) {
+  numeroPartido++; golesPartido.clear(); clavesGoleadores.clear(); pendientesGol=[]; anunciosGol=[]; registroParcial=parcial; ultimoGol=null;
+}
+function asociarGoles() {
+  const ahora=Date.now();
+  if(pendientesGol.some(e=>!e.info&&ahora-e.t>2600))registroParcial=true;
+  pendientesGol=pendientesGol.filter(e=>!e.info&&ahora-e.t<=2600);
+  anunciosGol=anunciosGol.filter(a=>ahora-a.t<=2600);
+  for(const evento of pendientesGol){
+    const i=anunciosGol.findIndex(a=>Math.abs(a.t-evento.t)<=2200);
+    if(i<0)continue;
+    const info=anunciosGol.splice(i,1)[0];evento.info=info;
+    // Para un autogol, el autor pertenece al equipo contrario al que recibe el punto.
+    const equipoAutor=info.propio?(evento.equipo==="rojo"?"azul":"rojo"):evento.equipo;
+    const partido=numeroPartido;
+    pedirCapa(`window.__TP?.avatar(${JSON.stringify(info.autor)},${JSON.stringify(equipoAutor)},true)||null`).catch(()=>null).then(res=>{
+      if(partido!==numeroPartido)return;
+      if(!res?.ambiguo){
+        const alternativa="nombre:"+info.autor;
+        const alias=clavesGoleadores.get(info.autor);
+        const clave=res?.id!=null?"id:"+res.id:alias||alternativa;
+        if(res?.id!=null)clavesGoleadores.set(info.autor,clave);
+        // Conserva lo ya anunciado si la capa no estaba disponible al primer gol.
+        const prev=golesPartido.get(clave)??golesPartido.get(alternativa)??0;
+        if(clave!==alternativa)golesPartido.delete(alternativa);
+        // También mostramos la tarjeta en autogoles, pero sólo aumentan los goles a favor.
+        info.goles=prev+(info.propio?0:1);golesPartido.set(clave,info.goles);
+      }else registroParcial=true;
+      if(res?.imagen){const img=new Image();img.onload=()=>{info.imagen=img;};img.src=res.imagen;}
+    });
+  }
+  pendientesGol=pendientesGol.filter(e=>!e.info);
+}
+
 
 function leerMarcador() {
   const porHook = [document.querySelector('[data-hook="red-score"]'), document.querySelector('[data-hook="blue-score"]')];
@@ -1509,13 +1544,17 @@ function revisarGoles() {
   if (!m || Number.isNaN(m.rojo) || Number.isNaN(m.azul)) return;
   const cambio = !marcador || m.rojo !== marcador.rojo || m.azul !== marcador.azul;
   if (cambio) avisar({ tipo: "marcador", rojo: m.rojo, azul: m.azul, equipo: miEquipo });  // para Discord
-  if (marcador && m.rojo + m.azul === 0) { marcador = m; return; }  // partido nuevo
-  if (marcador && m.visible) {
-    if (m.rojo === marcador.rojo + 1 && m.azul === marcador.azul) avisar({ tipo: "gol", equipo: "rojo", nuestro: miEquipo === "rojo" });
-    if (m.azul === marcador.azul + 1 && m.rojo === marcador.rojo) avisar({ tipo: "gol", equipo: "azul", nuestro: miEquipo === "azul" });
+  if (!marcador && m.rojo+m.azul>0) registroParcial=true;
+  if (marcador && (m.rojo < marcador.rojo || m.azul < marcador.azul)) { reiniciarGoles(m.rojo+m.azul>0); marcador=m; return; }
+  if (marcador) {
+    if (m.visible && m.rojo === marcador.rojo + 1 && m.azul === marcador.azul) avisar({ tipo: "gol", equipo: "rojo", nuestro: miEquipo === "rojo" });
+    if (m.visible && m.azul === marcador.azul + 1 && m.rojo === marcador.rojo) avisar({ tipo: "gol", equipo: "azul", nuestro: miEquipo === "azul" });
     const deQuien = m.rojo === marcador.rojo + 1 && m.azul === marcador.azul ? "rojo" : m.azul === marcador.azul + 1 && m.rojo === marcador.rojo ? "azul" : null;
-    if (deQuien) festejar("gol", false, { equipo: deQuien, ...m });
-    if (deQuien) { repeticionGol(); clipDelGol(deQuien === miEquipo); }
+    if (deQuien) {
+      const evento={equipo:deQuien,t:Date.now(),info:null};
+      pendientesGol.push(evento);asociarGoles();
+      if(m.visible){festejar("gol",false,{equipo:deQuien,...m,evento});repeticionGol();clipDelGol(deQuien===miEquipo);}
+    }else if(cambio)registroParcial=true;
   }
   marcador = m;
 }
@@ -1701,7 +1740,7 @@ async function repeticionDeLaCapa() {
 let pendiente = false;
 function revisar() {
   pendiente = false;
-  try { ponerEstilos(); revisarSala(); marcarYo(); revisarGoles(); esconderSilenciados(); } catch { /* que nunca rompa el juego */ }
+  try { ponerEstilos(); revisarSala(); marcarYo(); vigilarChat(); revisarGoles(); esconderSilenciados(); } catch { /* que nunca rompa el juego */ }
   try { mejorarSalas(); } catch { /* la lista de Haxball queda como viene */ }
   try { mejorarPartido(); } catch { /* la sala de Haxball queda como viene */ }
   try { misMapasEnHaxball(); } catch { /* la ventana de elegir estadio queda como viene */ }
@@ -1780,10 +1819,10 @@ try {
     function conFoto(dato, patronHaxball) {
       const nombre = dato.avatar.__rvNombre && dato.avatar.__rvNombre.__rvTexto;
       const foto = nombre && fotos.get(nombre);
-      if (!foto || !foto.complete || !foto.naturalWidth) return null;
+      if (!foto || !foto.complete || !foto.naturalWidth) { delete dato.avatar.__t3aFoto; return null; }
       // otro que juega con mi mismo nick no soy yo (capa_sala.js marca cuál es mi jugador)
-      if (nombre === miNombre && window.__rvMios && Number(document.documentElement.dataset.rvYo) >= 0 && !window.__rvMios.has(dato.avatar)) return null;
-      if (dato.hecho && dato.version === version) return dato.hecho;
+      if (nombre === miNombre && window.__rvMios && Number(document.documentElement.dataset.rvYo) >= 0 && !window.__rvMios.has(dato.avatar)) { delete dato.avatar.__t3aFoto; return null; }
+      if (dato.hecho && dato.version === version) { dato.avatar.__t3aFoto=dato.lienzo; return dato.hecho; }
       const c = document.createElement("canvas");
       c.width = c.height = 64;
       const g = c.getContext("2d");
@@ -1794,6 +1833,7 @@ try {
       const lado = Math.min(foto.naturalWidth, foto.naturalHeight);
       drawImage.call(g, foto, (foto.naturalWidth - lado) / 2, (foto.naturalHeight - lado) / 2, lado, lado, 6, 6, 52, 52);
       g.restore();
+      dato.avatar.__t3aFoto = dato.lienzo = c;
       dato.hecho = createPattern.call(g, c, "no-repeat");
       dato.version = version;
       return dato.hecho;
@@ -1802,7 +1842,7 @@ try {
     Object.defineProperty(P, "fillStyle", { configurable: true, enumerable: relleno.enumerable,
       get() { return relleno.get.call(this); },
       set(v) {
-        if (v && typeof v === "object" && fotos.size) {
+        if (v && typeof v === "object") {
           const dato = patrones.get(v);
           if (dato) { const otro = conFoto(dato, v); if (otro) v = otro; }
         }
@@ -1857,7 +1897,7 @@ else arrancar();
 
 
 // ---------- presentación de partido: cartel, luces y partículas no interactivas ----------
-let capa = null, cartel = null, animando = false, ultimoCuadro = 0, anuncioUsado = null;
+let capa = null, cartel = null, animando = false, ultimoCuadro = 0;
 function cerrarFestejo() { cartel = null; if (capa) capa.style.display = "none"; }
 function festejar(tipo, prueba = false, datos = {}) {
   if (!["gol","victoria","bienvenida"].includes(tipo)) return;
@@ -1881,7 +1921,7 @@ function festejar(tipo, prueba = false, datos = {}) {
   const efectos=ajustes.pirotecnia!==false && !matchMedia("(prefers-reduced-motion: reduce)").matches;
   const cantidad=efectos?(tipo==="victoria"?96:tipo==="gol"?64:44):0;
   const particulas=Array.from({length:cantidad},(_,i)=>({x:Math.random(),y:Math.random(),vx:(Math.random()-.5)*.18,vy:.13+Math.random()*.24,rot:Math.random()*Math.PI,vel:(Math.random()-.5)*5,w:2+Math.random()*5,c:paleta[i%paleta.length],fase:Math.random()*.7}));
-  cartel={tipo,eq,color,resultado,desde:performance.now(),inicio:Date.now(),dura:tipo==="victoria"?4400:tipo==="gol"?3100:2000,efectos,particulas,prueba};
+  cartel={tipo,eq,color,resultado,desde:performance.now(),inicio:Date.now(),dura:tipo==="victoria"?4400:tipo==="gol"?3100:2000,efectos,particulas,prueba,evento:datos.evento};
   capa.style.display="block";
   if(!animando){animando=true;ultimoCuadro=0;requestAnimationFrame(dibujar);}
 }
@@ -1936,19 +1976,26 @@ function dibujarCartel(g,W,H,alfa,pasado){
   }
   g.restore();
   if(c.tipo!=="gol")return;
-  if (!c.prueba && !c.anuncio && ultimoGol && ultimoGol !== anuncioUsado && Math.abs(ultimoGol.t-c.inicio)<2200) { c.anuncio=ultimoGol; anuncioUsado=ultimoGol; }
-  const info=c.prueba?{autor:"Jugador T3A",asist:"Compañero"}:c.anuncio;
+  const info=c.prueba?{autor:"Jugador T3A",asist:"Compañero",goles:2}:c.evento?.info;
   if(!info?.autor)return;
-  // No se inventa un autor: sólo se muestra si la sala lo anunció en el chat.
-  const cw=Math.min(220,W*.27),ch=Math.min(98,H*.22),cx= Math.max(10,x-cw*.5),cy=y+h+10;
-  if(cy+ch>H-8)return;
-  g.save();g.globalAlpha=alfa;g.fillStyle="#141b25";g.beginPath();g.roundRect(cx,cy,cw,ch,9);g.fill();g.fillStyle=c.color;g.fillRect(cx,cy+10,4,ch-20);
-  const r=Math.min(23,ch*.29);g.beginPath();g.arc(cx+r+12,cy+ch/2,r,0,7);g.fill();g.strokeStyle="#efefef";g.lineWidth=1.5;g.stroke();
-  g.textAlign="center";g.textBaseline="middle";g.fillStyle="#fff";g.font=`800 ${r}px "Segoe UI",sans-serif`;g.fillText(Array.from(info.autor)[0]?.toUpperCase()||"?",cx+r+12,cy+ch/2);
-  const lx=cx+2*r+21, disp=cw-(lx-cx)-8;
-  g.textAlign="left";g.fillStyle="#c9ab77";g.font=`600 ${Math.min(12,ch*.15)}px "Segoe UI",sans-serif`;g.fillText("GOLEADOR",lx,cy+ch*.24,disp);
-  g.fillStyle="#fff";g.font=`800 ${Math.min(18,ch*.24)}px "Segoe UI",sans-serif`;g.fillText(info.autor,lx,cy+ch*.50,disp);
-  if(info.asist){g.fillStyle="#c8cdd5";g.font=`500 ${Math.min(11,ch*.15)}px "Segoe UI",sans-serif`;g.fillText("Asist. "+info.asist,lx,cy+ch*.76,disp);}
+  const acento=info.propio?"#e8bc6b":c.color;
+  const cw=Math.min(350,W*.38),ch=Math.min(156,H*.29),cx=Math.max(10,x-cw*.38),cy=y+h+12;
+  if(cy+ch>H-8||cw<100||ch<48)return;
+  const r=Math.min(43,ch*.33,cw*.16), ax=cx+r+14, ay=cy+ch*.50;
+  g.save();g.globalAlpha=alfa;g.fillStyle="#141b25";g.beginPath();g.roundRect(cx,cy,cw,ch,12);g.fill();g.fillStyle=acento;g.fillRect(cx,cy+11,5,ch-22);
+  g.beginPath();g.arc(ax,ay,r,0,Math.PI*2);g.fill();
+  if(info.imagen){g.save();g.clip();g.drawImage(info.imagen,ax-r,ay-r,r*2,r*2);g.restore();}
+  else if(c.prueba){g.textAlign="center";g.textBaseline="middle";g.fillStyle="#fff";g.font=`800 ${r*.95}px "Segoe UI",sans-serif`;g.fillText("23",ax,ay);}
+  else {g.textAlign="center";g.textBaseline="middle";g.fillStyle="#fff";g.font=`700 ${r*.76}px "Segoe UI",sans-serif`;g.fillText("–",ax,ay);}
+  g.strokeStyle="#eee";g.lineWidth=2;g.beginPath();g.arc(ax,ay,r,0,Math.PI*2);g.stroke();
+  const lx=ax+r+12,disp=cx+cw-lx-12;
+  g.textAlign="left";g.textBaseline="middle";g.fillStyle="#c9ab77";g.font=`700 ${Math.min(13,ch*.11)}px "Segoe UI",sans-serif`;g.fillText(info.propio?"AUTOGOL":"GOLEADOR",lx,cy+ch*.18,disp);
+  g.fillStyle="#fff";g.font=`800 ${Math.min(24,ch*.19)}px "Segoe UI",sans-serif`;g.fillText(info.autor,lx,cy+ch*.40,disp);
+  const etiqueta=registroParcial&&!c.prueba?"GOLES REGISTRADOS":info.propio?"GOLES A FAVOR":"GOLES EN EL PARTIDO";
+  g.fillStyle="#c8cdd5";g.font=`600 ${Math.min(12,ch*.11)}px "Segoe UI",sans-serif`;g.fillText(etiqueta,lx,cy+ch*.62,disp);
+  g.fillStyle=acento;g.font=`900 ${Math.min(26,ch*.20)}px "Segoe UI",sans-serif`;g.fillText(info.goles==null?"–":String(info.goles),lx,cy+ch*.82,disp*.25);
+  if(info.asist){g.fillStyle="#c8cdd5";g.font=`500 ${Math.min(11,ch*.10)}px "Segoe UI",sans-serif`;g.fillText("Asist. "+info.asist,lx+disp*.25,cy+ch*.82,disp*.75);}
+
   g.restore();
 }
 
@@ -2134,11 +2181,22 @@ function revisarAnuncioDeGol(p) {
   const texto = (p.textContent || "").trim();
   if (!texto || p.classList.contains("river-nota")) return;
   const deJugador = /^[^:]{1,30}: /.test(texto) && !p.style.color;  // «Nick: mensaje» = lo escribió alguien
-  if (deJugador || /\ben contra\b|own goal/i.test(texto)) return;
-  const g = leerGol(texto);
-  if (!g) return;
-  const autor = limpiarNombre(g.autor), asist = limpiarNombre(g.asist);
-  if (autor) ultimoGol = { autor, asist, t: Date.now() };
+  if(deJugador)return;
+  if(p.classList.contains("notice") && /^(?:Game started by|Partido iniciado por|Partido comenzado por)/i.test(texto)){
+    reiniciarGoles();marcador={rojo:0,azul:0};return;
+  }
+  if(!p.classList.contains("announcement") && !p.style.color)return;
+  const autogol=texto.match(/\b(?:gol\s+en\s+contra|autogol|own\s+goal)\s*(?:de|del|by|:)[ \t]*/i);
+  const propio=!!autogol;
+  const g=propio?{autor:hastaSeparador(texto.slice(autogol.index+autogol[0].length)),asist:""}:leerGol(texto);
+  if(!g)return;
+  const autor=String(g.autor).trim(),asist=limpiarNombre(g.asist);
+  if(autor){
+    const anuncio={autor,asist,t:Date.now(),propio};
+    anunciosGol.push(anuncio);
+    if(!propio)ultimoGol=anuncio;else ultimoGol=null;
+    asociarGoles();
+  }
 }
 function textoDelGol(inicio) {
   if (!ultimoGol || Math.abs(ultimoGol.t - inicio) > 3000) return "";

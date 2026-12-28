@@ -60,7 +60,9 @@ function riverCampHost(cfg) {
   function tocar(p) {
     if (p.team !== ROJO && p.team !== AZUL) return;  // los que esperan afuera no juegan
     const u = toques[toques.length - 1];
-    if (u && u.id === p.id) { u.t = Date.now(); return; }
+    // Si el mismo jugador cambió de equipo, su nuevo toque pertenece al nuevo equipo.
+    // No reutilizar el equipo del toque anterior (podría convertir un gol válido en autogol).
+    if (u && u.id === p.id && u.equipo === p.team) { u.t = Date.now(); u.nombre = p.name; return; }
     toques.push({ id: p.id, nombre: p.name, equipo: p.team, t: Date.now() });
     if (toques.length > 8) toques.shift();
   }

@@ -4,7 +4,7 @@
 // N = cómo se llama cada cosa en esta versión de Haxball (los nombres cambian: los encuentra `encontrarNombres`).
 // Si algo falla 3 veces, la capa se apaga sola y Haxball sigue dibujando como siempre.
 
-const CAPA_BASE = { sombraFichas: true, relieveFichas: true, redT3A: true, genteT3A: true, festejoVisual: true, golVisual: true, toque: "no", toquePos: "arriba", estela: false, halo: false, haloColor: "#ffffff", haloTam: 25,
+const CAPA_BASE = { pastoRealista: false, sombraFichas: true, relieveFichas: true, redT3A: true, genteT3A: true, festejoVisual: true, golVisual: true, toque: "no", toquePos: "arriba", estela: false, halo: false, haloColor: "#ffffff", haloTam: 25,
                     mini: false, miniPos: "abajo-der", miniTam: 220, miniOpacidad: 0.75, miniZoom: 1, pelota: "no", pelColor: "#ffffff", pelColor2: "#111111", lineas: 3, borde: 2, flechas: 1, lado: "no", falseo: false,
                     fps: 0, graba: false, conexion: "auto", camisetas: null, clipSeg: 30 };  // fps 0 = a la par del monitor, 5000 = sin límite · graba = guardar los últimos segundos (clips y repetición)
 
@@ -78,7 +78,7 @@ function capaSala(N, BASE) {
   const inicio = cuidado((s, miId, dibujador) => {
     if (dibujador !== aparte || !aparte) ultimaSala = s;
     if (dibujador) marcarMio(dibujador, miId);
-    if (dibujador === aparte) return;  // es el que arma un clip o la repetición, no la cancha
+    if (dibujador === aparte) { window.__TP?.preparar(s); return; }  // sólo geometría, no el estado del partido
     enPantalla = dibujador;
     if (yo !== miId) { yo = miId; document.documentElement.dataset.rvYo = miId; }  // para el VOS de la lista: hay quien juega con tu mismo nick
     if (aj.graba) guardarCuadro(s, dibujador);
@@ -147,7 +147,7 @@ function capaSala(N, BASE) {
 
   // debajo de los discos, con las coordenadas de la cancha
   const abajo = cuidado((c, s) => {
-    if (dibujandoAparte) return;
+    if (dibujandoAparte) { window.__TP?.redes(c,s); return; }
     if (window.__RE) window.__RE.dibujar(c, s);
     window.__TP?.dibujar(c, s);  // el estadio (estadio.js)
     const pelota = pelotaDe(s), r = pelota[N.radio];
@@ -204,7 +204,7 @@ function capaSala(N, BASE) {
     if (aj.pelota !== "no") pintarPelota(c, pelota);  // también en los clips
     if (dibujandoAparte) return;
     window.__TP?.principal(c);
-    window.__TP?.arriba(c, s);
+    window.__TP?.arriba(c, s, enPantalla);
     if (toque && (aj.toque === "aro" || aj.toque === "ambos")) {
       c.save();
       c.strokeStyle = toque.color; c.lineWidth = 3;

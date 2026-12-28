@@ -4,6 +4,7 @@ function presentacionSala(N) {
   "use strict";
   if (window.__TP) return;
   let aj = {}, estadio = null, medidas = null, principal = null, marcador = null, partida = null, victoria = false, gol = -Infinity, equipoGol = null, impactoY = null;
+  let ultimoDibujo = null;
   let desactivada = false, texturaSombra = null, texturaRelieve = null;
   const texto = new WeakMap();
   const originalTexto = CanvasRenderingContext2D.prototype.fillText, originalImagen = CanvasRenderingContext2D.prototype.drawImage;
@@ -56,7 +57,8 @@ function presentacionSala(N) {
   }
   function observar(s) {
     const j = s[N.juego];
-    if (!j) { partida = null; return; }
+    if (!j) { partida = null; medidas = null; ultimoDibujo = null; return; }
+    preparar(s);
     if (!partida) { partida = true; victoria = false; marcador = null; gol = -Infinity; }
     if (!N.golesRojo || !N.golesAzul) return;
     const m = { rojo: Number(j[N.golesRojo]), azul: Number(j[N.golesAzul]) };
@@ -101,6 +103,32 @@ function presentacionSala(N) {
     }
     estadio=e; medidas={X,Y,ancho,alto,arcos}; return medidas;
   }
+  function preparar(s) {
+    try { if(s?.[N.juego] && aj.redT3A && !desactivada) geometria(s); else medidas=null; }
+    catch { medidas=null; }
+  }
+  // Únicamente segmentos negros que están detrás de la boca del arco detectado.
+  function ocultarSegmento(seg) {
+    try {
+      if (!aj.redT3A || desactivada || !N.segColor || !medidas?.arcos.length) return false;
+      const color=seg[N.segColor];
+      if (!Number.isInteger(color) || color<0 || (color>>16&255)>25 || (color>>8&255)>25 || (color&255)>25) return false;
+      const p=seg[N.segDe]?.[N.segPos], q=seg[N.segA]?.[N.segPos];
+      if(!p || !q) return false;
+      return medidas.arcos.some(a=>{
+        const signo=Math.sign(a.x), h=a.y1-a.y0, profundidad=Math.max(a.prof*1.8,h*.36);
+        const dentro=v=>Number.isFinite(v.x)&&Number.isFinite(v.y)&&(v.x-a.x)*signo>=-3&&(v.x-a.x)*signo<=profundidad+3&&v.y>=a.y0-5&&v.y<=a.y1+5;
+        if(!dentro(p)||!dentro(q))return false;
+        // Un segmento de la línea de gol o del campo no es el contorno posterior.
+        return Math.max((p.x-a.x)*signo,(q.x-a.x)*signo)>3 || (0*seg[N.segCurva]===0 && Math.abs(p.y-q.y)>=h*.8);
+      });
+    }catch{return false;}
+  }
+  function redes(c,s) {
+    if(!aj.redT3A||desactivada)return;
+    try {const m=geometria(s); for(const a of m?.arcos||[])red(c,a,0);}
+    catch(e){console.warn("T3A: red de repetición",e);}
+  }
   // Malla anclada en las cuatro esquinas, con profundidad y deformación local del tejido.
   function red(c,a,onda) {
     const signo=Math.sign(a.x), x=a.x, y0=a.y0,y1=a.y1, h=y1-y0, d=a.prof;
@@ -124,9 +152,110 @@ function presentacionSala(N) {
     c.strokeStyle="rgba(239,246,250,.65)";c.lineWidth/=1.65;c.stroke();
     // Marco posterior y varillas laterales. La boca real queda libre.
     c.beginPath();ir(punto(0,0));linea(punto(1,0));for(let i=1;i<=filas;i++)linea(punto(1,i/filas));linea(punto(0,1));
-    c.strokeStyle="rgba(12,15,19,.55)";c.lineWidth=acotar(h/55,2,4);c.stroke();
     c.strokeStyle="rgba(245,249,252,.86)";c.lineWidth=acotar(h/80,1.4,3);c.stroke();
     c.restore();
+  }
+  // Césped original de T3A: textura periódica de fibras finas, generada una vez y reutilizada.
+  // Intervenimos exclusivamente el fill() de la rutina nativa de fondo; su recorrido,
+  // esquinas, marcas, zoom, segmentos y colisiones siguen siendo los del mapa.
+  let texturaPasto=null;
+  const mosaicosPasto=new Map();
+  const patronesPasto=new WeakMap(), fondosPasto=new WeakMap(), tiposPasto=new WeakMap();
+  function crearPasto(){
+    const T=512,l=document.createElement("canvas");l.width=l.height=T;
+    const g=l.getContext("2d");
+    let semilla=19473;
+    const azar=()=>{semilla=(Math.imul(semilla,1664525)+1013904223)>>>0;return semilla/4294967296;};
+    const grid=(n)=>Float32Array.from({length:n*n},()=>azar()*2-1);
+    const grueso=grid(16),fino=grid(64);
+    const ruido=(a,n,x,y)=>{
+      const u=x*n/T,v=y*n/T,ix=Math.floor(u),iy=Math.floor(v),fx=u-ix,fy=v-iy;
+      const z=(i,j)=>a[((j%n+n)%n)*n+((i%n+n)%n)];
+      const sx=fx*fx*(3-2*fx),sy=fy*fy*(3-2*fy);
+      return (z(ix,iy)*(1-sx)+z(ix+1,iy)*sx)*(1-sy)+(z(ix,iy+1)*(1-sx)+z(ix+1,iy+1)*sx)*sy;
+    };
+    const pix=g.createImageData(T,T),d=pix.data;
+    for(let y=0;y<T;y++)for(let x=0;x<T;x++){
+      const n=ruido(grueso,16,x,y)*9+ruido(fino,64,x,y)*10+(azar()-.5)*34;
+      const i=(y*T+x)*4;
+      d[i]=46+n*.72;d[i+1]=103+n;d[i+2]=53+n*.62;d[i+3]=255;
+    }
+    g.putImageData(pix,0,0);
+    // Microfibras en varias tonalidades: las cortamos y repetimos al cruzar el borde,
+    // de modo que el mosaico no forme una cuadrícula de bordes visibles.
+    const paleta=["rgba(133,174,84,.38)","rgba(186,207,133,.29)","rgba(20,51,28,.45)","rgba(38,75,37,.52)","rgba(99,147,69,.46)","rgba(82,133,66,.47)"];
+    for(const color of paleta){
+      g.strokeStyle=color;g.lineWidth=.65;g.beginPath();
+      for(let i=0;i<6800;i++){
+        const x=azar()*T,y=azar()*T,dx=(azar()-.5)*2.7,dy=-(.9+azar()*3.4),curva=(azar()-.5)*1.1;
+        for(const ox of (x<4?[0,T]:x>T-4?[0,-T]:[0]))for(const oy of (y<5?[0,T]:y>T-5?[0,-T]:[0])){
+          g.moveTo(x+ox,y+oy);g.quadraticCurveTo(x+ox+curva,y+oy+dy*.55,x+ox+dx,y+oy+dy);
+        }
+      }
+      g.stroke();
+    }
+    return l;
+  }
+  function datosPasto(est){
+    if(!est || typeof est!=="object")return {};
+    if(tiposPasto.has(est))return tiposPasto.get(est);
+    const info={ancho:Number(est[N.limiteX])*.9,alto:Number(est[N.limiteY])};
+    if(N.exportar)try{
+      const bg=JSON.parse(est[N.exportar]()).bg;
+      if(bg){info.tipo=bg.type; if(bg.width>0)info.ancho=bg.width;if(bg.height>0)info.alto=bg.height;}
+    }catch{/* mapa protegido: la pista de pasto del pintor sigue disponible */}
+    tiposPasto.set(est,info);return info;
+  }
+  function texturaEn(c,estado){
+    if(!texturaPasto)texturaPasto=crearPasto();
+    const actual=c.getTransform(), matriz=estado.matriz;
+    const estable=v=>Math.max(.001,Math.round(v*1000)/1000);
+    const rx=estable(Math.hypot(actual.a,actual.b)/Math.max(.0001,Math.hypot(matriz.a,matriz.b))),
+          ry=estable(Math.hypot(actual.c,actual.d)/Math.max(.0001,Math.hypot(matriz.c,matriz.d)));
+    const ancho=estado.info.ancho>0?estado.info.ancho:370;
+    const franja=ancho*2/10, T=Math.max(64,Math.min(1024,Math.round(2*franja/.76)));
+    const clave=`${T}:${ancho}:${rx}:${ry}`, previo=patronesPasto.get(c);
+    if(previo?.clave===clave)return previo.p;
+    let tile=mosaicosPasto.get(T);
+    if(!tile){
+      tile=document.createElement("canvas");tile.width=T;tile.height=512;
+      const g=tile.getContext("2d");g.fillStyle=g.createPattern(texturaPasto,"repeat");g.fillRect(0,0,T,512);
+      g.fillStyle="rgba(195,226,148,.26)";g.fillRect(T/2,0,T/2,512);
+      if(mosaicosPasto.size>=8)mosaicosPasto.delete(mosaicosPasto.keys().next().value);
+      mosaicosPasto.set(T,tile);
+    }
+    const p=c.createPattern(tile,"repeat");
+    if(p?.setTransform && typeof DOMMatrix!=="undefined")p.setTransform(new DOMMatrix().translate(-ancho/rx,0).scale(2*franja/(T*rx),.76/ry));
+    if(p)patronesPasto.set(c,{clave,p});
+    return p;
+  }
+  function pintarPasto(c,estado,original,args){
+    if(!estado.activo || !aj.pastoRealista || args.length || typeof c.fillStyle!=="object")return original.apply(c,args);
+    const info=estado.info, tono=String(c.strokeStyle).toLowerCase().replace(/\s/g,"");
+    // Para mapas que no se pueden exportar, el pintor oficial usa este color únicamente en la rama de pasto.
+    if(info.tipo!=null ? !["grass",1].includes(info.tipo) : !["#c7e6bd","rgb(199,230,189)"].includes(tono))return original.apply(c,args);
+    let patron;
+    try{patron=texturaEn(c,estado);}catch{return original.apply(c,args);}
+    if(!patron)return original.apply(c,args);
+    // Una sola operación de relleno, sin recortar ni reescribir la ruta nativa.
+    c.save();
+    try{c.imageSmoothingEnabled=true;c.fillStyle=patron;return original.apply(c,args);}
+    finally{c.restore();}
+  }
+  function fondo(c,dib,fn,est){
+    if(!aj.pastoRealista || !c || typeof fn!=="function")return fn.call(dib,est);
+    let estado=fondosPasto.get(c);
+    if(!estado)try{
+      const original=c.fill;
+      estado={activo:false,info:null,matriz:null};
+      const wrapper=function(...args){return pintarPasto(this,estado,original,args);};
+      c.fill=wrapper;
+      if(c.fill!==wrapper)return fn.call(dib,est);
+      fondosPasto.set(c,estado);
+    }catch{return fn.call(dib,est);}
+    try{estado.info=datosPasto(est);estado.matriz=c.getTransform();}catch{return fn.call(dib,est);}
+    estado.activo=true;
+    try{return fn.call(dib,est);}finally{estado.activo=false;}
   }
   // Una textura pequeña reutilizada: sombras suaves sin filtros sobre el piso.
   function sombra(c,x,y,r,intensidad=1) {
@@ -179,7 +308,8 @@ function presentacionSala(N) {
     if(c.getTransform().a<0)c.scale(-1,1);
     c.drawImage(texturaRelieve,-r,-r,r*2,r*2);c.restore();
   }
-  function arriba(c,s) {
+  function arriba(c,s,dibujador) {
+    ultimoDibujo={ c, s, dibujador, transform:c.getTransform(), t:performance.now() };
     if(desactivada||!aj.relieveFichas)return;
     try{
       const juego=s[N.juego], pelota=juego?.[N.fisica]?.[N.discos]?.[0], vistos=new Set();
@@ -222,7 +352,41 @@ function presentacionSala(N) {
       sombrasJugadores(c,s);
     } catch(e){desactivada=true;console.warn("T3A: presentación visual desactivada",e);} finally{c.restore();}
   }
+  // El decorador nativo conserva la camiseta y el avatar de cada jugador en 64×64.
+  // Se toma sólo al marcar un gol: no hay lecturas de píxeles por cuadro.
+  function avatar(nombre,equipo,permitirCambio=false) {
+    try {
+      const f=ultimoDibujo;
+      if(!f||performance.now()-f.t>3500)return null;
+      const normal=v=>String(v??"").replace(/\s+/g," ").trim();
+      const campo=N.kitEquipo||N.numEquipo, numero=equipo==="rojo"?1:equipo==="azul"?2:0;
+      const candidatos=(f.s[N.jugadores]||[]).filter(j=>j[N.disco]&&normal(j[N.nombre])===normal(nombre));
+      let porEquipo=campo&&numero?candidatos.filter(j=>j[N.equipo]?.[campo]===numero):candidatos;
+      // Un jugador único puede haber cambiado de equipo entre el toque y el anuncio.
+      if(permitirCambio && !porEquipo.length && candidatos.length===1)porEquipo=candidatos;
+      if(porEquipo.length!==1)return { ambiguo:porEquipo.length>1 || candidatos.length>1 };
+      const j=porEquipo[0], id=j[N.id], d=j[N.disco];
+      let sprite=null;
+      for(const m of Object.values(f.dibujador||{})){
+        if(!(m instanceof Map))continue;
+        const h=m.get(id); if(!h)continue;
+        const lienzos=Object.values(h).map(x=>x?.canvas).filter(x=>x?.width===64&&x.height===64);
+        if(lienzos.length===1){sprite=lienzos[0].__t3aFoto||lienzos[0];break;}
+      }
+      const l=document.createElement("canvas");l.width=l.height=96;const g=l.getContext("2d");
+      g.beginPath();g.arc(48,48,47,0,Math.PI*2);g.clip();
+      if(sprite){
+        g.drawImage(sprite,0,0,96,96);
+      }else{
+        const p=d[N.pos],m=f.transform,r=d[N.radio]*Math.hypot(m.a,m.b);
+        const x=m.a*p.x+m.c*p.y+m.e,y=m.b*p.x+m.d*p.y+m.f;
+        if(!(r>=3&&x-r>=0&&y-r>=0&&x+r<=f.c.canvas.width&&y+r<=f.c.canvas.height))return {id};
+        g.drawImage(f.c.canvas,x-r,y-r,r*2,r*2,0,0,96,96);
+      }
+      return {id, imagen:l.toDataURL("image/png")};
+    }catch{return null;}
+  }
   function marcarPrincipal(c) { principal=c.canvas; }
-  window.__TP={ ajustar(v){aj={...v};desactivada=false;}, observar,dibujar,arriba,principal:marcarPrincipal,gol:marcarGol, estado:()=>({marcador,victoria,gol,desactivada}) };
+  window.__TP={ ajustar(v){aj={...v};desactivada=false;}, observar,preparar,ocultarSegmento,redes,avatar,fondo,dibujar,arriba,principal:marcarPrincipal,gol:marcarGol, estado:()=>({marcador,victoria,gol,desactivada}) };
 }
 module.exports = { presentacionSala };
