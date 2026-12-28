@@ -23,6 +23,7 @@ const AJUSTES_BASE = {
   prioridadVideo:"normal",pantallaActiva:false,medirDibujo:false,menuLigero:false,cacheCompacta:false,zoomRueda:false,pasoZoom:20,calidadCancha:"alta",calidadArena:"alta",protegerLatencia:true, fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 0,
   nickManual: "", marcarVos: true, salasRecientes: [], sinAnuncios: true,
   salasFavoritas: [], favoritasLista: [], perfiles: [], perfilActivo: "", limitesSala: "clasico", discordCuenta: null, fotosCancha: true, avisosPartido: true, clips: true, arrancarConWindows: false, tema: "noche", silenciados: [],
+  estadisticas:true,mvpPartido:true,
   bienvenidaVista: false, panelGrande: false,
   atajosChat: [{ atajo: "/e", texto: "/extrapolation" }, { atajo: ";vt", texto: "VAMOS AGUJAS" }],
 };

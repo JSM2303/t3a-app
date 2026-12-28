@@ -1,7 +1,7 @@
 {
   "name": "t3a-app",
   "productName": "T3A app",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "T3A app",
   "main": "main.js",
   "author": "T3A",
@@ -47,6 +47,7 @@
       "parches_juego.js",
       "capa_sala.js",
       "presentacion.js",
+      "estadisticas.js",
       "cantos.js",
       "estadio.js",
       "camisetas.js",

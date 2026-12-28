@@ -803,6 +803,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
       const v = { ...BASE, ...(n || {}) };
       if (window.__RE) window.__RE.ajustar(n);
       window.__TP?.ajustar(v);
+      window.__TE?.ajustar(v);
       const cambiaFPS=v.fps!==aj.fps;
       if(v.medirDibujo!==true&&aj.medirDibujo===true)limpiarMedicion();
       const pelotaAnterior=[aj.pelota,aj.pelColor,aj.pelColor2,aj.pelFoto].join("|");

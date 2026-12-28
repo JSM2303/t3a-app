@@ -751,6 +751,10 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
           <span class="switch"><input type="checkbox" id="optPirotecnia"><span></span></span></label>
         <label class="opcion"><span class="txt"><b>Repetición del gol</b><small>Con cada gol, una ventanita arriba a la derecha repite los últimos 5 segundos.</small></span>
           <span class="switch"><input type="checkbox" id="optRepe"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Estadísticas del partido</b><small>Registro local de goles, pases, posesión y mapa de calor. Disponible en la barra de sala.</small></span>
+          <span class="switch"><input type="checkbox" id="optEstadisticas"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>MVP del partido</b><small>Tarjeta del jugador destacado al terminar un partido con ganador. Requiere estadísticas.</small></span>
+          <span class="switch"><input type="checkbox" id="optMvp"><span></span></span></label>
         <label class="opcion"><span class="txt"><b>Barra de la sala</b><small>Arriba a la derecha adentro de la sala: menú, grabar, clip, entrenar, perfiles y ajustes. En el lobby, apretá Shift para dar admin, kickear o banear.</small></span>
           <span class="switch"><input type="checkbox" id="optBarraSala"><span></span></span></label>
       </div>
@@ -1343,6 +1347,7 @@ function pintarAjustes() {
   $("optDiscord").checked = aj.discordPresencia; $("optSalaDiscord").checked = aj.discordMostrarSala; $("optUnirseDiscord").checked = aj.discordUnirse === true; $("optUnirseDiscord").disabled = $("optSalaDiscord").disabled = !aj.discordPresencia; $("unirseNota").hidden = !(aj.discordUnirse && aj.parchesJuego === false);
   if (document.activeElement !== $("optAppId")) $("optAppId").value = aj.discordAppId || "";
   $("optFuegos").checked = aj.fuegosBienvenida; $("optFestejo").checked = aj.festejoGol;
+  $("optEstadisticas").checked = aj.estadisticas !== false; $("optMvp").checked = aj.mvpPartido !== false;
   $("optVictoria").checked = aj.festejoVictoria !== false;
   $("optPirotecnia").checked = aj.pirotecnia !== false; $("optPirotecnia").disabled = !aj.festejoGol && aj.festejoVictoria === false;
   if (document.activeElement !== $("optNick")) $("optNick").value = aj.nickManual || "";
@@ -1423,6 +1428,8 @@ $("optAnuncios").onchange = (e) => guardar({ sinAnuncios: e.target.checked });
 document.querySelectorAll("#escala .chip").forEach((b) => (b.onclick = () => guardar({ escala: Number(b.dataset.escala) })));
 $("optPirotecnia").onchange = (e) => guardar({ pirotecnia: e.target.checked });
 $("optFuegos").onchange = (e) => guardar({ fuegosBienvenida: e.target.checked });
+$("optEstadisticas").onchange = e => guardar({estadisticas:e.target.checked});
+$("optMvp").onchange = e => guardar({mvpPartido:e.target.checked});
 $("optVictoria").onchange = (e) => guardar({ festejoVictoria: e.target.checked });
 $("optFestejo").onchange = (e) => guardar({ festejoGol: e.target.checked });
 $("optNick").onchange = (e) => guardar({ nickManual: e.target.value.trim() });

@@ -28,18 +28,19 @@ function presentacionSala(N) {
   CanvasRenderingContext2D.prototype.drawImage = function (imagen, ...resto) {
     try {
       const t = texto.get(imagen);
-      if (t && this.canvas === principal && principal.isConnected && !desactivada && aj.festejoVisual && document.querySelector(".game-view")) {
-        if (t?.tipo === "gol" && aj.golVisual && performance.now() - gol < 3300) return;
-        if (t?.tipo === "victoria" && aj.victoriaVisual !== false) {
+      if (t && this.canvas === principal && principal.isConnected && !desactivada && document.querySelector(".game-view")) {
+        if (t?.tipo === "gol" && aj.festejoVisual && aj.golVisual && performance.now() - gol < 3300) return;
+        if (t?.tipo === "victoria") {
           const datos = ["red-score","blue-score"].map(k=>document.querySelector('[data-hook="'+k+'"]')?.textContent?.trim());
           const m = marcador || (datos.every(v=>/^\d+$/.test(v||"")) ? {rojo:Number(datos[0]),azul:Number(datos[1])}:null);
           const equipo = m && m.rojo !== m.azul ? (m.rojo > m.azul ? "rojo" : "azul") : null;
           if (equipo && (!t.equipo || t.equipo === equipo)) {
             if (!victoria) {
               victoria = true;
-              window.dispatchEvent(new CustomEvent("t3a-victoria", { detail: JSON.stringify({ equipo, ...m }) }));
+              window.__TE?.victoria(equipo,m);
+              if(aj.festejoVisual && aj.victoriaVisual !== false)window.dispatchEvent(new CustomEvent("t3a-victoria", { detail: JSON.stringify({ equipo, ...m }) }));
             }
-            return;
+            if(aj.festejoVisual && aj.victoriaVisual !== false)return;
           }
         }
       }
@@ -69,7 +70,7 @@ function presentacionSala(N) {
   }
   function patada(j){
     const t=performance.now();if(!partida||t<bloqueadoHasta)return;
-    const dato=datoJugador(j,t,"patada");if(dato)contacto=dato;
+    const dato=datoJugador(j,t,"patada");if(dato){contacto=dato;window.__TE?.toque(dato);}
   }
   function observarContacto(s,j,t){
     if(t<bloqueadoHasta||t-ultimaMuestra<8)return;
@@ -87,13 +88,14 @@ function presentacionSala(N) {
     if(!mejor)return;
     // Una patada reciente es más fuerte que una cercanía simultánea.
     if(contacto?.via==="patada"&&t-contacto.t<45)return;
-    if(segundo-dist<.9){contacto=null;return;}
-    const dato=datoJugador(mejor,t,"contacto");if(dato)contacto=dato;
+    if(segundo-dist<.9){contacto=null;window.__TE?.ambiguo();return;}
+    const dato=datoJugador(mejor,t,"contacto");if(dato){contacto=dato;window.__TE?.toque(dato);}
   }
   function reiniciarContacto(){contacto=null;ultimaMuestra=-Infinity;bloqueadoHasta=0;historialGol=[];ultimaConsultaMarcador=-Infinity;}
   function guardarGolLocal(m,eq,t){
     const candidato=contacto&&t-contacto.t<15000?contacto:null;
     const dato=candidato?{id:candidato.id,autor:candidato.autor,propio:candidato.equipo!==eq,equipoAutor:candidato.equipo,estimado:true}:null;
+    window.__TE?.gol(m,eq,dato,t);
     historialGol.push({rojo:m.rojo,azul:m.azul,equipo:eq,dato,t});
     if(historialGol.length>12)historialGol.shift();
     contacto=null;bloqueadoHasta=t+750;
@@ -107,7 +109,7 @@ function presentacionSala(N) {
   }
   function observar(s) {
     const j = s[N.juego];
-    if (!j) { if(partida||medidas||ultimoDibujo){partida=null;medidas=null;ultimoDibujo=null;reiniciarContacto();reiniciarPisadas();}return; }
+    if (!j) { window.__TE?.observar(s,null,0);if(partida||medidas||ultimoDibujo){partida=null;medidas=null;ultimoDibujo=null;reiniciarContacto();reiniciarPisadas();}return; }
     preparar(s);
     if (!partida) { partida = true; victoria = false; marcador = null; gol = -Infinity; reiniciarContacto(); }
     const t=performance.now();
@@ -123,7 +125,7 @@ function presentacionSala(N) {
       rojo=r?Number(r.textContent):NaN;azul=a?Number(a.textContent):NaN;
     }
     if (!Number.isInteger(rojo) || !Number.isInteger(azul) || rojo < 0 || azul < 0){observarContacto(s,j,t);return;}
-    if(marcador?.rojo===rojo&&marcador?.azul===azul){observarContacto(s,j,t);return;}
+    if(marcador?.rojo===rojo&&marcador?.azul===azul){window.__TE?.observar(s,marcador,t);observarContacto(s,j,t);return;}
     const m = { rojo, azul };
     if (marcador) {
       if (m.rojo < marcador.rojo || m.azul < marcador.azul) { victoria = false; gol = -Infinity; reiniciarContacto(); }
@@ -134,6 +136,7 @@ function presentacionSala(N) {
       }
     }
     marcador = m;
+    window.__TE?.observar(s,m,t);
     observarContacto(s,j,t);
   }
   const acotar = (v, a, b) => Math.max(a, Math.min(b, v));
