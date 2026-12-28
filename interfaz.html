@@ -388,6 +388,13 @@ body[data-tema=rojo] .nav.activo{background:rgba(0,0,0,.24)}
 @keyframes pulso{0%{box-shadow:0 0 0 0 rgba(35,165,89,.55)}70%,100%{box-shadow:0 0 0 7px rgba(35,165,89,0)}}
 @keyframes abrir-caja{from{opacity:0;transform:translateY(10px) scale(.98)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+.video-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:14px;align-items:start}
+.video-grid .video-tarjeta{padding:12px 16px}
+.panel .cuerpo .video-tarjeta h3{margin:5px 0 11px;font-size:20px;letter-spacing:.02em}
+.video-tarjeta .opcion,.video-tarjeta .opcion-col{box-shadow:none!important;border-radius:0!important}
+.video-tarjeta .chip{font-size:12px}
+body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu-ligero="1"] *::after{animation:none!important;transition:none!important;box-shadow:none!important}
 </style>
 <link rel="stylesheet" href="inicio.css">
 <link rel="stylesheet" href="pantallas.css">
@@ -647,8 +654,11 @@ body[data-tema=rojo] .nav.activo{background:rgba(0,0,0,.24)}
       <div class="cats" role="tablist" aria-label="Temas de ajustes" aria-orientation="vertical">
         <button role="tab" data-ir="general"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>General</button>
         <button role="tab" data-ir="cancha"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/><circle cx="12" cy="12" r="2.2"/></svg>Cancha</button>
+        <button role="tab" data-ir="estadio"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="10" ry="8"/><rect x="6" y="8" width="12" height="8" rx="1"/><path d="M12 8v8"/></svg>Estadio</button>
+        <button role="tab" data-ir="marcador"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M12 6v12M6 10h2v4H6m10-4h2v4h-2"/></svg>Marcador</button>
         <button role="tab" data-ir="camisetas"><svg viewBox="0 0 24 24"><path d="M8.5 4L3 7l2 4 2-1v10h10V10l2 1 2-4-5.5-3a3.5 3.5 0 01-7 0z"/></svg>Camisetas</button>
         <button role="tab" data-ir="mapas"><svg viewBox="0 0 24 24"><path d="M9 5L3.5 7.5v12L9 17l6 2.5 5.5-2.5v-12L15 7.5z"/><path d="M9 5v12M15 7.5v12"/></svg>Mapas</button>
+        <button role="tab" data-ir="video"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v4M8 21h8"/></svg>Video</button>
         <button role="tab" data-ir="rendimiento"><svg viewBox="0 0 24 24"><path d="M4 18a8 8 0 1116 0"/><path d="M12 18l4-6"/></svg>Rendimiento</button>
         <button role="tab" data-ir="juego"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/><circle cx="12" cy="12" r="2.5"/></svg>Juego</button>
         <button role="tab" data-ir="sonido"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16.5 9a4 4 0 010 6M19 6.5a7.5 7.5 0 010 11"/></svg>Sonido</button>
@@ -753,16 +763,32 @@ body[data-tema=rojo] .nav.activo{background:rgba(0,0,0,.24)}
         <h3>Mientras jugás</h3>
       <p class="nota" id="capaNota" style="margin:-4px 0 10px">Se dibuja arriba de la cancha de Haxball, en cualquier sala y en las recs. Los cambios se ven al toque y sólo los ves vos.</p>
       <div class="tarjeta" style="padding:0 16px" id="capaOpciones"></div>
-        <h3>Estadio</h3>
-      <div class="tarjeta" style="padding:0 16px" id="estadioOpciones"></div>
-        <h3>Marcador</h3>
-      <div class="tarjeta" style="padding:0 16px" id="marcadorOpciones"></div>
+      <div class="tarjeta" style="padding:12px 16px;margin-top:10px" id="pelFotoPanel" hidden>
+        <div style="display:flex;align-items:center;gap:14px">
+          <div style="width:58px;height:58px;flex:none;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 32% 25%,#eee,#a4a8ab 50%,#25272b);position:relative;box-shadow:0 3px 9px #0007">
+            <img id="pelFotoVista" alt="Textura del balón" style="width:100%;height:100%;object-fit:cover" hidden>
+            <span style="position:absolute;inset:0;border-radius:50%;pointer-events:none;background:radial-gradient(circle at 30% 25%,#fff6,transparent 30%,#0008 85%)"></span>
+          </div>
+          <span class="txt"><b>Imagen del balón 3D</b><small id="pelFotoNota">Importá una imagen de tu PC.</small></span>
+        </div>
+        <div class="fila-btns" style="margin-top:12px"><button class="btn chico" id="pelFotoElegir">Elegir imagen…</button><button class="btn chico" id="pelFotoQuitar">Quitar imagen</button></div>
+      </div>
         <h3>Cómo se ve la sala</h3>
       <div class="tarjeta" style="padding:0 16px">
         <div class="opcion-col"><span class="txt"><b>Límites de la sala</b><small>Cómo se ven el tiempo, los goles y el estadio en la sala: como en Haxball, o en cuadros.</small></span>
           <div class="elegir" id="limitesSala" role="group" aria-label="Límites de la sala">
             <button class="chip" data-limites="clasico">Clásico</button><button class="chip" data-limites="tarjetas">Cuadros</button></div></div>
       </div>
+      </div>
+      <div class="cat" data-cat="estadio" data-sub="Personalizá la arena, la hinchada y sus efectos.">
+        <h3>Estadio y ambiente</h3>
+        <div class="tarjeta" style="padding:0 16px" id="estadioOpciones"></div>
+        <div class="fila-btns" style="margin-top:14px"><button class="btn" data-festejo="bienvenida">Probar recibimiento</button></div>
+        <p class="nota">Los efectos se ven al entrar a una sala; el estilo y la intensidad se guardan.</p>
+      </div>
+      <div class="cat" data-cat="marcador" data-sub="Elegí cómo se ve el resultado durante el partido.">
+        <h3>Diseño del marcador</h3>
+        <div class="tarjeta" style="padding:0 16px" id="marcadorOpciones"></div>
       </div>
       <div class="cat" data-cat="camisetas" data-sub="Con qué camiseta ves a cada equipo.">
         <h3>En tu pantalla</h3>
@@ -792,57 +818,61 @@ body[data-tema=rojo] .nav.activo{background:rgba(0,0,0,.24)}
       <p class="nota" style="margin:10px 0 12px">Para ponerlos en una sala tenés que ser admin y no puede haber un partido en juego. También aparecen en la ventana de estadios de Haxball y en Entrenar.</p>
       <div class="mapas" id="misMapas"></div>
       </div>
-      <div class="cat" data-cat="rendimiento" data-sub="FPS y resolución, si el juego anda lento o con delay.">
-        <h3>Rendimiento</h3>
-      <div class="tarjeta" style="padding:0 16px">
-        <div class="opcion-col"><span class="txt"><b>Escala de resolución</b><small>Dibuja la cancha con menos píxeles: más FPS en las PCs justas. Es la misma de los ajustes de Haxball y se aplica la próxima vez que abras T3A app.</small></span>
-          <div class="elegir" id="escala" role="group" aria-label="Escala de resolución">
-            <button class="chip" data-escala="1">100%</button><button class="chip" data-escala="0.75">75%</button>
-            <button class="chip" data-escala="0.5">50%</button></div></div>
-        <div class="opcion-col"><span class="txt"><b>FPS</b><small>«Monitor» dibuja a la par de tu pantalla. Con más, lo que ves es más nuevo y se siente más directo, pero usa más procesador y placa. Se aplica en el momento. «Sin límite adaptativo» dibuja por encima del monitor: añade hasta dos cuadros por refresco si hay margen. Si detecta sobrecarga, reduce los cuadros extra y se recupera automáticamente. El contador muestra cuadros realmente dibujados, no los Hz de la pantalla.</small></span>
-          <div class="elegir" id="fpsModo" role="group" aria-label="FPS">
-            <button class="chip" data-fps="0">Monitor</button><button class="chip" data-fps="120">120</button><button class="chip" data-fps="240">240</button><button class="chip" data-fps="480">480</button><button class="chip" data-fps="5000">Sin límite adaptativo</button></div></div>
-        <div class="opcion-col"><span class="txt"><b>Conexión con las salas</b><small>Si en algunos hosts te va mal y no es por el ping ni por ellos, probá las otras dos. «Sólo IPv4» evita el camino IPv6; «Red principal» no usa los adaptadores de VPN, Hamachi, Radmin o máquinas virtuales. Vale desde la próxima sala a la que entres. Adentro de una sala, tocá el cuadro de FPS y ping para ver por dónde estás conectado.</small></span>
-          <div class="elegir" id="conexionModo" role="group" aria-label="Conexión con las salas">
-            <button class="chip" data-conexion="auto">Automática</button><button class="chip" data-conexion="ipv4">Sólo IPv4</button><button class="chip" data-conexion="principal">Red principal</button></div></div>
-      </div>
-        <h3>Video</h3>
-      <div class="tarjeta" style="padding:0 16px">
-        <div class="opcion-col"><span class="txt"><b>Motor gráfico</b><small>Con qué dibuja la app. Cambialo sólo si ves parpadeos, pantalla negra o tirones. Si con el nuevo la app no abre bien, la próxima vez vuelve sola a Automático.</small></span>
-          <div class="elegir" id="grafica" role="group" aria-label="Motor gráfico"><button class="chip" data-v="auto">Automático</button><button class="chip" data-v="d3d11">DirectX 11</button><button class="chip" data-v="gl">OpenGL</button></div></div>
-        <label class="opcion"><span class="txt"><b>Usar la placa más potente</b><small>Para notebooks con dos placas de video. Gasta más batería.</small></span>
-          <span class="switch"><input type="checkbox" id="optPlaca"><span></span></span></label>
-        <div class="reiniciar" id="reiniciarVideo"><span>Se aplica al reiniciar la app.</span><button class="btn chico rojo">Reiniciar ahora</button></div>
-      </div>
-        <h3>Ventana</h3>
-      <div class="tarjeta" style="padding:0 16px">
-        <label class="opcion"><span class="txt"><b>Abrir en pantalla completa</b><small>Si no, se abre donde la dejaste la última vez.</small></span>
-          <span class="switch"><input type="checkbox" id="optCompleta"><span></span></span></label>
-        <div class="opcion-col"><span class="txt"><b>Si empieza el partido y estás en otra ventana</b><small>Sólo cuando estás en el rojo o en el azul.</small></span>
-          <div class="elegir" id="alEmpezar" role="group" aria-label="Si empieza el partido y estás en otra ventana"><button class="chip" data-v="no">Nada</button><button class="chip" data-v="parpadea">Parpadea en la barra</button><button class="chip" data-v="frente">Viene al frente</button></div></div>
-      </div>
-      <p class="nota" style="margin-top:12px">Si la cancha va a tirones: probá Escala 75% y dejá FPS en Monitor.</p>
-      </div>
-      <div class="cat" data-cat="juego" data-sub="Los ajustes de Haxball: vista, extrapolación y lo que se ve en la cancha.">
-        <h3>Vista</h3>
-      <div class="tarjeta" style="padding:0 16px">
-        <div class="opcion-col"><span class="txt"><b>Modo de vista</b><small>Dinámica se adapta a la ventana; Restringida es la cancha chica de siempre; las de zoom muestran la cancha completa más cerca o más lejos.</small></span>
+      <div class="cat" data-cat="video" data-sub="Cámara, calidad gráfica, FPS y rendimiento de tu PC.">
+      <div class="video-grid">
+<div class="tarjeta video-tarjeta"><h3>Cámara y fluidez</h3>        <div class="opcion-col"><span class="txt"><b>Modo de vista</b><small>Dinámica se adapta a la ventana; Restringida es la cancha chica de siempre; las de zoom muestran la cancha completa más cerca o más lejos.</small></span>
           <div class="elegir hx-chips" data-hx="view_mode" role="group" aria-label="Modo de vista">
             <button class="chip" data-v="-1">Dinámica</button><button class="chip" data-v="0">Restringida</button><button class="chip" data-v="1">1x</button>
             <button class="chip" data-v="2">1.25x</button><button class="chip" data-v="3">1.5x</button><button class="chip" data-v="4">1.75x</button>
             <button class="chip" data-v="5">2x</button><button class="chip" data-v="6">2.25x</button><button class="chip" data-v="7">2.5x</button><button class="chip" data-v="8" title="Con «Mejoras de T3A adentro de Haxball» prendido (tecla 8)">2.75x</button><button class="chip" data-v="9" title="Con «Mejoras de T3A adentro de Haxball» prendido (tecla 9)">3x</button></div></div>
-        <div class="opcion-col"><span class="txt"><b>Extrapolación <span class="hx-valor" data-hx-ver="extrapolation"></span></b><small>Adelanta lo que ves para compensar el ping. Con ping alto subila de a poco (50-150 ms); si ves que los jugadores «saltan», bajala. También se cambia por perfil.</small></span>
-          <input type="range" class="hx-rango" data-hx="extrapolation" min="-200" max="1000" step="5" aria-label="Extrapolación"></div>
-      </div>
-        <h3>En la cancha</h3>
-      <div class="tarjeta" style="padding:4px 16px">
+        <div class="opcion-col"><span class="txt"><b>Escala de resolución</b><small>Dibuja la cancha con menos píxeles: más FPS en las PCs justas. Es la misma de los ajustes de Haxball y se aplica la próxima vez que abras T3A app.</small></span>
+          <div class="elegir" id="escala" role="group" aria-label="Escala de resolución">
+            <button class="chip" data-escala="1">100%</button><button class="chip" data-escala="0.75">75%</button>
+            <button class="chip" data-escala="0.5">50%</button><button class="chip" data-escala="0.25">25%</button></div></div>
+        <div class="opcion-col"><span class="txt"><b>FPS y sincronización</b><small>«Monitor» dibuja a la par de tu pantalla. Los límites superiores pueden reducir la espera de presentación si hay margen, pero consumen más recursos. Se aplica en el momento. «Sin límite adaptativo» dibuja por encima del monitor: añade hasta dos cuadros por refresco si hay margen. Si detecta sobrecarga, reduce los cuadros extra y se recupera automáticamente. El contador muestra cuadros realmente dibujados, no los Hz de la pantalla.</small></span>
+          <div class="elegir" id="fpsModo" role="group" aria-label="FPS">
+            <button class="chip" data-fps="0">Monitor (sincronizado)</button><button class="chip" data-fps="120">120</button><button class="chip" data-fps="144">144</button><button class="chip" data-fps="165">165</button><button class="chip" data-fps="240">240</button><button class="chip" data-fps="360">360</button><button class="chip" data-fps="480">480</button><button class="chip" data-fps="5000">Sin límite adaptativo</button></div></div>
+        <label class="opcion"><span class="txt"><b>Priorizar estabilidad y latencia</b><small>Si se acumulan tareas locales, pausa temporalmente los FPS extra sin cambiar el ping, la física ni la calidad gráfica seleccionada.</small></span><span class="switch"><input type="checkbox" id="optProtegerLatencia"><span></span></span></label>
+<label class="opcion"><span class="txt"><b>Zoom con la rueda</b><small>Sobre la cancha, cambia el zoom local sin enviar teclas ni tocar la física.</small></span><span class="switch"><input type="checkbox" id="optZoomRueda"><span></span></span></label>
+<div class="opcion-col"><span class="txt"><b>Paso de zoom con rueda</b></span><div class="elegir" id="pasoZoom" role="group" aria-label="Paso de zoom"><button class="chip" data-v="10">10%</button><button class="chip" data-v="20">20%</button><button class="chip" data-v="30">30%</button></div></div>
+</div>
+<div class="tarjeta video-tarjeta"><h3>Equipo y gráficos</h3>        <div class="opcion-col"><span class="txt"><b>Motor gráfico</b><small>Con qué dibuja la app. Cambialo sólo si ves parpadeos, pantalla negra o tirones. Si con el nuevo la app no abre bien, la próxima vez vuelve sola a Automático.</small></span>
+          <div class="elegir" id="grafica" role="group" aria-label="Motor gráfico"><button class="chip" data-v="auto">Automático</button><button class="chip" data-v="d3d11">DirectX 11</button><button class="chip" data-v="gl">OpenGL</button></div></div>
+        <label class="opcion"><span class="txt"><b>Usar la placa más potente</b><small>Para notebooks con dos placas de video. Gasta más batería.</small></span>
+          <span class="switch"><input type="checkbox" id="optPlaca"><span></span></span></label>
+        <div class="reiniciar" id="reiniciarVideo"><span>Se aplica al reiniciar la app.</span><button class="btn chico rojo">Reiniciar ahora</button></div>
+<div class="opcion-col"><span class="txt"><b>Prioridad en Windows</b><small>Normal o por encima de lo normal. No usa prioridad alta ni tiempo real.</small></span><div class="elegir" id="prioridadVideo" role="group" aria-label="Prioridad en Windows"><button class="chip" data-v="normal">Normal</button><button class="chip" data-v="superior">Por encima de normal</button></div></div>
+<label class="opcion"><span class="txt"><b>Mantener la pantalla encendida</b><small>Evita suspensión y apagado automático mientras T3A está abierta. Consume más batería.</small></span><span class="switch"><input type="checkbox" id="optPantallaActiva"><span></span></span></label>
+<div class="opcion-col"><span class="txt"><b>Caché gráfica</b><small>Si aparecen artefactos de pantalla, podés limpiar solamente la caché gráfica de T3A al reiniciar.</small></span><button class="btn chico" id="limpiarCacheVideo">Limpiar y reiniciar…</button></div>
+</div>
+<div class="tarjeta video-tarjeta"><h3>Calidad en partido</h3><div class="opcion-col"><span class="txt"><b>Texturas de cancha</b><small>Reduce la resolución de las texturas de césped y pista sin cambiar líneas, física ni tamaño.</small></span><div class="elegir" id="calidadCancha" role="group" aria-label="Texturas de cancha"><button class="chip" data-v="alta">Alta</button><button class="chip" data-v="media">Media</button><button class="chip" data-v="baja">Baja</button></div></div>
+<div class="opcion-col"><span class="txt"><b>Calidad del estadio</b><small>Reduce la resolución de las texturas precalculadas de la grada y el exterior; conserva los hinchas y sus efectos.</small></span><div class="elegir" id="calidadArena" role="group" aria-label="Calidad del estadio"><button class="chip" data-v="alta">Alta</button><button class="chip" data-v="media">Media</button><button class="chip" data-v="baja">Baja</button></div></div>
+<label class="opcion"><span class="txt"><b>Caché visual compacta</b><small>Reduce la cantidad de texturas y fotogramas precalculados de la grada; ahorra memoria gráfica a cambio de una animación menos detallada.</small></span><span class="switch"><input type="checkbox" id="optCacheCompacta"><span></span></span></label>
+<label class="opcion"><span class="txt"><b>Tiempos de dibujo</b><small>Muestra promedio y máximo reciente de tiempo de dibujo medido en CPU. No es el input lag ni un tiempo de GPU.</small></span><span class="switch"><input type="checkbox" id="optMedirDibujo"><span></span></span></label>
         <label class="opcion"><span class="txt"><b>Indicadores de chat</b><small>El globito arriba del jugador que está escribiendo.</small></span><span class="switch"><input type="checkbox" class="hx-si" data-hx="show_indicators"><span></span></span></label>
         <label class="opcion"><span class="txt"><b>Colores de los equipos</b><small>Las camisetas que pone la sala. Apagado, todos rojo y azul lisos.</small></span><span class="switch"><input type="checkbox" class="hx-si" data-hx="team_colors"><span></span></span></label>
         <label class="opcion"><span class="txt"><b>Avatares</b><small>El número o emoji de cada uno adentro del disco.</small></span><span class="switch"><input type="checkbox" class="hx-si" data-hx="show_avatars"><span></span></span></label>
-        <label class="opcion"><span class="txt"><b>Canvas de baja latencia</b><small>Menos delay entre que apretás y lo ves. Si la cancha parpadea o va a tirones, apagalo.</small></span><span class="switch"><input type="checkbox" class="hx-si" data-hx="low_latency_canvas"><span></span></span></label>
-      </div>
+        <label class="opcion"><span class="txt"><b>Canvas de baja latencia</b><small>Opción nativa de Haxball. Con la arena T3A o FPS extra, se conserva el canvas compuesto para evitar los parpadeos.</small></span><span class="switch"><input type="checkbox" class="hx-si" data-hx="low_latency_canvas"><span></span></span></label>
+</div>
+<div class="tarjeta video-tarjeta"><h3>Interfaz y ventana</h3><div class="opcion-col"><span class="txt"><b>Fondo del chat</b></span><div class="elegir hx-chips" data-hx="chat_bg_mode" role="group" aria-label="Fondo del chat"><button class="chip" data-v="compact">Compacto</button><button class="chip" data-v="full">Completo</button></div></div>
+<div class="opcion-col"><span class="txt"><b>Opacidad del chat <span data-hx-ver="chat_opacity"></span></b></span><input type="range" class="hx-rango" data-hx="chat_opacity" min="0" max="1" step="0.05" aria-label="Opacidad del chat"></div><label class="opcion"><span class="txt"><b>Menús ligeros</b><small>Reduce animaciones, transiciones y sombras de los menús de T3A.</small></span><span class="switch"><input type="checkbox" id="optMenuLigero"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Abrir en pantalla completa</b><small>Si no, se abre donde la dejaste la última vez.</small></span>
+          <span class="switch"><input type="checkbox" id="optCompleta"><span></span></span></label>
+        <div class="opcion-col"><span class="txt"><b>Si empieza el partido y estás en otra ventana</b><small>Sólo cuando estás en el rojo o en el azul.</small></span>
+          <div class="elegir" id="alEmpezar" role="group" aria-label="Si empieza el partido y estás en otra ventana"><button class="chip" data-v="no">Nada</button><button class="chip" data-v="parpadea">Parpadea en la barra</button><button class="chip" data-v="frente">Viene al frente</button></div></div>
+</div>
+</div>
       <div class="hx-aplicar"></div>
       </div>
+      <div class="cat" data-cat="rendimiento" data-sub="Conexión y opciones de estabilidad de red.">
+      <h3>Conexión</h3><div class="tarjeta" style="padding:0 16px">        <div class="opcion-col"><span class="txt"><b>Conexión con las salas</b><small>Si en algunos hosts te va mal y no es por el ping ni por ellos, probá las otras dos. «Sólo IPv4» evita el camino IPv6; «Red principal» no usa los adaptadores de VPN, Hamachi, Radmin o máquinas virtuales. Vale desde la próxima sala a la que entres. Tocá el cuadro FPS/ping para ver el RTT WebRTC y la espera de tareas locales por separado.</small></span>
+          <div class="elegir" id="conexionModo" role="group" aria-label="Conexión con las salas">
+            <button class="chip" data-conexion="auto">Automática</button><button class="chip" data-conexion="ipv4">Sólo IPv4</button><button class="chip" data-conexion="principal">Red principal</button></div></div>
+</div></div>
+      <div class="cat" data-cat="juego" data-sub="Ajustes de la jugabilidad y compensación del ping.">
+      <h3>Juego</h3><div class="tarjeta" style="padding:0 16px">        <div class="opcion-col"><span class="txt"><b>Extrapolación <span class="hx-valor" data-hx-ver="extrapolation"></span></b><small>Adelanta lo que ves para compensar el ping. Con ping alto subila de a poco (50-150 ms); si ves que los jugadores «saltan», bajala. También se cambia por perfil.</small></span>
+          <input type="range" class="hx-rango" data-hx="extrapolation" min="-200" max="1000" step="5" aria-label="Extrapolación"></div>
+</div><div class="hx-aplicar"></div></div>
       <div class="cat" data-cat="sonido" data-sub="Los sonidos de Haxball.">
         <h3>Sonido</h3>
       <div class="tarjeta" style="padding:0 16px">
@@ -854,7 +884,7 @@ body[data-tema=rojo] .nav.activo{background:rgba(0,0,0,.24)}
         <label class="opcion"><span class="txt"><b>Hinchada</b><small>El ruido de la tribuna en los goles.</small></span><span class="switch"><input type="checkbox" class="hx-si" data-hx="sound_crowd"><span></span></span></label>
       </div>
       <h3>Sonidos de cancha</h3>
-      <p class="nota" style="margin:-4px 0 10px">Se suman a los de Haxball y sólo los escuchás vos.</p>
+      <p class="nota" style="margin:-4px 0 10px">Sólo los escuchás vos. Las patadas suaves reemplazan el sonido original al recargar; los demás efectos son adicionales.</p>
       <div class="tarjeta" style="padding:0 16px" id="sonidoOpciones"></div>
       <h3>Cantos de la hinchada</h3>
       <div class="tarjeta" style="padding:0 16px">
@@ -884,10 +914,6 @@ body[data-tema=rojo] .nav.activo{background:rgba(0,0,0,.24)}
           <input type="range" class="hx-rango" data-hx="chat_height" min="0" max="400" step="10" aria-label="Altura del chat"></div>
         <div class="opcion-col"><span class="txt"><b>Altura al escribir <span class="hx-valor" data-hx-ver="chat_focus_height"></span></b></span>
           <input type="range" class="hx-rango" data-hx="chat_focus_height" min="0" max="400" step="10" aria-label="Altura del chat al escribir"></div>
-        <div class="opcion-col"><span class="txt"><b>Opacidad <span class="hx-valor" data-hx-ver="chat_opacity"></span></b></span>
-          <input type="range" class="hx-rango" data-hx="chat_opacity" min="0" max="1" step="0.05" aria-label="Opacidad del chat"></div>
-        <div class="opcion-col"><span class="txt"><b>Fondo</b><small>Compacto: sólo detrás de los mensajes. Completo: toda la franja.</small></span>
-          <div class="elegir hx-chips" data-hx="chat_bg_mode" role="group" aria-label="Fondo del chat"><button class="chip" data-v="compact">Compacto</button><button class="chip" data-v="full">Completo</button></div></div>
       </div>
       <div class="hx-aplicar"></div>
         <h3>Cómo se ve el chat</h3>
@@ -1213,24 +1239,35 @@ const CAPA = [
   { k: "miniTam", def: 220, t: "Tamaño del minimapa", min: 120, max: 480, paso: 10, u: " px", si: (c) => c.mini },
   { k: "miniOpacidad", def: 0.75, t: "Opacidad del minimapa", min: 0.2, max: 1, paso: 0.05, pct: true, si: (c) => c.mini },
   { k: "miniZoom", def: 1, t: "Zoom del minimapa", d: "Más de 1x sigue a la pelota.", min: 1, max: 4, paso: 0.25, u: "x", si: (c) => c.mini },
-  { k: "pelota", def: "no", t: "Pelota", d: "Cómo la ves vos, en todas las salas y en tus clips.", ops: [["no", "La de la sala"], ["lisa", "Lisa"], ["clasica", "Clásica"], ["estrellas", "Estrellas"], ["banda", "Con banda"]] },
+  { k: "pelota", def: "no", t: "Pelota", d: "Cómo la ves vos, en todas las salas y en tus clips.", ops: [["no", "La de la sala"], ["lisa", "Lisa"], ["clasica", "Clásica"], ["estrellas", "Estrellas"], ["banda", "Con banda"], ["3d", "Balón 3D"], ["personalizada", "Imagen 3D"]] },
   { k: "pelColor", def: "#ffffff", t: "Color de la pelota", color: true, si: (c) => c.pelota !== "no" },
   { k: "pelColor2", def: "#111111", t: "Color del dibujo", color: true, si: (c) => !["no", "lisa"].includes(c.pelota) },
   { k: "lineas", def: 3, t: "Grosor de las líneas de la cancha", min: 1, max: 8, paso: 0.5 },
   { k: "borde", def: 2, t: "Grosor del borde de los jugadores", min: 0.5, max: 6, paso: 0.5 },
   { k: "arenaT3A", en: "estadioOpciones", def: true, t: "Arena T3A", d: "Tribunas llenas, banderas del club, y calles y estacionamientos al alejar la cámara." },
   { k: "arenaEstilo", en: "estadioOpciones", def: "concreto", t: "Diseño del estadio", d: "Tres estructuras distintas. Se mantiene la cancha y la arena anterior mientras carga el diseño nuevo.", ops: [["concreto", "Pabellón cubierto"], ["arena", "Arena 360°"], ["clasico", "Clásico (4 tribunas)"]], si: c => c.arenaT3A },
-  { k: "bengalasTribuna", en: "estadioOpciones", def: true, t: "Bengalas de las tribunas", d: "Bengalas, focos, hinchas iluminados y humo en el recibimiento, sin tapar la cancha.", si: (c) => c.arenaT3A },
+  { k: "bengalasTribuna", en: "estadioOpciones", def: true, t: "Bengalas de las tribunas", d: "Bengalas intermitentes en las gradas durante el partido y en los festejos.", si: (c) => c.arenaT3A },
+  { k: "lucesTribuna", en: "estadioOpciones", def: true, t: "Luces de la hinchada", d: "Destellos suaves en las tribunas, sin parpadeos bruscos.", si: c => c.arenaT3A },
+  { k: "humoTribuna", en: "estadioOpciones", def: true, t: "Humo animado", d: "Nubes que se expanden hacia afuera de la cancha.", si: c => c.arenaT3A },
+  { k: "chispasTribuna", en: "estadioOpciones", def: true, t: "Chispas de las bengalas", si: c => c.arenaT3A && c.bengalasTribuna },
+  { k: "festejosTribuna", en: "estadioOpciones", def: true, t: "Tribuna en los goles", d: "Refuerza los efectos cuando se marca un gol.", si: c => c.arenaT3A },
+  { k: "recibimientoTribuna", en: "estadioOpciones", def: true, t: "Recibimiento en las gradas", d: "Aumenta el ambiente al comenzar, si los efectos de bienvenida están activos.", si: c => c.arenaT3A },
+  { k: "intensidadTribuna", en: "estadioOpciones", def: "equilibrada", t: "Intensidad de efectos", ops: [["suave","Suave"],["equilibrada","Equilibrada"],["intensa","Intensa"]], si: c => c.arenaT3A },
+  { k: "colorBengalas", en: "estadioOpciones", def: "calida", t: "Color de las bengalas", ops: [["calida","Rojo y ámbar"],["roja","Rojo"],["blanca","Blanco"]], si: c => c.arenaT3A && (c.bengalasTribuna || c.humoTribuna) },
   { k: "movimientoTribuna", en: "estadioOpciones", def: true, t: "Hinchada animada", d: "Toda la hinchada salta por sectores y ondea banderas. Animación independiente de los FPS.", si: (c) => c.arenaT3A },
   { k: "estadio", en: "estadioOpciones", def: "no", t: "Estadio alrededor", d: "Carteles LED en el borde de la cancha y, si la cámara llega a ver más allá del mapa, las tribunas llenas. En los goles festejan. En una PC justa, dejalo en No.",
     ops: [["no", "No"], ["carteles", "Carteles"], ["todo", "Carteles y tribunas"]], si: (c) => !c.arenaT3A },
   { k: "estTexto", en: "estadioOpciones", def: "", t: "Qué dicen los carteles", d: "Vacío, los de T3A.", texto: "DALE T3A", largo: 40, si: (c) => c.arenaT3A || c.estadio !== "no" },
+  { k: "hinchadaT3A", en: "sonidoOpciones", def: true, t: "Ambiente de estadio T3A", d: "Público de fondo durante el partido, con audio original y continuo." },
+  { k: "hinchadaVol", en: "sonidoOpciones", def: 0.28, t: "Volumen del estadio", min: 0, max: 1, paso: 0.02, pct: true, si: c => c.hinchadaT3A },
+  { k: "patadaSuave", en: "sonidoOpciones", def: true, t: "Patadas suaves", d: "Golpe de balón menos agudo. Se aplica al volver a cargar Haxball; no modifica la fuerza." },
   { k: "sonPalo", en: "sonidoOpciones", def: false, t: "Palo y red", d: "Un golpe cuando la pelota pega en el palo y el ruido de la red en los goles." },
   { k: "sonGol", en: "sonidoOpciones", def: false, t: "Grito de gol", d: "La tribuna estalla si el gol es de tu equipo y se lamenta si es del otro." },
   { k: "sonSilbato", en: "sonidoOpciones", def: false, t: "Silbato", d: "Un pitazo cuando arranca y tres cuando termina." },
   { k: "sonTiros", en: "sonidoOpciones", def: false, t: "Tres tiros", d: "El recibimiento, al empezar cada partido." },
   { k: "sonVol", en: "sonidoOpciones", def: 0.5, t: "Volumen de estos sonidos", min: 0, max: 1, paso: 0.05, pct: true, si: (c) => c.sonPalo || c.sonGol || c.sonSilbato || c.sonTiros },
-  { k: "marEstilo", en: "marcadorOpciones", def: "compacto", t: "Estilo del marcador", ops: [["compacto", "T3A compacto"], ["television", "Transmisión"], ["esencial", "Esencial"]] },
+  { k: "marEstilo", en: "marcadorOpciones", def: "compacto", t: "Estilo del marcador", ops: [["compacto", "T3A compacto"], ["television", "Transmisión"], ["esencial", "Esencial"], ["elite", "T3A Élite"], ["doble", "Doble nivel"], ["metal", "Metal deportivo"]] },
+  { k: "marAcento", en: "marcadorOpciones", def: "#d6b37d", t: "Color de acento del reloj", color: true },
   { k: "marTam", en: "marcadorOpciones", def: 1, t: "Tamaño del marcador", min: 0.7, max: 1.8, paso: 0.05, pct: true },
   { k: "marPos", en: "marcadorOpciones", def: "centro", t: "Dónde va el marcador", ops: [["izq", "Izquierda"], ["centro", "Al medio"], ["der", "Derecha"]] },
   { k: "marFondo", en: "marcadorOpciones", def: 1, t: "Fondo del marcador", d: "En 0% queda el marcador sin fondo sobre la cancha.", min: 0, max: 1, paso: 0.05, pct: true },
@@ -1262,8 +1299,22 @@ for (const o of CAPA) {
   else if (o.texto) campo.onchange = () => guardarCapa(o.k, campo.value.replace(o.largo ? /[<>]/g : /[^\p{L}\p{N} .\-]/gu, "").trim().slice(0, o.largo || 14));
   else campo.onchange = () => guardarCapa(o.k, o.color ? campo.value : campo.checked);
 }
+$("pelFotoElegir").onclick=async()=>{
+  const r=await river.elegirFoto();
+  if(!r)return;
+  if(!r.ok){$("pelFotoNota").textContent=r.mensaje||"No se pudo abrir la imagen.";return;}
+  await guardar({pelFoto:r.foto,capa:{...(aj.capa||{}),pelota:"personalizada"}});
+};
+$("pelFotoQuitar").onclick=()=>guardar({pelFoto:"",capa:{...(aj.capa||{}),pelota:"3d"}});
 function pintarCapa() {
   const c = capaDe(), apagado = aj.parchesJuego === false;
+  const foto=typeof aj.pelFoto==="string"&&aj.pelFoto.startsWith("data:image/png;base64,")?aj.pelFoto:"";
+  $("pelFotoPanel").hidden=!["3d","personalizada"].includes(c.pelota);
+  $("pelFotoPanel").style.display=$("pelFotoPanel").hidden?"none":"";
+  $("pelFotoVista").hidden=!foto;if(foto&&$("pelFotoVista").getAttribute("src")!==foto)$("pelFotoVista").src=foto;
+  if(!foto)$("pelFotoVista").removeAttribute("src");
+  $("pelFotoNota").textContent=foto?"Imagen guardada en esta PC.":"Importá una imagen de tu PC.";
+  $("pelFotoElegir").disabled=apagado;$("pelFotoQuitar").disabled=apagado||!foto;
   $("capaNota").classList.toggle("alerta", apagado);
   $("capaNota").textContent = apagado ? "Para usar esto, prendé «Mejoras de T3A adentro de Haxball» en General y recargá Haxball."
     : "Se dibuja arriba de la cancha de Haxball, en cualquier sala y en las recs. Los cambios se ven al toque y sólo los ves vos.";
@@ -1276,7 +1327,7 @@ function pintarCapa() {
     else if (o.color) campo.value = c[o.k];
     else if (o.texto) { if (document.activeElement !== campo) campo.value = c[o.k]; }
     else campo.checked = !!c[o.k];
-    fila.querySelectorAll("input,button").forEach((x) => { x.disabled = apagado && (!o.en || o.en === "estadioOpciones" || o.en === "sonidoOpciones"); });
+    fila.querySelectorAll("input,button").forEach((x) => { x.disabled = apagado && o.en !== "chatOpciones"; });
   }
 }
 
@@ -1287,6 +1338,7 @@ const CALIDADES = {  // como la «calidad gráfica» de otros clientes: Media sa
   baja: { fuegosBienvenida: false, festejoGol: false, festejoVictoria: false, pirotecnia: false },
 };
 function pintarAjustes() {
+  $("optProtegerLatencia").checked=aj.protegerLatencia!==false;
   $("optVos").checked = aj.marcarVos; $("optAnuncios").checked = aj.sinAnuncios !== false;
   $("optDiscord").checked = aj.discordPresencia; $("optSalaDiscord").checked = aj.discordMostrarSala; $("optUnirseDiscord").checked = aj.discordUnirse === true; $("optUnirseDiscord").disabled = $("optSalaDiscord").disabled = !aj.discordPresencia; $("unirseNota").hidden = !(aj.discordUnirse && aj.parchesJuego === false);
   if (document.activeElement !== $("optAppId")) $("optAppId").value = aj.discordAppId || "";
@@ -1804,6 +1856,7 @@ document.querySelectorAll("#limitesSala .chip").forEach((b) => (b.onclick = () =
 $("optFotos").onchange = (e) => guardar({ fotosCancha: e.target.checked });
 document.querySelectorAll("#conexionModo .chip").forEach((b) => (b.onclick = () => guardar({ conexion: b.dataset.conexion })));
 document.querySelectorAll("#fpsModo .chip").forEach((b) => (b.onclick = () => guardar({ fps: Number(b.dataset.fps) })));
+$("optProtegerLatencia").onchange=e=>guardar({protegerLatencia:e.target.checked});
 
 /* ---------- bienvenida: una sola vez, para el que abre la app por primera vez ---------- */
 function mostrarBienvenida() {
@@ -2045,14 +2098,19 @@ let videoAhora = null;
 function pintarVideo() {
   const v = { grafica: aj.grafica || "auto", alEmpezar: aj.alEmpezar || "no" };
   for (const k of Object.keys(v)) $(k).querySelectorAll(".chip").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === v[k])));
+  for(const [id,key,def] of [["prioridadVideo","prioridadVideo","normal"],["calidadCancha","calidadCancha","alta"],["calidadArena","calidadArena","alta"],["pasoZoom","pasoZoom","20"]]) $(id).querySelectorAll(".chip").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===String(aj[key]||def))));
+  for(const [id,key] of [["optPantallaActiva","pantallaActiva"],["optMedirDibujo","medirDibujo"],["optMenuLigero","menuLigero"],["optZoomRueda","zoomRueda"],["optCacheCompacta","cacheCompacta"]]) $(id).checked=aj[key]===true;
+  document.body.dataset.menuLigero=aj.menuLigero===true?"1":"0";
   $("optPlaca").checked = aj.placaPotente === true; $("optCompleta").checked = aj.abrirCompleta === true;
-  $("reiniciarVideo").classList.toggle("visible", !!videoAhora && (videoAhora.grafica !== v.grafica || videoAhora.placaPotente !== (aj.placaPotente === true)));
+  $("reiniciarVideo").classList.toggle("visible", !!videoAhora && (videoAhora.escala !== Number(aj.escala||1) || videoAhora.grafica !== v.grafica || videoAhora.placaPotente !== (aj.placaPotente === true)));
 }
-for (const k of ["grafica", "alEmpezar"]) $(k).querySelectorAll(".chip").forEach((b) => (b.onclick = () => guardar({ [k]: b.dataset.v })));
+for (const k of ["grafica", "alEmpezar","prioridadVideo","calidadCancha","calidadArena","pasoZoom"]) $(k).querySelectorAll(".chip").forEach((b) => (b.onclick = () => guardar({ [k]: k==="pasoZoom"?Number(b.dataset.v):b.dataset.v })));
+for(const [id,key] of [["optPantallaActiva","pantallaActiva"],["optMedirDibujo","medirDibujo"],["optMenuLigero","menuLigero"],["optZoomRueda","zoomRueda"],["optCacheCompacta","cacheCompacta"]]) $(id).onchange=e=>guardar({[key]:e.target.checked});
 $("optPlaca").onchange = (e) => guardar({ placaPotente: e.target.checked });
 $("optCompleta").onchange = (e) => guardar({ abrirCompleta: e.target.checked });
 $("reiniciarVideo").querySelector("button").onclick = () => river.reiniciarApp();
-river.videoAhora().then((v) => { videoAhora = v; pintarVideo(); if (v.volvio) avisar("El motor gráfico que elegiste no anduvo: volví a Automático."); }).catch(() => {});
+$("limpiarCacheVideo").onclick=async()=>{const r=await river.limpiarCacheVideo();if(r?.mensaje)avisar(r.mensaje);};
+river.videoAhora().then((v) => { videoAhora = v; pintarVideo(); if (v.volvio) avisar("El motor gráfico que elegiste no anduvo: volví a Automático."); else if(v.resultadoCache)avisar(v.resultadoCache.fallos.length?"No se pudieron limpiar todas las cachés gráficas.":"Caché gráfica de T3A revisada."); }).catch(() => {});
 
 /* ---------- el color de la app (color_tema.js) ---------- */
 const COLORES_APP = [["", "Rojo T3A"], ["#ff7a1a", "Naranja"], ["#f5c400", "Amarillo"], ["#22a65a", "Verde"], ["#18a9c4", "Turquesa"], ["#3b7bff", "Azul"], ["#8b5cf6", "Violeta"], ["#ec4899", "Rosa"], ["#a1a1aa", "Gris"]];
@@ -2145,7 +2203,7 @@ async function ponerAjustes(app, haxball, dicho) {
   if (hay && !hxValores) await leerHx();
   if (hay && hxValores) for (const [k, v] of Object.entries(haxball)) hxCambiar(k, v);
   const faltan = Object.keys(hxCambios).length > 0 && hay && hxValores;
-  if (faltan && !document.querySelector(`.cat[data-cat="${catAjustes}"] .hx-aplicar`)) irCat("juego");  // donde está el botón Aplicar
+  if (faltan && !document.querySelector(`.cat[data-cat="${catAjustes}"] .hx-aplicar`)) irCat("video");  // donde está el botón Aplicar
   avisar(dicho + (faltan ? " Lo de Haxball falta aplicarlo: tocá Aplicar." : hay && !hxValores ? " Lo de Haxball no se pudo: esperá a que cargue y probá de nuevo." : ""), "Deshacer",
     async () => { await poner(antes); hxCambios = hxAntes; pintarHx(); avisar("Volvió todo como estaba."); });
 }
@@ -2156,8 +2214,8 @@ river.ajustesFabrica().then((f) => {
     const z = document.createElement("div"); z.className = "fila-btns de-fabrica";
     const b = document.createElement("button"); b.className = "btn chico"; b.textContent = `Restablecer ${NOMBRE_CAT(k)}`; b.title = "Vuelve esta sección a como viene de fábrica";
     // las opciones del chat se guardan junto con las de la cancha: cada sección vuelve las suyas
-    const conCapa = () => { const chat = (x) => x.startsWith("chat"), c = Object.entries(aj.capa || {}).filter(([x]) => (k === "chat" ? !chat(x) : chat(x))); return { ...s.app, capa: Object.fromEntries(c) }; };
-    b.onclick = () => ponerAjustes(k === "chat" || k === "cancha" ? conCapa() : s.app.macros ? { teclas: s.app.teclas } : s.app.camisetas ? { camisetas: { ...s.app.camisetas, mias: kitsAj().mias } } : s.app, s.haxball, `${NOMBRE_CAT(k)} quedó como viene de fábrica.`);
+    const conCapa = () => { const destino = { chat:"chatOpciones", cancha:"capaOpciones", estadio:"estadioOpciones", sonido:"sonidoOpciones", marcador:"marcadorOpciones" }[k], claves = new Set(CAPA.filter(o=>(o.en||"capaOpciones")===destino).map(o=>o.k)); return { ...s.app, capa: Object.fromEntries(Object.entries(aj.capa||{}).filter(([x])=>!claves.has(x))) }; };
+    b.onclick = () => ponerAjustes(["chat","cancha","estadio","sonido","marcador"].includes(k) ? conCapa() : s.app.macros ? { teclas: s.app.teclas } : s.app.camisetas ? { camisetas: { ...s.app.camisetas, mias: kitsAj().mias } } : s.app, s.haxball, `${NOMBRE_CAT(k)} quedó como viene de fábrica.`);
     z.append(b); const ap = cat.querySelector(":scope > .hx-aplicar:last-child"); if (ap) ap.before(z); else cat.append(z);
   }
   buscarAj();

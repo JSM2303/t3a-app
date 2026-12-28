@@ -18,5 +18,7 @@ const cfg=vm.createContext({document:{documentElement:raiz},entraMarcador(){},vi
 vm.runInContext(s.slice(s.indexOf('function ponerMarcador()'),s.indexOf('let chatQuieto')),cfg);
 cfg.ponerMarcador();assert.equal(props.get('--rv-kit-tinta-rojo'),'#a54131');assert.equal(props.get('--rv-kit-tinta-azul'),'#36120e');assert.match(props.get('--rv-kit-rojo'),/^linear-gradient/);assert.equal(raiz.dataset.rvMarEstilo,'television');
 cfg.ajustes.capa.marEstilo='esencial';cfg.ponerMarcador();assert.equal(raiz.dataset.rvMarEstilo,'esencial');
+for(const estilo of ['elite','doble','metal']){cfg.ajustes.capa.marEstilo=estilo;cfg.ajustes.capa.marAcento='#e53b47';cfg.ponerMarcador();assert.equal(raiz.dataset.rvMarEstilo,estilo);assert.equal(props.get('--rv-mar-acento'),'#e53b47');}
+cfg.ajustes.capa.marAcento='mal';cfg.ponerMarcador();assert.equal(props.get('--rv-mar-acento'),'#d6b37d');
 cfg.ajustes.capa.marEstilo='desconocido';cfg.ajustes.kits=null;cfg.ponerMarcador();assert.equal(raiz.dataset.rvMarEstilo,'compacto');assert(!props.has('--rv-kit-tinta-rojo'));
 console.log('OK: marcador nuevo, nombres, puntos, reloj nativo, 3 agujas, GO3L, ambos lados, goles consecutivos y cierre.');

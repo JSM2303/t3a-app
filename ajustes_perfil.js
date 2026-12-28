@@ -9,7 +9,7 @@ const uno = (def, ...ops) => ({ def, vale: (v) => ops.includes(v) });
 const simple = (v) => typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v.length <= 20);
 const objeto = (def, claves) => ({ def, limpiar: (v) => {
   if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
-  return Object.fromEntries(Object.entries(v).slice(0, 60).filter(([k, x]) => (claves ? claves.includes(k) && typeof x === "boolean" : /^[a-zA-Z]{2,20}$/.test(k) && simple(x))));
+  return Object.fromEntries(Object.entries(v).slice(0, 120).filter(([k, x]) => (claves ? claves.includes(k) && typeof x === "boolean" : /^[a-zA-Z]{2,20}$/.test(k) && simple(x))));
 } });
 const SECCIONES = {
   general: { app: { tema: uno("noche", "noche", "carbon", "claro", "rojo"), colorTema: { def: "", vale: (v) => v === "" || /^#[0-9a-f]{6}$/i.test(v) }, fuente: uno("condensada", "condensada", "rivercamp", "barlow", "sistema", "propia"),
@@ -17,11 +17,16 @@ const SECCIONES = {
     arrancarConWindows: si(false), abrirEnInicio: si(true), parchesJuego: si(true), salirSinConfirmar: si(false) } },
   cancha: { app: { fotosCancha: si(true), fuegosBienvenida: si(true), festejoGol: si(true), pirotecnia: si(true), repeticionGol: si(true), barraSala: si(true),
     capa: objeto({}), limitesSala: uno("clasico", "clasico", "tarjetas") } },
+  estadio: { app: {} },
+  marcador: { app: {} },
   // al restablecer vuelve lo que se ve, pero el guardarropa queda (unir)
   camisetas: { app: { camisetas: { def: camisetas.limpiar({}), limpiar: (v) => (v && typeof v === "object" ? camisetas.limpiar(v) : undefined) } } },
-  rendimiento: { app: { escala: uno(1, 1, 0.75, 0.5), fps: uno(0, 0, 120, 240, 480, 5000), conexion: uno("auto", "auto", "ipv4", "principal"),
-    grafica: uno("auto", "auto", "d3d11", "gl"), placaPotente: si(false), abrirCompleta: si(false), alEmpezar: uno("no", "no", "parpadea", "frente") } },
-  juego: { app: {}, haxball: ["view_mode", "extrapolation", "show_indicators", "team_colors", "show_avatars", "low_latency_canvas"] },
+  rendimiento: { app: { conexion: uno("auto", "auto", "ipv4", "principal") } },
+  video: { app: { protegerLatencia:si(true),escala:uno(1,1,0.75,0.5,0.25),fps:uno(0,0,120,144,165,240,360,480,5000),
+    grafica:uno("auto","auto","d3d11","gl"),placaPotente:si(false),abrirCompleta:si(false),alEmpezar:uno("no","no","parpadea","frente"),
+    prioridadVideo:uno("normal","normal","superior"),pantallaActiva:si(false),medirDibujo:si(false),menuLigero:si(false),cacheCompacta:si(false),zoomRueda:si(false),pasoZoom:uno(20,10,20,30),calidadCancha:uno("alta","alta","media","baja"),calidadArena:uno("alta","alta","media","baja") },
+    haxball:["view_mode","show_indicators","team_colors","show_avatars","low_latency_canvas","chat_opacity","chat_bg_mode"] },
+  juego: { app: {}, haxball:["extrapolation"] },
   sonido: { app: { cantos: { def: { gol: true, partido: false, volumen: 0.5, segundos: 20 }, limpiar: (v) => {
     if (!v || typeof v !== "object") return undefined;
     const { gol, partido, volumen, segundos } = cantos.limpiar(v); return { gol, partido, volumen, segundos }; } } },
@@ -29,7 +34,7 @@ const SECCIONES = {
   controles: { app: {}, haxball: ["player_keys"] },
   chat: { app: { marcarVos: si(true), atajosChat: { def: [{ atajo: "/e", texto: "/extrapolation" }, { atajo: ";vt", texto: "VAMOS AGUJAS" }], limpiar: (v) => (Array.isArray(v)
     ? v.filter((a) => a && typeof a.atajo === "string" && typeof a.texto === "string" && a.texto.trim() && /^\S{1,30}$/.test(a.atajo)).slice(0, 100).map((a) => ({ atajo: a.atajo, texto: a.texto.slice(0, 140) })) : undefined) } },
-    haxball: ["chat_height", "chat_focus_height", "chat_opacity", "chat_bg_mode"] },
+    haxball: ["chat_height", "chat_focus_height"] },
   teclas: { app: { teclas: { def: teclas.limpiarTeclas({}), limpiar: (v) => (v && typeof v === "object" ? teclas.limpiarTeclas(v) : undefined) },
     macros: { def: [], limpiar: (v) => (Array.isArray(v) ? teclas.limpiarMacros(v) : undefined) } } },
   clips: { app: { clips: si(true), clipSeg: uno(30, 15, 30, 45, 60), clipCalidad: uno("720", "720", "1080", "1080x60"), clipMarcador: si(true), clipGol: uno("no", "no", "nuestros", "todos") } },

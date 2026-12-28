@@ -22,4 +22,29 @@ function dondeEstaba(g, pantallas) {
   const entra = pantallas.some((p) => { const a = p.workArea, w = Math.min(g.x + g.width, a.x + a.width) - Math.max(g.x, a.x), arriba = g.y >= a.y - 10 && g.y < a.y + a.height - 80; return w > 200 && arriba; });
   return entra ? { x: Math.round(g.x), y: Math.round(g.y), width: Math.round(g.width), height: Math.round(g.height) } : null;
 }
-module.exports = { GRAFICAS, alArrancar, probar, anduvo, dondeEstaba };
+// Limita prioridad a Browser/Renderer/GPU de esta instancia. Sólo cambia procesos nuevos o previamente cambiados.
+function crearPrioridad(os,metricas,pid=process.pid){
+  const previos=new Map();
+  function aplicar(modo){
+    const superior=modo==="superior", objetivo=superior?os.constants.priority.PRIORITY_ABOVE_NORMAL:os.constants.priority.PRIORITY_NORMAL;
+    const vivos=new Set([pid]);
+    try{for(const m of metricas()) if(["Browser","Tab","GPU","Renderer"].includes(m.type)&&Number.isInteger(m.pid)&&m.pid>0)vivos.add(m.pid);}catch{}
+    for(const p of previos.keys())if(!vivos.has(p))previos.delete(p);
+    for(const p of vivos){
+      if(superior){if(previos.has(p))continue;try{const original=os.getPriority(p);os.setPriority(p,objetivo);previos.set(p,original);}catch{}}
+      else if(previos.has(p)){try{os.setPriority(p,previos.get(p));previos.delete(p);}catch{}}
+    }
+    return previos.size;
+  }
+  return {aplicar};
+}
+// Sólo directorios de caché gráfica que pertenecen al perfil de T3A. Nunca borrar Local Storage, cookies ni archivos de usuario.
+function limpiarCaches(dir){
+  const path=require("path"), borrados=[], fallos=[];
+  for(const nombre of ["GPUCache","DawnCache","DawnGraphiteCache","DawnWebGPUCache","ShaderCache","GrShaderCache"]){
+    const p=path.join(dir,nombre);
+    try{if(!fs.existsSync(p))continue;const st=fs.lstatSync(p);if(st.isSymbolicLink()||!st.isDirectory()){fallos.push(nombre);continue;}fs.rmSync(p,{recursive:true,force:true});borrados.push(nombre);}catch{fallos.push(nombre);}
+  }
+  return {borrados,fallos};
+}
+module.exports = { limpiarCaches, crearPrioridad, GRAFICAS, alArrancar, probar, anduvo, dondeEstaba };

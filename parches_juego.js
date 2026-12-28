@@ -2,11 +2,12 @@
 // Cuando Haxball lo pide, la app lo baja igual, le aplica estos cambios y se lo pasa. Cada cambio busca un patrón del
 // código (no nombres fijos, que cambian cuando Haxball se actualiza): si el patrón no está, ese cambio no se aplica y el
 // juego carga igual que siempre. Cualquier otro pedido pasa sin tocar. Se apaga en Ajustes → Avanzado.
+const fs=require("fs"),path=require("path");
 const ES_JUEGO = /^https:\/\/(www\.|html5\.)?haxball\.com\/[^?#]*\/game-min\.js(\?|$)/;
 
 // [nombre, qué hace (para Ajustes), función que recibe el texto y devuelve el texto cambiado o null si no encontró el patrón]
 const { presentacionSala } = require("./presentacion");
-const { capaSala, encontrarNombres, CAPA_BASE, crearPlanificador, crearPlanificadorFluido } = require("./capa_sala"), { estadioSala, ESTADIO_BASE } = require("./estadio");
+const { capaSala, encontrarNombres, CAPA_BASE, crearPlanificador, crearPlanificadorFluido,crearGuardianLatencia,resumirRuta } = require("./capa_sala"), { estadioSala, ESTADIO_BASE } = require("./estadio");
 
 // cambia un pedazo que tiene que estar una sola vez (si está dos veces o ninguna, no se arriesga)
 function unaVez(js, re, por) {
@@ -120,7 +121,7 @@ const PARCHES = [
     if(vt)N.tiempo=vt[1];  // para el marcador de los clips
     const exp = js.match(/([\w$]+)\(\)\{return JSON\.stringify\(this\.([\w$]+)\(\)\)\}\2\(\)\{if\(!this\.[\w$]+\)throw/);
     if (exp) N.exportar = exp[1];  // para guardar el mapa de la sala
-    return `(${presentacionSala})(${JSON.stringify(N)});(${capaSala})(${JSON.stringify(N)},${JSON.stringify(CAPA_BASE)},(${crearPlanificador}),(${crearPlanificadorFluido}));(${estadioSala})(${JSON.stringify(N)},${JSON.stringify(ESTADIO_BASE)});\n${js}`;
+    return `(${presentacionSala})(${JSON.stringify(N)});(${capaSala})(${JSON.stringify(N)},${JSON.stringify(CAPA_BASE)},(${crearPlanificador}),(${crearPlanificadorFluido}),(${crearGuardianLatencia}),(${resumirRuta}));(${estadioSala})(${JSON.stringify(N)},${JSON.stringify(ESTADIO_BASE)});\n${js}`;
   }],
 ];
 
@@ -133,12 +134,37 @@ function aplicar(js, activos = () => true) {
   return { js, hechos };
 }
 
+// Sólo rutas de sonido de origen oficial o la URL virtual propia. No se accede a archivos arbitrarios.
+function audioLocal(url, suave=true){
+  let u;try{u=new URL(url);}catch{return null;}
+  if(u.protocol!=="https:"||!["haxball.com","www.haxball.com","html5.haxball.com"].includes(u.hostname))return null;
+  if(u.pathname==="/__t3a_local__/hinchada.ogg")return ["hinchada-t3a.ogg","audio/ogg"];
+  if(suave&&/\/sounds\/kick\.wav$/i.test(u.pathname))return ["patada-suave.wav","audio/wav"];
+  return null;
+}
+function respuestaAudio(datos,tipo,rango){
+  const n=datos.length,base={"content-type":tipo,"cache-control":"no-store","accept-ranges":"bytes"};
+  const m=/^bytes=(\d+)-(\d*)$/.exec(rango||"");
+  if(m){const a=Number(m[1]),b=m[2]?Math.min(n-1,Number(m[2])):n-1;
+    if(a>=n||b<a)return new Response(null,{status:416,headers:{...base,"content-range":"bytes */"+n}});
+    return new Response(datos.subarray(a,b+1),{status:206,headers:{...base,"content-range":"bytes "+a+"-"+b+"/"+n,"content-length":String(b-a+1)}});
+  }
+  return new Response(datos,{status:200,headers:{...base,"content-length":String(n)}});
+}
+
 // Instala el intermediario en la sesión del juego. `activo()` dice si están prendidos; `activos(nombre)` cada uno.
-function instalar(sesion, { activo = () => true, activos = () => true, avisar = () => {} } = {}) {
-  const cache = new Map();
+function instalar(sesion, { activo = () => true, activos = () => true, avisar = () => {}, suave = () => true } = {}) {
+  const cache = new Map(), sonidos=new Map();
   // si la red falla, el pedido falla como siempre (sin errores sueltos en la consola de la app)
   const pasar = (req) => sesion.fetch(req, { bypassCustomProtocolHandlers: true }).catch(() => Response.error());
   sesion.protocol.handle("https", async (req) => {
+    if(req.method==="GET"&&activo()){
+      const sonido=audioLocal(req.url,suave());
+      if(sonido){try{
+        const [archivo,tipo]=sonido;if(!sonidos.has(archivo))sonidos.set(archivo,fs.readFileSync(path.join(__dirname,"recursos",archivo)));
+        return respuestaAudio(sonidos.get(archivo),tipo,req.headers.get("range"));
+      }catch{/* si falta un recurso, dejar que el juego cargue su audio original */}}
+    }
     if (req.method !== "GET" || !ES_JUEGO.test(req.url) || !activo()) return pasar(req);
     try {
       let texto = cache.get(req.url);
@@ -157,4 +183,4 @@ function instalar(sesion, { activo = () => true, activos = () => true, avisar = 
   });
 }
 
-module.exports = { aplicar, instalar, PARCHES, ES_JUEGO };
+module.exports = { aplicar, instalar, PARCHES, ES_JUEGO,audioLocal,respuestaAudio };

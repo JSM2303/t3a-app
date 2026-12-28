@@ -5,7 +5,7 @@
 // Si algo falla 3 veces, la capa se apaga sola y Haxball sigue dibujando como siempre.
 
 const CAPA_BASE = { pastoRealista: false, pastoEstilo: "natural", pastoFranjas: "vertical", pisoFutsal: "cemento", pisadas: true, sombraFichas: true, relieveFichas: true, redT3A: true, genteT3A: true, festejoVisual: true, golVisual: true, toque: "no", toquePos: "arriba", estela: false, halo: false, haloColor: "#ffffff", haloTam: 25,
-                    mini: false, miniPos: "abajo-der", miniTam: 220, miniOpacidad: 0.75, miniZoom: 1, pelota: "no", pelColor: "#ffffff", pelColor2: "#111111", lineas: 3, borde: 2, flechas: 1, lado: "no", falseo: false,
+                    mini: false, miniPos: "abajo-der", miniTam: 220, miniOpacidad: 0.75, miniZoom: 1, pelota: "no", pelFoto: "", pelColor: "#ffffff", pelColor2: "#111111", lineas: 3, borde: 2, flechas: 1, lado: "no", falseo: false,
                     fps: 0, graba: false, conexion: "auto", camisetas: null, clipSeg: 30 };  // fps 0 = a la par del monitor, 5000 = sin límite · graba = guardar los últimos segundos (clips y repetición)
 
 // Un solo despertar pendiente, cancelación independiente y salida segura al modo Monitor.
@@ -152,7 +152,40 @@ function crearPlanificadorFluido(env, activo, canvasComun) {
   };
 }
 
-function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido) {
+// Mide espera de tareas locales, no ping. Sólo durante el juego y sin enviar paquetes.
+function crearGuardianLatencia(env, alCongestion){
+  const ahora=()=>env.performance.now(), periodo=200;
+  let timer=null,esperado=0,ultimo=-Infinity,demora=0,pico=0,lentos=0,proteccionHasta=0;
+  function parar(){if(timer!==null){env.clearTimeout(timer);timer=null;}lentos=0;ultimo=-Infinity;}
+  function agendar(t){esperado=t+periodo;timer=env.setTimeout(medir,periodo);}
+  function medir(){
+    timer=null;const t=ahora();
+    if(t-ultimo>1500){parar();return;}
+    demora=Math.max(0,t-esperado);pico=Math.max(demora,pico*.86);
+    lentos=demora>=9?lentos+1:0;
+    // Un bloqueo grande o dos medianos: se pausa sólo la generación de cuadros extra.
+    if(demora>=20||lentos>=2){const hasta=t+Math.min(2500,700+demora*18);
+      if(hasta>proteccionHasta+150){proteccionHasta=hasta;alCongestion(hasta-t);}
+      lentos=0;
+    }
+    agendar(t);
+  }
+  return {latido(){const t=ahora();ultimo=t;if(timer===null)agendar(t);},parar,
+    estado:()=>({demora:Math.round(demora),pico:Math.round(pico),proteccion:ahora()<proteccionHasta,activo:timer!==null})};
+}
+
+// Lee el par seleccionado por el transporte; no envía datos de diagnóstico a la red.
+function resumirRuta(datos){
+  const transporte=[...datos.values()].find(x=>x.type==="transport"&&x.selectedCandidatePairId);
+  const par=(transporte&&datos.get(transporte.selectedCandidatePairId))||[...datos.values()].find(x=>x.type==="candidate-pair"&&x.nominated&&x.state==="succeeded");
+  if(!par)return {conexiones:1,ms:null};
+  const mio=datos.get(par.localCandidateId)||{},suyo=datos.get(par.remoteCandidateId)||{};
+  const ip=suyo.address||suyo.ip||mio.address||mio.ip||"";
+  return {conexiones:1,ipv6:ip?ip.includes(":"):null,relay:mio.candidateType==="relay"||suyo.candidateType==="relay",
+    tipo:suyo.candidateType||null,ms:Number.isFinite(par.currentRoundTripTime)?Math.round(par.currentRoundTripTime*1000):null};
+}
+
+function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuardianLatencia, resumirRuta) {
   "use strict";
   if (window.__RC) return;
   let aj = { ...BASE }, fallas = 0;
@@ -231,19 +264,31 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido) {
     const uno = (x) => ({ [N.kitAngulo]: x.a & 255, [N.kitLetra]: x.t & 0xffffff, [N.kitColores]: x.c.slice(0, 3).map((n) => n & 0xffffff) });
     try { return { para: k.para, rojo: uno(k.rojo), azul: uno(k.azul) }; } catch { return null; }
   }
+  let dibujoInicio=null,dibujoDesde=0,dibujoSuma=0,dibujoMax=0,dibujoN=0;
+  function limpiarMedicion(){dibujoInicio=null;dibujoDesde=dibujoSuma=dibujoMax=dibujoN=0;delete document.documentElement.dataset.t3aDibujo;}
+  function finMedicion(){
+    if(dibujoInicio===null)return;
+    const t=performance.now(),ms=t-dibujoInicio;dibujoInicio=null;
+    if(ms<0||ms>5000)return;
+    if(!dibujoN)dibujoDesde=t;
+    dibujoSuma+=ms;dibujoMax=Math.max(dibujoMax,ms);dibujoN++;
+    if(t-dibujoDesde>=1000){document.documentElement.dataset.t3aDibujo=(dibujoSuma/dibujoN).toFixed(1)+" / "+dibujoMax.toFixed(1)+" ms";dibujoSuma=dibujoMax=dibujoN=0;}
+  }
   const inicio = cuidado((s, miId, dibujador) => {
     if (dibujador !== aparte || !aparte) ultimaSala = s;
     if (dibujador) marcarMio(dibujador, miId);
     if (dibujador === aparte) { window.__TP?.preparar(s); return; }  // sólo geometría, no el estado del partido
     enPantalla = dibujador;
+    if(aj.medirDibujo===true&&s[N.juego])dibujoInicio=performance.now();else if(dibujoN||dibujoInicio!==null||document.documentElement.dataset.t3aDibujo)limpiarMedicion();
     if (yo !== miId) { yo = miId; document.documentElement.dataset.rvYo = miId; }  // para el VOS de la lista: hay quien juega con tu mismo nick
     if (aj.graba) guardarCuadro(s, dibujador);
     const juego = s[N.juego];
+    if(juego&&!document.hidden)guardia.latido();else guardia.parar();
     if (window.__RE) window.__RE.mirar(s, miId);
     window.__TP?.observar(s);
     mirarLado(s);
     if (kits && kits.para === "mio") mirarEquipo(s);
-    if (juego == null) { if(fpsDesde){fpsDesde=0;fpsReal=0;delete document.documentElement.dataset.t3aFpsReal;} sala = null; toque = null; rastro = []; intento = null; return; }
+    if (juego == null) { if(fpsDesde){fpsDesde=0;fpsReal=0;delete document.documentElement.dataset.t3aFpsReal;} sala = null; toque = null; rastro = []; intento = null; antesPelota=null;roll=0;giro=0; return; }
     if (aj.falseo && N.teclas) mirarFalseo(s);
     if (sala !== juego[N.fisica]) { sala = juego[N.fisica]; rastro = []; }
     const pelota = pelotaDe(s), p = pos(pelota);
@@ -335,25 +380,80 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido) {
 
   // ---------- la pelota a tu gusto: se dibuja justo encima de la de la sala, del mismo tamaño ----------
   let dibujoPelota = null, giro = 0, antesPelota = null;
-  function armarPelota() {
+  let esfera=null, esferaPedido=0, roll=0;
+  const modoEsfera=()=>aj.pelota==="3d"||aj.pelota==="personalizada";
+  // Proyección esférica ortográfica. Textura y luz se hornean en sprites de 96 px;
+  // durante el partido sólo se selecciona un sprite y se dibuja una imagen.
+  function prepararEsfera(){
+    const pedido=++esferaPedido;
+    esfera=null;roll=0;antesPelota=null;
+    if(!modoEsfera())return;
+    const T=96,K=24, textura=document.createElement("canvas");textura.width=textura.height=T;
+    const tx=textura.getContext("2d",{willReadFrequently:true});
+    const fondo=()=>{tx.fillStyle=aj.pelColor;tx.fillRect(0,0,T,T);tx.drawImage(armarPelota("clasica"),0,0,T,T);};
+    const diferir=f=>typeof requestIdleCallback==="function"?requestIdleCallback(f,{timeout:300}):setTimeout(f,0);
+    function construir(){
+      if(pedido!==esferaPedido)return;
+      try{
+        const tex=tx.getImageData(0,0,T,T).data,mapa=[];
+        for(let y=0;y<T;y++)for(let x=0;x<T;x++){
+          const px=(x+.5-T/2)/(T/2),py=(y+.5-T/2)/(T/2),rr=px*px+py*py;
+          if(rr>=1)continue;
+          const z=Math.sqrt(1-rr),u=.5+Math.atan2(px,z)/Math.PI,v=.5+Math.asin(py)/Math.PI;
+          const luz=.53+.47*Math.max(0,-px*.43-py*.48+z*.76);
+          const brillo=36*Math.pow(Math.max(0,-px*.25-py*.32+z*.91),24);
+          mapa.push([4*(y*T+x),u,Math.max(0,Math.min(T-1,Math.floor(v*T))),luz,brillo,Math.min(255,(1-Math.sqrt(rr))*T*128)]);
+        }
+        const cuadros=[];
+        function uno(){
+          if(pedido!==esferaPedido)return;
+          try{
+            const l=document.createElement("canvas");l.width=l.height=T;const g=l.getContext("2d"),im=g.createImageData(T,T),d=im.data;
+            const fase=cuadros.length/K;
+            for(const [i,u,y,luz,brillo,a] of mapa){
+              const x=Math.floor((((u+fase)%1+1)%1)*T),j=(y*T+x)*4;
+              d[i]=tex[j]*luz+brillo;d[i+1]=tex[j+1]*luz+brillo;d[i+2]=tex[j+2]*luz+brillo;d[i+3]=a;
+            }
+            g.putImageData(im,0,0);cuadros.push(l);
+            if(cuadros.length<K)diferir(uno);else esfera=cuadros;
+          }catch{esfera=null;}
+        }
+        diferir(uno);
+      }catch{esfera=null;}
+    }
+    if(aj.pelota==="personalizada"&&aj.pelFoto){
+      const im=new Image();im.onload=()=>{if(pedido!==esferaPedido)return;tx.fillStyle=aj.pelColor;tx.fillRect(0,0,T,T);tx.drawImage(im,0,0,T,T);diferir(construir);};
+      im.onerror=()=>{if(pedido!==esferaPedido)return;fondo();diferir(construir);};im.src=aj.pelFoto;
+    }else{fondo();diferir(construir);}
+  }
+  function armarPelota(modo=aj.pelota) {
     const l = document.createElement("canvas"), T = 96, m = T / 2, g = l.getContext("2d"); l.width = l.height = T;
     g.fillStyle = aj.pelColor; g.beginPath(); g.arc(m, m, m, 0, 7); g.fill(); g.save(); g.clip(); g.fillStyle = g.strokeStyle = aj.pelColor2;
     const punta = (x, y, r, n, adentro, a0) => { g.beginPath(); for (let i = 0; i < n * (adentro ? 2 : 1); i++) { const a = a0 + (i * 2 * Math.PI) / (n * (adentro ? 2 : 1)), q = adentro && i % 2 ? r * adentro : r; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.closePath(); g.fill(); };
-    if (aj.pelota === "clasica" || aj.pelota === "estrellas") {
-      const e = aj.pelota === "estrellas";
+    if (modo === "clasica" || modo === "estrellas") {
+      const e = modo === "estrellas";
       punta(m, m, e ? 19 : 16, 5, e ? 0.42 : 0, -Math.PI / 2);
       for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5; if (!e) { g.lineWidth = 4; g.beginPath(); g.moveTo(m + Math.cos(a) * 16, m + Math.sin(a) * 16); g.lineTo(m + Math.cos(a) * 34, m + Math.sin(a) * 34); g.stroke(); } punta(m + Math.cos(a) * 42, m + Math.sin(a) * 42, e ? 14 : 14, 5, e ? 0.42 : 0, a + (e ? 0 : Math.PI)); }
-    } else if (aj.pelota === "banda") { g.translate(m, m); g.rotate(-Math.PI / 4); g.fillRect(-T, -T * 0.16, 2 * T, T * 0.32); }
+    } else if (modo === "banda") { g.translate(m, m); g.rotate(-Math.PI / 4); g.fillRect(-T, -T * 0.16, 2 * T, T * 0.32); }
     g.restore();
     return l;
   }
   function pintarPelota(c, pelota) {
     const p = pos(pelota), r = pelota[N.radio];
-    dibujoPelota = dibujoPelota || armarPelota();
-    if (antesPelota) { const dx = p.x - antesPelota.x, dy = p.y - antesPelota.y, d = Math.hypot(dx, dy); if (d < 40) giro += (d / r) * 0.35 * (Math.abs(dx) > 0.01 ? Math.sign(dx) : 1); }
-    antesPelota = { x: p.x, y: p.y };
-    c.save(); c.translate(p.x, p.y); c.rotate(giro); c.drawImage(dibujoPelota, -r, -r, 2 * r, 2 * r);
-    c.strokeStyle = "#000"; c.lineWidth = aj.borde; c.beginPath(); c.arc(0, 0, r, 0, 7); c.stroke(); c.restore();
+    if(!Number.isFinite(r)||r<=0||!p)return;
+    dibujoPelota = dibujoPelota || armarPelota(modoEsfera()?"clasica":aj.pelota);
+    if(!dibujandoAparte){
+      if (antesPelota) { const dx=p.x-antesPelota.x,dy=p.y-antesPelota.y,d=Math.hypot(dx,dy);
+        if(d<40){const signo=Math.sign(Math.abs(dx)>=Math.abs(dy)?dx:dy)||1;giro=(giro+(d/r)*.35*signo)%(2*Math.PI);roll=(roll+(d/r)*signo/(2*Math.PI))%1;}
+      }
+      antesPelota={x:p.x,y:p.y};
+    }
+    c.save(); c.translate(p.x,p.y);
+    if(modoEsfera()&&esfera){
+      const n=esfera.length,i=Math.floor(((roll%1+1)%1)*n)%n;
+      c.drawImage(esfera[i],-r,-r,2*r,2*r);
+    }else{c.rotate(giro);c.drawImage(dibujoPelota,-r,-r,2*r,2*r);}
+    c.strokeStyle="#000";c.lineWidth=aj.borde;c.beginPath();c.arc(0,0,r,0,7);c.stroke();c.restore();
   }
 
   // arriba de todo: el aro del último toque, el cartel y el minimapa
@@ -361,6 +461,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido) {
     const pelota = pelotaDe(s);
     if (aj.pelota !== "no") pintarPelota(c, pelota);  // también en los clips
     if (dibujandoAparte) return;
+    try {
     contarFPSReal(c);
     window.__TP?.principal(c);
     window.__TP?.arriba(c, s, enPantalla);
@@ -386,6 +487,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido) {
       c.strokeRect(0, zona.desde, zona.w, zona.hasta - zona.desde);
     }
     c.restore();
+    } finally { if(aj.medirDibujo===true)finMedicion(); }
   });
 
   function lugar(donde, w, h, zona) {
@@ -636,22 +738,37 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido) {
   const fluido=crearPlanificadorFluido(window,esFluido,frena);
   const rapido=()=>aj.arenaT3A!==false || !!aj.fps;
   const plan=crearPlanificador(window,()=>manualRapido()&&frena(),()=>aj.fps,()=>{dibujados++;});
+  const guardia=crearGuardianLatencia(window,ms=>{
+    if(aj.protegerLatencia===false||!aj.fps)return;
+    if(aj.fps===5000){fluido.enfriar(ms);return;}
+    const t=performance.now(),ya=t<pausaHasta;pausaHasta=Math.max(pausaHasta,t+ms);
+    if(!ya)plan.actualizar();
+  });
   function cuadro(fn){
     if(aj.fps===5000)return fluido.pedir(fn);
     if(manualRapido()&&frena()&&!contando)contar(performance.now());
     return plan.pedir(fn);
   }
   function cancelar(id){if(id < -1000000000)fluido.cancelar(id);else plan.cancelar(id);}
-  document.addEventListener("visibilitychange",()=>{if(document.hidden){fluido.enfriar(4000);plan.actualizar();}});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden){guardia.parar();fluido.enfriar(4000);plan.actualizar();}});
   function observarEntrada(e){
     if(!aj.fps||frenado||e.repeat||!e.isTrusted)return;
     const demora=performance.now()-e.timeStamp;if(demora<0||demora>10000)return;
-    if(aj.fps===5000){if(demora>18)fluido.enfriar(600);else fluido.entrada();return;}
+    if(aj.fps===5000){if(demora>12)fluido.enfriar(650);else if(demora<5)fluido.entrada();return;}
     tarde.push(demora);if(tarde.length>12)tarde.shift();
     if(tarde.filter(d=>d>45).length>=3){frenado=true;tarde=[];plan.actualizar();window.dispatchEvent(new CustomEvent("river-fps-frenado"));}
   }
   window.addEventListener("keydown",observarEntrada,true);
   window.addEventListener("keyup",observarEntrada,true);
+  // Sólo la cámara del canvas principal, sin sintetizar teclas de juego.
+  window.addEventListener("wheel",e=>{
+    if(!aj.zoomRueda||!e.isTrusted||e.ctrlKey||e.altKey||e.metaKey||!e.deltaY||e.target!==contextoReal?.canvas||!enPantalla||!N.zoom)return;
+    const z=Number(enPantalla[N.zoom]);if(!Number.isFinite(z)||z<=0)return;
+    const factor=1+([10,20,30].includes(aj.pasoZoom)?aj.pasoZoom:20)/100;
+    const nuevo=Math.min(3,Math.max(.75,e.deltaY<0?z*factor:z/factor));
+    if(nuevo===z)return;
+    enPantalla[N.zoom]=nuevo;e.preventDefault();
+  },{passive:false,capture:true});
 
   // ---------- la conexión con el host ----------
   // Haxball se conecta por el primer camino que anda, aunque haya otro mejor. Con «Sólo IPv4» no se ofrecen ni se prueban
@@ -669,16 +786,12 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido) {
     };
   }
   async function red() {
-    const vivas = [...conexiones].filter((c) => c.connectionState === "connected");
-    if (vivas.length !== 1) return { conexiones: vivas.length };  // 0: sin sala · más de una: el host sos vos
-    const datos = new Map();
-    (await vivas[0].getStats()).forEach((x) => datos.set(x.id, x));
-    const par = [...datos.values()].find((x) => x.type === "candidate-pair" && x.nominated && x.state === "succeeded");
-    if (!par) return { conexiones: 1 };
-    const mio = datos.get(par.localCandidateId) || {}, suyo = datos.get(par.remoteCandidateId) || {};
-    const ip = suyo.address || suyo.ip || mio.address || mio.ip || "";
-    return { conexiones: 1, ipv6: ip ? ip.includes(":") : null, relay: mio.candidateType === "relay" || suyo.candidateType === "relay",
-             local: mio.candidateType === "host" && suyo.candidateType === "host" && !ip.includes(":"), ms: Math.round((par.currentRoundTripTime || 0) * 1000) };
+    const vivas=[...conexiones].filter(c=>c.connectionState==="connected"),local=guardia.estado();
+    local.proteccion=local.proteccion&&aj.protegerLatencia!==false&&!!aj.fps;
+    if(vivas.length!==1)return {conexiones:vivas.length,local};
+    try{const datos=new Map();(await vivas[0].getStats()).forEach(x=>datos.set(x.id,x));
+      return {...resumirRuta(datos),local};
+    }catch{return {conexiones:1,ms:null,local};}
   }
 
   window.__RC = {
@@ -691,6 +804,8 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido) {
       if (window.__RE) window.__RE.ajustar(n);
       window.__TP?.ajustar(v);
       const cambiaFPS=v.fps!==aj.fps;
+      if(v.medirDibujo!==true&&aj.medirDibujo===true)limpiarMedicion();
+      const pelotaAnterior=[aj.pelota,aj.pelColor,aj.pelColor2,aj.pelFoto].join("|");
       if(cambiaFPS){frenado=false;tarde=[];pausaHasta=0;fpsDesde=0;fpsReal=0;delete document.documentElement.dataset.t3aFpsReal;}
       if (!v.graba) { cuadros = []; molde = null; aparte = null; }
       aj = { ...v,
@@ -700,17 +815,18 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido) {
         lado: ["no", "izq", "der"].includes(v.lado) ? v.lado : "no", falseo: v.falseo === true,
         haloColor: /^#[0-9a-f]{6}$/i.test(v.haloColor) ? v.haloColor : BASE.haloColor,
         haloTam: num(v.haloTam, 16, 60, 25), miniTam: num(v.miniTam, 120, 480, 220), miniOpacidad: num(v.miniOpacidad, 0.2, 1, 0.75), miniZoom: num(v.miniZoom, 1, 4, 1),
-        pelota: ["no", "lisa", "clasica", "estrellas", "banda"].includes(v.pelota) ? v.pelota : "no", pelColor: /^#[0-9a-f]{6}$/i.test(v.pelColor) ? v.pelColor : BASE.pelColor, pelColor2: /^#[0-9a-f]{6}$/i.test(v.pelColor2) ? v.pelColor2 : BASE.pelColor2,
+        pelota: ["no", "lisa", "clasica", "estrellas", "banda","3d","personalizada"].includes(v.pelota) ? v.pelota : "no", pelColor: /^#[0-9a-f]{6}$/i.test(v.pelColor) ? v.pelColor : BASE.pelColor, pelColor2: /^#[0-9a-f]{6}$/i.test(v.pelColor2) ? v.pelColor2 : BASE.pelColor2,
+        pelFoto:typeof v.pelFoto==="string"&&v.pelFoto.length<500000&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(v.pelFoto)?v.pelFoto:"",
         fps: v.fps ? num(v.fps, 60, 5000, 0) : 0, graba: v.graba === true, conexion: v.conexion === "ipv4" ? "ipv4" : "auto",
         lineas: num(v.lineas, 1, 8, 3), borde: num(v.borde, 0.5, 6, 2), flechas: num(v.flechas, 0.5, 3, 1) };
       if(cambiaFPS){plan.actualizar();fluido.actualizar();}
       SEGUNDOS = num(v.clipSeg, 10, 60, 30) + 8;
       kits = armarKits(v.camisetas);
       if (aj.toque === "no") toque = null;
-      dibujoPelota = null;
+      if(pelotaAnterior!==[aj.pelota,aj.pelColor,aj.pelColor2,aj.pelFoto].join("|")){dibujoPelota=null;prepararEsfera();}
       fallas = 0;
     },
-    estado: () => ({ fallas, toque, rastro: rastro.length, yo, aj, kits, miEquipo, dadoVuelta, falseos: aviso, cuadros: cuadros.length, frenado, enPausa: performance.now() < pausaHasta, planificador:plan.estado(),fluido:fluido.estado(),fpsReal,relojEnganchado:N.relojEnganchado }),
+    estado: () => ({ fallas, toque, rastro: rastro.length, yo, aj, kits, miEquipo, dadoVuelta, falseos: aviso, cuadros: cuadros.length, frenado, enPausa: performance.now() < pausaHasta, planificador:plan.estado(),fluido:fluido.estado(),fpsReal,latenciaLocal:guardia.estado(),relojEnganchado:N.relojEnganchado }),
   };
   window.__RC.ajustar(window.__riverCapa);
 }
@@ -748,4 +864,4 @@ function encontrarNombres(js) {
   return N;
 }
 
-module.exports = { capaSala, encontrarNombres, CAPA_BASE, crearPlanificador, crearPlanificadorFluido };
+module.exports = { capaSala, encontrarNombres, CAPA_BASE, crearPlanificador, crearPlanificadorFluido,crearGuardianLatencia,resumirRuta };

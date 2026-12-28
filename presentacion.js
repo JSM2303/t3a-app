@@ -107,7 +107,7 @@ function presentacionSala(N) {
   }
   function observar(s) {
     const j = s[N.juego];
-    if (!j) { partida = null; medidas = null; ultimoDibujo = null; reiniciarContacto();reiniciarPisadas();return; }
+    if (!j) { if(partida||medidas||ultimoDibujo){partida=null;medidas=null;ultimoDibujo=null;reiniciarContacto();reiniciarPisadas();}return; }
     preparar(s);
     if (!partida) { partida = true; victoria = false; marcador = null; gol = -Infinity; reiniciarContacto(); }
     const t=performance.now();
@@ -242,8 +242,23 @@ function presentacionSala(N) {
     c.strokeStyle="rgba(245,249,252,.86)";c.lineWidth=acotar(h/80,1.4,3);c.stroke();
     c.restore();marcoPostes(c,a);
   }
-  const redesEstaticas=new WeakMap();
+  const redesEstaticas=new WeakMap(),redesBitmap=new WeakMap();
   function red(c,a,onda){
+    if(!onda&&typeof document!=="undefined"&&typeof c.drawImage==="function"){
+      // La red quieta no necesita reconstruir ni rasterizar cientos de líneas por frame.
+      // Densidad de 3 px/unidad, con límites para mapas grandes. En festejos se conserva el movimiento vectorial.
+      try{
+        let cache=redesBitmap.get(a);
+        if(!cache){
+          const x=Math.min(a.x,a.x+Math.sign(a.x)*a.prof)-8,y=a.y0-8,w=a.prof+16,h=a.y1-a.y0+16;
+          const k=Math.min(3,1200/Math.max(w,h)),l=document.createElement("canvas");
+          l.width=Math.ceil(w*k);l.height=Math.ceil(h*k);
+          const g=l.getContext("2d");g.scale(k,k);g.translate(-x,-y);redOriginal(g,a,0);
+          cache={l,x,y,w:l.width/k,h:l.height/k};redesBitmap.set(a,cache);
+        }
+        c.drawImage(cache.l,cache.x,cache.y,cache.w,cache.h);return;
+      }catch{/* mantener los trazos existentes si el canvas no está disponible */}
+    }
     if(onda || typeof Path2D==="undefined")return redOriginal(c,a,onda);
     let caminos=redesEstaticas.get(a);
     if(!caminos){
@@ -322,13 +337,19 @@ function presentacionSala(N) {
     const actual=c.getTransform(),matriz=estado.matriz,estable=v=>Math.max(.001,Math.round(v*1000)/1000);
     return [estable(Math.hypot(actual.a,actual.b)/Math.max(.0001,Math.hypot(matriz.a,matriz.b))),estable(Math.hypot(actual.c,actual.d)/Math.max(.0001,Math.hypot(matriz.c,matriz.d)))];
   }
+  function calidadTextura(){return aj.calidadCancha==="baja"?.5:aj.calidadCancha==="media"?.75:1;}
+  function reducirTextura(l,res){
+    if(res===1)return l;
+    const r=document.createElement("canvas");r.width=Math.max(1,Math.round(l.width*res));r.height=Math.max(1,Math.round(l.height*res));
+    const g=r.getContext("2d");g.imageSmoothingEnabled=true;g.imageSmoothingQuality="high";g.drawImage(l,0,0,r.width,r.height);return r;
+  }
   function texturaEn(c,estado){
     const estilo=aj.pastoEstilo==="sintetico"?"sintetico":"natural",orient=["vertical","horizontal","no"].includes(aj.pastoFranjas)?aj.pastoFranjas:"vertical";
     if(!texturasPasto.has(estilo))texturasPasto.set(estilo,crearPasto(estilo==="sintetico"));
     const texturaPasto=texturasPasto.get(estilo),[rx,ry]=escalas(c,estado);
     const limite=orient==="horizontal"?(estado.info.alto||180):(estado.info.ancho||370);
     const franja=limite*2/10,T=Math.max(64,Math.min(1024,Math.round(2*franja/.76)));
-    const tileKey=estilo+":"+orient+":"+T,clave=tileKey+":"+limite+":"+rx+":"+ry,previo=patronesPasto.get(c);
+    const calidad=calidadTextura(),tileKey=estilo+":"+orient+":"+T+":"+calidad,clave=tileKey+":"+limite+":"+rx+":"+ry,previo=patronesPasto.get(c);
     if(previo?.clave===clave)return previo.p;
     let tile=mosaicosPasto.get(tileKey);
     if(!tile){
@@ -338,11 +359,12 @@ function presentacionSala(N) {
         g.fillStyle=estilo==="sintetico"?"rgba(174,221,158,.19)":"rgba(195,226,148,.26)";
         if(orient==="vertical")g.fillRect(T/2,0,T/2,512);else g.fillRect(0,T/2,512,T/2);
       }
-      if(mosaicosPasto.size>=8)mosaicosPasto.delete(mosaicosPasto.keys().next().value);mosaicosPasto.set(tileKey,tile);
+      tile=reducirTextura(tile,calidad);
+      if(mosaicosPasto.size>=(aj.cacheCompacta?3:8))mosaicosPasto.delete(mosaicosPasto.keys().next().value);mosaicosPasto.set(tileKey,tile);
     }
     const p=c.createPattern(tile,"repeat");
     if(p?.setTransform && typeof DOMMatrix!=="undefined"){
-      const sx=orient==="vertical"?2*franja/T:.76,sy=orient==="horizontal"?2*franja/T:.76;
+      const sx=(orient==="vertical"?2*franja:512*.76)/tile.width,sy=(orient==="horizontal"?2*franja:512*.76)/tile.height;
       p.setTransform(new DOMMatrix().translate(orient==="vertical"?-limite/rx:0,orient==="horizontal"?-limite/ry:0).scale(sx/rx,sy/ry));
     }
     if(p)patronesPasto.set(c,{clave,p});return p;
@@ -350,7 +372,7 @@ function presentacionSala(N) {
   // Baldosas de cemento y parquet T3A: materiales generados localmente, sin imágenes externas.
   const patronesPista=new WeakMap();
   function texturaPista(c,estado,modo,exterior){
-    const tipo=modo+":"+exterior,[rx,ry]=escalas(c,estado),clave=tipo+":"+rx+":"+ry;
+    const res=calidadTextura(),tipo=modo+":"+exterior+":"+res,[rx,ry]=escalas(c,estado),clave=tipo+":"+rx+":"+ry;
     let cache=patronesPista.get(c);if(!cache){cache=new Map();patronesPista.set(c,cache);}
     if(cache.has(clave))return cache.get(clave);
     let tile=texturasPista.get(tipo);
@@ -366,11 +388,11 @@ function presentacionSala(N) {
         const n=(rnd()-.5)*(madera?10:20)+cambio-(junta?24:0),i=(y*T+x)*4;
         for(let k=0;k<3;k++)d[i+k]=base[k]+n;d[i+3]=255;
       }
-      g.putImageData(pix,0,0);texturasPista.set(tipo,tile);
+      g.putImageData(pix,0,0);tile=reducirTextura(tile,res);if(texturasPista.size>=(aj.cacheCompacta?4:12))texturasPista.clear();texturasPista.set(tipo,tile);
     }
     const p=c.createPattern(tile,"repeat");
-    if(p?.setTransform&&typeof DOMMatrix!=="undefined")p.setTransform(new DOMMatrix().scale(.78/rx,.78/ry));
-    if(p){if(cache.size>=8)cache.clear();cache.set(clave,p);}return p;
+    if(p?.setTransform&&typeof DOMMatrix!=="undefined")p.setTransform(new DOMMatrix().scale(.78*256/tile.width/rx,.78*256/tile.height/ry));
+    if(p){if(cache.size>=(aj.cacheCompacta?4:8))cache.clear();cache.set(clave,p);}return p;
   }
   function pintarPasto(c,estado,original,args){
     if(!estado.activo || args.length || typeof c.fillStyle!=="object")return original.apply(c,args);
@@ -513,21 +535,28 @@ function presentacionSala(N) {
     if(desactivada||!aj.relieveFichas)return;
     try{
       const juego=s[N.juego], pelota=juego?.[N.fisica]?.[N.discos]?.[0];
-      if(pelota?.[N.pos]){const p=pelota[N.pos];relieve(c,p.x,p.y,pelota[N.radio],.8);}
+      if(pelota?.[N.pos]&&!["3d","personalizada"].includes(aj.pelota)){const p=pelota[N.pos];relieve(c,p.x,p.y,pelota[N.radio],.8);}
       for(const j of s[N.jugadores]||[]){
         const d=j[N.disco];if(!d?.[N.pos]||d===pelota)continue;
         const p=d[N.pos];relieve(c,p.x,p.y,d[N.radio],1);
       }
     }catch(e){console.warn("T3A: relieve desactivado",e);aj.relieveFichas=false;}
   }
+  const personasCache=new Map();
   function persona(c,x,y,r,signo,camara,tono) {
     if(!visible(c,x,y,r*2.2))return;
     sombra(c,x,y,r,.9);
-    c.save();c.translate(x,y);
-    c.fillStyle=tono;c.strokeStyle="#151820";c.lineWidth=r*.14;c.beginPath();c.ellipse(0,0,r,r*.77,0,0,7);c.fill();c.stroke();
-    c.fillStyle="#a1a8b0";c.beginPath();c.arc(-signo*r*.42,-r*.18,r*.45,0,7);c.fill();c.stroke();
-    if(camara){c.fillStyle="#202632";c.fillRect(-signo*r*.85-r*.26,-r*.36,r*.52,r*.72);c.fillStyle="#bad5e5";c.fillRect(-signo*r*1.22-r*.13,-r*.22,r*.26,r*.44);}
-    c.restore();
+    const clave=tono+":"+signo+":"+camara;
+    let l=personasCache.get(clave);
+    if(!l){
+      l=document.createElement("canvas");l.width=l.height=96;
+      const g=l.getContext("2d");g.translate(48,48);g.scale(28,28);
+      g.fillStyle=tono;g.strokeStyle="#151820";g.lineWidth=.14;g.beginPath();g.ellipse(0,0,1,.77,0,0,7);g.fill();g.stroke();
+      g.fillStyle="#a1a8b0";g.beginPath();g.arc(-signo*.42,-.18,.45,0,7);g.fill();g.stroke();
+      if(camara){g.fillStyle="#202632";g.fillRect(-signo*.85-.26,-.36,.52,.72);g.fillStyle="#bad5e5";g.fillRect(-signo*1.22-.13,-.26,.26,.44);}
+      personasCache.set(clave,l);
+    }
+    const tam=r*96/28;c.drawImage(l,x-tam/2,y-tam/2,tam,tam);
   }
   function dibujar(c,s) {
     if (desactivada || (!aj.sombraFichas && !aj.redT3A && !aj.genteT3A && !aj.pisadas)) return;
@@ -599,6 +628,6 @@ function presentacionSala(N) {
     }catch{return null;}
   }
   function marcarPrincipal(c) { principal=c.canvas; }
-  window.__TP={ ajustar(v){if(!v?.pisadas&&aj.pisadas)reiniciarPisadas();aj={...v};desactivada=false;}, observar,patada,golLocal,preparar,ocultarSegmento,redes,avatar,fondo,dibujar,arriba,principal:marcarPrincipal,gol:marcarGol, estado:()=>({marcador,victoria,gol,desactivada,pisadas:marcas.length}) };
+  window.__TP={ ajustar(v){if(!v?.pisadas&&aj.pisadas)reiniciarPisadas();if(!!v?.cacheCompacta!==!!aj.cacheCompacta||calidadTextura()!==(v?.calidadCancha==="baja"?.5:v?.calidadCancha==="media"?.75:1)){mosaicosPasto.clear();texturasPista.clear();}aj={...v};desactivada=false;}, observar,patada,golLocal,preparar,ocultarSegmento,redes,avatar,fondo,dibujar,arriba,principal:marcarPrincipal,gol:marcarGol, estado:()=>({marcador,victoria,gol,desactivada,pisadas:marcas.length}) };
 }
 module.exports = { presentacionSala };

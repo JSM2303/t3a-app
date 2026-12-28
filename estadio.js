@@ -3,7 +3,7 @@
 // Mira y dibuja: no toca la física ni lo que se manda. La arena visual se puede apagar; los sonidos están desactivados de fábrica. Si falla 3 veces se apaga solo.
 // Los sonidos se hacen en el momento con osciladores y ruido: la app no trae ninguna grabación.
 
-const ESTADIO_BASE = { arenaT3A: true, arenaEstilo: "concreto", bengalasTribuna: true, movimientoTribuna: true, fuegosBienvenida: true, pirotecnia: true, estadio: "no", estTexto: "", sonPalo: false, sonGol: false, sonSilbato: false, sonTiros: false, sonVol: 0.5 };
+const ESTADIO_BASE = { arenaT3A: true, arenaEstilo: "concreto", calidadArena:"alta", cacheCompacta:false, bengalasTribuna: true, lucesTribuna:true, humoTribuna:true, chispasTribuna:true, festejosTribuna:true, recibimientoTribuna:true, intensidadTribuna:"equilibrada", colorBengalas:"calida", movimientoTribuna: true, fuegosBienvenida: true, pirotecnia: true, estadio: "no", estTexto: "", sonPalo: false, sonGol: false, sonSilbato: false, sonTiros: false, sonVol: 0.5 };
 
 function estadioSala(N, BASE) {
   "use strict";
@@ -71,7 +71,7 @@ function estadioSala(N, BASE) {
     const j = s[N.juego], ahora = performance.now();
     if (j == null) {
       if (antes && antes.t > 30 && aj.sonSilbato) sonar("silbato", [0.3, 0.3, 0.9]);  // se terminó: tres pitazos
-      antes = pel = null; recibimiento=-Infinity; return;
+      antes = pel = null; gol=0; recibimiento=-Infinity; return;
     }
     if (N.tiempo && N.golesRojo) {
       const t=j[N.tiempo]|0,r=j[N.golesRojo]|0,a=j[N.golesAzul]|0;
@@ -136,10 +136,12 @@ function estadioSala(N, BASE) {
   // Arena T3A: gradas en anillos curvos, público de local, banderas propias y luz ambiental.
   // El graderío usa tres capas prerenderizadas de público: todos saltan, sin redibujar cada ficha.
   function armarArena(m,crearLienzo=()=>document.createElement("canvas"),nFrames=8) {
+    const compacta=m.compacta===true;if(compacta)nFrames=Math.min(5,nFrames);
+    const calidad=["alta","media","baja"].includes(m.calidad)?m.calidad:"alta",res=calidad==="baja"?.50:calidad==="media"?.75:1;
     const estilo=["arena","concreto","clasico"].includes(m.estilo)?m.estilo:"concreto";
     const paleta=estilo==="concreto"?{base:"#242a30",nivel:"#41484b",fila1:"#697276",fila2:"#535d62",sombra:"#252e35",luz:"#a0a9a9",radio:.85}:estilo==="clasico"?{base:"#302b2a",nivel:"#423c3b",fila1:"#655c53",fila2:"#534a45",sombra:"#302628",luz:"#a99783",radio:1.38}:{base:"#10161e",nivel:"#252d36",fila1:"#39444e",fila2:"#2e3943",sombra:"#202831",luz:"#59636b",radio:1.12};
     const X=m.X,Y=m.Y,u=Math.max(12,Math.min(X,Y)*.12), A=X+u*10.9,B=Y+u*10.9;
-    const l=crearLienzo(),k=Math.min(2.1,2700/(2*Math.max(A,B)));
+    const l=crearLienzo(),k=Math.min(2.1,2700/(2*Math.max(A,B)))*res;
     l.width=Math.ceil(A*2*k);l.height=Math.ceil(B*2*k);
     const g=l.getContext("2d");g.scale(k,k);g.translate(A,B);
     let semilla=90417;const rnd=()=>((semilla=semilla*16807%2147483647)/2147483647);
@@ -300,7 +302,7 @@ function estadioSala(N, BASE) {
     const grupos=[], puntosBengalas=Array.from({length:8},()=>[]);
     // Cada ficha del público está en exactamente una de tres capas. Se desplazan como texturas,
     // con fases alternadas por sectores, y sus sombras se quedan en la grada.
-    const kg=Math.min(2.1,2100/(2*Math.max(A,B)));
+    const kg=Math.min(2.1,2100/(2*Math.max(A,B)))*res;
     for(let i=0;i<3;i++){
       const lienzo=crearLienzo();lienzo.width=Math.ceil(A*2*kg);lienzo.height=Math.ceil(B*2*kg);
       const ctx=lienzo.getContext("2d");ctx.scale(lienzo.width/(2*A),lienzo.height/(2*B));ctx.translate(A,B);
@@ -361,7 +363,7 @@ function estadioSala(N, BASE) {
     }
     // Entorno urbano propio: un anillo de calles, veredas, explanadas, aparcamientos y accesos.
     // Una textura independiente evita reducir la definición de la grada.
-    const E=X+u*18.7,F=Y+u*18.7,ext=crearLienzo(),ke=Math.min(1.6,2400/(2*Math.max(E,F)));
+    const E=X+u*18.7,F=Y+u*18.7,ext=crearLienzo(),ke=Math.min(1.6,2400/(2*Math.max(E,F)))*res;
     ext.width=Math.ceil(E*2*ke);ext.height=Math.ceil(F*2*ke);
     const eg=ext.getContext("2d");eg.scale(ext.width/(2*E),ext.height/(2*F));eg.translate(E,F);
     function bordeExt(q){const x=X+u*q,y=Y+u*q;eg.roundRect(-x,-y,2*x,2*y,radio(q));}
@@ -444,22 +446,22 @@ function estadioSala(N, BASE) {
       }
     }
     eg.restore();
-    const lanzadores=puntosBengalas.flatMap((p,i)=>p.filter((_,j)=>j===1||j===5||j===9).map((v,j)=>({...v,retardo:100+i*50+j*230})));
+    const lanzadores=puntosBengalas.flatMap((p,i)=>p.filter((_,j)=>j===1||j===5||j===9).map((v,j)=>({...v,sector:i,orden:j,retardo:100+i*50+j*230})));
     // Fotogramas completos e inmutables: nunca se limpia una textura que está usando
     // el compositor. Las tres capas de hinchas y las banderas se funden una sola vez.
-    const fK=Math.min(2.1,2100/(2*Math.max(A,B)));
+    const fK=Math.min(2.1,2100/(2*Math.max(A,B)))*res;
     function foto(fase,mover){
       const f=crearLienzo();f.width=Math.ceil(2*A*fK);f.height=Math.ceil(2*B*fK);
       const c=f.getContext("2d");c.drawImage(l,0,0,f.width,f.height);
       c.scale(f.width/(2*A),f.height/(2*B));c.translate(A,B);
       c.save();c.beginPath();c.rect(-A,-B,2*A,2*B);c.rect(-X,-Y,2*X,2*Y);c.clip("evenodd");
       for(let i=0;i<grupos.length;i++){
-        const salto=mover?u*.16*Math.pow(Math.max(0,Math.sin(fase+i*1.9)),1.45):0;
+        const salto=mover?u*.24*Math.pow(Math.max(0,Math.sin(fase+i*1.9)),1.45):0;
         c.drawImage(grupos[i].lienzo,-A,-B-salto,2*A,2*B);
       }
       for(const p of banderas){
-        const {w,h}=p,onda=mover?Math.sin(fase+p.fase)*h*.20:0;
-        c.save();c.translate(p.x,p.y);c.rotate(p.a+(mover?Math.sin(fase+p.fase)*.06:0));
+        const {w,h}=p,onda=mover?Math.sin(fase+p.fase)*h*.30:0;
+        c.save();c.translate(p.x,p.y);c.rotate(p.a+(mover?Math.sin(fase+p.fase)*.09:0));
         c.beginPath();c.moveTo(-w/2,-h/2);c.quadraticCurveTo(0,-h*.64+onda,w/2,-h/2);c.lineTo(w/2,h/2);c.quadraticCurveTo(0,h*.36+onda,-w/2,h/2);c.closePath();
         c.fillStyle="#922b35";c.fill();c.clip();
         c.beginPath();c.moveTo(-w/2,-h*.14);c.quadraticCurveTo(0,-h*.14+onda,w/2,-h*.14);c.lineTo(w/2,h*.14);c.quadraticCurveTo(0,h*.14+onda,-w/2,h*.14);c.closePath();c.fillStyle="#eee8de";c.fill();
@@ -468,36 +470,53 @@ function estadioSala(N, BASE) {
       c.restore();return f;
     }
     const reposo=foto(0,false), cuadros=Array.from({length:nFrames},(_,i)=>foto(i*2*Math.PI/nFrames,true));
-    // Una sola textura pequeña por bengala: luz, humo y chispas precalculadas.
-    const bengalas=brillos.slice(0,2).map(b=>{
+    // Texturas pequeñas e inmutables; el humo se mueve independientemente de la llama.
+    const bengalas=brillos.map(b=>{
       const f=crearLienzo();f.width=f.height=128;const c=f.getContext("2d");
-      c.globalAlpha=.43;c.drawImage(humo,7,0,114,114);c.globalAlpha=1;c.drawImage(b,15,15,98,98);
-      for(let i=0;i<5;i++){const ang=i*2.4,rr=20+i*5;c.drawImage(brillos[1],64+Math.cos(ang)*rr-4,64+Math.sin(ang)*rr-4,8,8);}
+      c.drawImage(b,0,0,128,128);c.globalAlpha=.87;c.drawImage(brillos[2],57,57,14,14);
       return f;
     });
-    return {l:reposo,cuadros,A,B,u,X,Y,E,F,ext,estilo,arquitectura:anular?"anillo":cubierto?"pabellon":"cuatro-tribunas",niveles:niveles.length,luces:luces.slice(0,26),brillos,bengalas,grupos:grupos.length,totalHinchas,lanzadores};
+    const humos=[humo];
+    for(const rgb of ["246,193,169","220,231,245"]){
+      const f=crearLienzo();f.width=f.height=128;const c=f.getContext("2d");
+      for(let i=0;i<15;i++){
+        const x=64+(rnd()-.5)*48,y=64+(rnd()-.5)*48,r=17+rnd()*25;
+        const q=c.createRadialGradient(x,y,0,x,y,r);
+        q.addColorStop(0,"rgba("+rgb+",.29)");q.addColorStop(.55,"rgba("+rgb+",.12)");q.addColorStop(1,"rgba("+rgb+",0)");
+        c.fillStyle=q;c.fillRect(x-r,y-r,2*r,2*r);
+      }humos.push(f);
+    }
+    const chispas=Array.from({length:5},(_,fase)=>{
+      const f=crearLienzo();f.width=f.height=128;const c=f.getContext("2d");
+      for(let i=0;i<9;i++){
+        const ang=i*2.399,fz=(fase+i%3)/6,r=9+fz*42,x=64+Math.cos(ang)*r,y=64+Math.sin(ang)*r;
+        c.globalAlpha=.85*(1-fz*.6);c.strokeStyle=i%3?"#ffe4a3":"#fff9e7";c.lineWidth=1.5;
+        c.beginPath();c.moveTo(x,y);c.lineTo(x+Math.cos(ang)*5,y+Math.sin(ang)*5);c.stroke();
+      }return f;
+    });
+    return {l:reposo,cuadros,A,B,u,X,Y,E,F,ext,estilo,calidad,compacta,arquitectura:anular?"anillo":cubierto?"pabellon":"cuatro-tribunas",niveles:niveles.length,luces:luces.slice(0,26),brillos,bengalas,humos,chispas,grupos:grupos.length,totalHinchas,lanzadores};
   }
   let arenaPendiente=null, workerArena=null, workerNo=false, esperaArena=null;
   const vallasCache=new Map();
-  function liberarArena(a){try{a?.l?.close?.();for(const b of [...(a?.brillos||[]),...(a?.bengalas||[]),...(a?.cuadros||[])])b.close?.();a?.ext?.close?.();}catch{}}
+  function liberarArena(a){try{a?.l?.close?.();for(const b of [...(a?.brillos||[]),...(a?.bengalas||[]),...(a?.humos||[]),...(a?.chispas||[]),...(a?.cuadros||[])])b.close?.();a?.ext?.close?.();}catch{}}
   function instalarArena(a){liberarArena(arena);arena=a;vallasCache.clear();}
   function prepararArena(m){
-    if(arena?.X===m.X&&arena?.Y===m.Y&&arena.estilo===m.estilo){
+    if(arena?.X===m.X&&arena?.Y===m.Y&&arena.estilo===m.estilo&&arena.calidad===m.calidad&&arena.compacta===m.compacta){
       if(arenaPendiente){workerArena?.terminate();clearTimeout(esperaArena);workerArena=null;arenaPendiente=null;}
       return;
     }
-    const clave=m.X+":"+m.Y+":"+m.estilo;
+    const clave=m.X+":"+m.Y+":"+m.estilo+":"+m.calidad+":"+m.compacta;
     if(arenaPendiente===clave||workerNo||typeof Worker==="undefined"||typeof OffscreenCanvas==="undefined")return;
     try{
       workerArena?.terminate();clearTimeout(esperaArena);arenaPendiente=clave;
-      const fuente="const armar="+armarArena.toString()+";self.onmessage=e=>{const a=armar(e.data,()=>new OffscreenCanvas(1,1));a.l=a.l.transferToImageBitmap();a.brillos=a.brillos.map(b=>b.transferToImageBitmap());a.bengalas=a.bengalas.map(b=>b.transferToImageBitmap());a.ext=a.ext.transferToImageBitmap();a.cuadros=a.cuadros.map(b=>b.transferToImageBitmap());self.postMessage(a,[a.l,...a.brillos,...a.bengalas,a.ext,...a.cuadros]);};";
+      const fuente="const armar="+armarArena.toString()+";self.onmessage=e=>{const a=armar(e.data,()=>new OffscreenCanvas(1,1));a.l=a.l.transferToImageBitmap();a.brillos=a.brillos.map(b=>b.transferToImageBitmap());a.bengalas=a.bengalas.map(b=>b.transferToImageBitmap());a.humos=a.humos.map(b=>b.transferToImageBitmap());a.chispas=a.chispas.map(b=>b.transferToImageBitmap());a.ext=a.ext.transferToImageBitmap();a.cuadros=a.cuadros.map(b=>b.transferToImageBitmap());self.postMessage(a,[a.l,...a.brillos,...a.bengalas,...a.humos,...a.chispas,a.ext,...a.cuadros]);};";
       const url=URL.createObjectURL(new Blob([fuente],{type:"text/javascript"}));
       try{workerArena=new Worker(url);}finally{URL.revokeObjectURL(url);}
       const w=workerArena;
       w.onmessage=e=>{if(workerArena===w&&arenaPendiente===clave){clearTimeout(esperaArena);instalarArena(e.data);arenaPendiente=null;workerArena=null;}else liberarArena(e.data);w.terminate();};
       w.onerror=()=>{if(workerArena===w){clearTimeout(esperaArena);workerArena=null;arenaPendiente=null;workerNo=true;}w.terminate();};
       esperaArena=setTimeout(()=>{if(workerArena===w){workerNo=true;arenaPendiente=null;workerArena=null;w.terminate();}},15000);
-      w.postMessage({X:m.X,Y:m.Y,estilo:m.estilo});
+      w.postMessage({X:m.X,Y:m.Y,estilo:m.estilo,calidad:m.calidad,compacta:m.compacta});
     }catch{clearTimeout(esperaArena);workerNo=true;arenaPendiente=null;workerArena?.terminate();workerArena=null;}
   }
   function valla(arena,largo,festeja){
@@ -513,55 +532,85 @@ function estadioSala(N, BASE) {
       c.fillStyle="rgba(255,255,255,.17)";c.fillRect(i*w+u*.045,-h/2,w-u*.09,u*.035);
       c.fillStyle="#f2f2ee";c.font="800 "+u*.18+"px Segoe UI,Arial,sans-serif";c.textAlign="center";c.textBaseline="middle";c.fillText(palabras[i%palabras.length],i*w+w/2,0,w-u*.18);
     }
-    if(vallasCache.size>=8)vallasCache.clear();vallasCache.set(clave,l);return l;
+    if(vallasCache.size>=(aj.cacheCompacta?4:8))vallasCache.clear();vallasCache.set(clave,l);return l;
   }
   // Se elige una textura ya terminada. Sólo luces pequeñas visibles se dibujan
   // aparte, sin canvas de pantalla completa, sombras dinámicas ni lecturas de píxeles.
   function ambiente(a,t,festeja){
     const reducido=movimientoReducido?.matches===true,mover=aj.movimientoTribuna&&!reducido;
-    const tiempo=t-recibimiento,entrada=!!(aj.fuegosBienvenida&&aj.pirotecnia&&aj.bengalasTribuna&&!reducido&&tiempo>=0&&tiempo<5500);
+    const tiempo=t-recibimiento,entrada=!!(aj.recibimientoTribuna&&aj.fuegosBienvenida&&aj.pirotecnia&&!reducido&&tiempo>=0&&tiempo<5500);
     // Fase continua al comenzar/terminar un festejo; no se reinicia la animación.
-    const paso=Math.floor(t/65)%a.cuadros.length;
+    const paso=Math.floor(t/(520/a.cuadros.length))%a.cuadros.length;
     return {imagen:mover?a.cuadros[paso]:a.l, fase:paso*2*Math.PI/a.cuadros.length,mover,reducido,entrada,tiempo};
   }
+  let cacheEfectos=null, ultimoAmbiente={luces:0,bengalas:0,humo:0,chispas:0,total:0};
+  function prepararEfectos(a,anim,t,festeja){
+    const tick=Math.floor(t/33),celebra=!!(festeja&&aj.festejosTribuna&&aj.pirotecnia&&!anim.reducido),evento=anim.entrada?anim.tiempo:celebra?t-gol:-1;
+    if(cacheEfectos?.a===a&&cacheEfectos.tick===tick&&cacheEfectos.aj===aj&&cacheEfectos.reducido===anim.reducido&&cacheEfectos.evento===(evento>=0))return cacheEfectos;
+    const {u,luces,lanzadores,brillos,bengalas,humos,chispas}=a;
+    const alta=aj.intensidadTribuna==="intensa",baja=aj.intensidadTribuna==="suave", limite=alta?48:baja?18:34;
+    const lista=[],grupos=[[],[],[],[]],stats={luces:0,bengalas:0,humo:0,chispas:0,total:0};
+    const add=(orden,tipo,img,x,y,r,alpha)=>{
+      if(alpha<=.025||!img)return;
+      grupos[orden].push({tipo,img,x,y,r,alpha:Math.min(1,alpha)});
+    };
+    if(aj.lucesTribuna)for(let i=0;i<luces.length;i++){
+      if(i%(alta?1:baja?4:2)!==0)continue;
+      const p=luces[i],fase=anim.reducido?0:(1+Math.sin(t/850+p.fase))*.5;
+      const r=u*(evento>=0?1.35:1.05)*p.escala;
+      add(1,"luces",brillos[p.tono],p.x,p.y,r,.22+fase*.34);
+    }
+    if(!anim.reducido&&(aj.bengalasTribuna||aj.humoTribuna)){
+      const fuerza=evento>=0?Math.max(0,Math.min(1,evento/450,( (anim.entrada?5500:4500)-evento)/1000)):1;
+      for(const p of lanzadores){
+        if(p.orden>(evento>=0&&alta?1:0)||(!alta&&baja&&p.sector%2))continue;
+        const ciclo=(t+p.sector*1470+p.orden*3600)%10500,act=evento>=0?Math.max(0,Math.min(1,(evento-p.retardo)/450))*fuerza:Math.sin(Math.PI*Math.min(1,ciclo/6200))*.70;
+        if(act<.035)continue;
+        const tono=aj.colorBengalas==="roja"?0:aj.colorBengalas==="blanca"?2:p.tono;
+        const nx=p.x/a.A,ny=p.y/a.B,norma=Math.hypot(nx,ny)||1;
+        const salto=anim.mover?u*.24*Math.pow(Math.max(0,Math.sin(anim.fase+p.grupo*1.9)),1.45):0;
+        const x=p.x,y=p.y-salto,r=u*(1.6+.14*Math.sin(t/380+p.fase));
+        if(aj.bengalasTribuna)add(2,"bengalas",bengalas[tono],x,y,r,act*.98);
+        if(aj.humoTribuna){
+          const vida=(t/4200+p.fase)%1,dist=u*(.45+vida*2.5),sx=x+nx/norma*dist+Math.sin(t/1300+p.fase)*u*.35,sy=y+ny/norma*dist;
+          add(0,"humo",humos[tono===0?1:tono===2?2:0],sx,sy,u*((evento>=0?2.0:1.4)+vida*2.1),act*Math.sin(vida*Math.PI)*(evento>=0?1:.60));
+        }
+        if(aj.chispasTribuna&&aj.bengalasTribuna&&evento>=0&&p.sector%2===0)
+          add(3,"chispas",chispas[Math.floor((t+p.retardo)/115)%chispas.length],x,y,u*1.6,act);
+      }
+    }
+    // Reservar la prioridad a las bengalas y al humo, y bajar focos si se llega al techo.
+    let quedan=limite;
+    for(const i of [2,0,3,1]){grupos[i]=grupos[i].slice(0,quedan);quedan-=grupos[i].length;}
+    for(const grupo of grupos)for(const q of grupo){lista.push(q);stats[q.tipo]++;stats.total++;}
+    return cacheEfectos={a,tick,aj,reducido:anim.reducido,evento:evento>=0,lista,stats};
+  }
   function dibujarLuces(c,a,anim,t,festeja,x0,x1,y0,y1){
-    if(!aj.bengalasTribuna)return;
-    const {u,luces,lanzadores,brillos,bengalas}=a;
-    const visible=(x,y,r)=>x+r>x0&&x-r<x1&&y+r>y0&&y-r<y1;
+    const fx=prepararEfectos(a,anim,t,festeja);
+    ultimoAmbiente=fx.stats;
+    if(!fx.lista.length)return;
     c.save();
     try{
-      // No invadir el campo: las bengalas sólo pertenecen a las gradas.
-      if(anim.entrada){c.beginPath();c.rect(x0,y0,x1-x0,y1-y0);c.rect(-a.X,-a.Y,a.X*2,a.Y*2);c.clip("evenodd");}
-      for(const p of luces){
-        const r=u*(festeja?1.25:.88)*p.escala;
-        if(!visible(p.x,p.y,r))continue;
-        c.globalAlpha=anim.reducido?.36:.32+.11*Math.sin(t/790+p.fase);
-        c.drawImage(brillos[p.tono],p.x-r,p.y-r,r*2,r*2);
-      }
-      if(anim.entrada){
-        const fuerza=Math.max(0,Math.min(1,anim.tiempo/500,(5500-anim.tiempo)/1350));
-        for(const p of lanzadores){
-          const dt=anim.tiempo-p.retardo;if(dt<0)continue;
-          const salto=anim.mover?u*.16*Math.pow(Math.max(0,Math.sin(anim.fase+p.grupo*1.9)),1.45):0;
-          const x=p.x,y=p.y-salto,r=u*(1.56+.12*Math.sin(t/200+p.fase));
-          if(!visible(x,y,r))continue;
-          c.globalAlpha=fuerza*Math.min(1,dt/220)*(.92+.08*Math.sin(t/330+p.fase));
-          c.drawImage(bengalas[p.tono],x-r,y-r,r*2,r*2);
-        }
+      // Siempre recortar a las tribunas. Nunca dibujar humo o luces sobre el campo.
+      c.beginPath();c.rect(-a.A,-a.B,2*a.A,2*a.B);c.rect(-a.X,-a.Y,2*a.X,2*a.Y);c.clip("evenodd");
+      for(const q of fx.lista){
+        const {x,y,r}=q;if(x+r<=x0||x-r>=x1||y+r<=y0||y-r>=y1)continue;
+        c.globalAlpha=q.alpha;c.drawImage(q.img,x-r,y-r,2*r,2*r);
       }
     }finally{c.restore();}
   }
   function dibujarArena(c,m,t,festeja){
-    m.estilo=aj.arenaEstilo;prepararArena(m);
+    m.estilo=aj.arenaEstilo;m.calidad=aj.calidadArena;m.compacta=aj.cacheCompacta;
     const transform=c.getTransform(),inv=transform.inverse(),a=inv.transformPoint({x:0,y:0}),b=inv.transformPoint({x:c.canvas.width,y:c.canvas.height});
-    if(Math.min(a.x,b.x)>=-m.X&&Math.max(a.x,b.x)<=m.X&&Math.min(a.y,b.y)>=-m.Y&&Math.max(a.y,b.y)<=m.Y)return;
+    if(Math.min(a.x,b.x)>=-m.X&&Math.max(a.x,b.x)<=m.X&&Math.min(a.y,b.y)>=-m.Y&&Math.max(a.y,b.y)<=m.Y){ultimoAmbiente={luces:0,bengalas:0,humo:0,chispas:0,total:0};return;}
+    prepararArena(m);
     const coincide=()=>arena?.X===m.X&&arena?.Y===m.Y;
-    if(!coincide()||arena.estilo!==m.estilo){
+    if(!coincide()||arena.estilo!==m.estilo||arena.calidad!==m.calidad||arena.compacta!==m.compacta){
       if(!arenaPendiente){
         // Al cambiar de estilo, conservar la grada antigua hasta que las nuevas texturas estén listas.
-        const modelo={X:m.X,Y:m.Y,estilo:m.estilo};
+        const modelo={X:m.X,Y:m.Y,estilo:m.estilo,calidad:m.calidad,compacta:m.compacta};
         if(typeof requestIdleCallback==="function"){
-          const clave=modelo.X+":"+modelo.Y+":"+modelo.estilo;arenaPendiente=clave;
+          const clave=modelo.X+":"+modelo.Y+":"+modelo.estilo+":"+modelo.calidad+":"+modelo.compacta;arenaPendiente=clave;
           requestIdleCallback(()=>{
             if(arenaPendiente!==clave)return;
             try{instalarArena(armarArena(modelo,undefined,6));}
@@ -588,13 +637,15 @@ function estadioSala(N, BASE) {
     // Lemas de T3A en vallas independientes, legibles aun con el mapa espejado.
     const espejo=transform.a<0,h=u*.30,separa=u*.68;
     for(const [x,y,ang,largo] of [[-m.X,-m.Y-separa,0,m.X*2],[-m.X,m.Y+separa,0,m.X*2],[-m.X-separa,m.Y,-Math.PI/2,m.Y*2],[m.X+separa,-m.Y,Math.PI/2,m.Y*2]]){
+      const x2=x+Math.cos(ang)*largo,y2=y+Math.sin(ang)*largo;
+      if(Math.max(x,x2)+h<vx0||Math.min(x,x2)-h>vx1||Math.max(y,y2)+h<vy0||Math.min(y,y2)-h>vy1)continue;
       c.save();c.translate(x,y);c.rotate(ang);if(espejo){c.translate(largo,0);c.scale(-1,1);}
       c.drawImage(valla(arena,largo,festeja),0,-h/2,largo,h);c.restore();
     }
   }
   const dibujar = cuidado((c, s) => {
     if (!aj.arenaT3A && aj.estadio === "no") return;
-    const m = medir(s[N.juego][N.estadio]), t = performance.now(), hace = t - gol, festeja = gol && hace < 4500;
+    const m = medir(s[N.juego][N.estadio]), t = performance.now(), hace = t - gol, festeja = gol && hace >= 0 && hace < 4500;
     if (!(m.X > 0 && m.Y > 0)) return;
     c.save();
     if(aj.arenaT3A){try{dibujarArena(c,m,t,festeja);}finally{c.restore();}return;}
@@ -627,11 +678,11 @@ function estadioSala(N, BASE) {
     probar: cuidado((cual) => { if (Object.hasOwn(SONIDOS, cual)) sonar(cual); }),
     ajustar(n) {
       const v = { ...BASE, ...(n || {}) };
-      aj = { arenaT3A: v.arenaT3A !== false, arenaEstilo:["arena","concreto","clasico"].includes(v.arenaEstilo)?v.arenaEstilo:"concreto", bengalasTribuna: v.bengalasTribuna !== false, movimientoTribuna:v.movimientoTribuna!==false,fuegosBienvenida:v.fuegosBienvenida!==false,pirotecnia:v.pirotecnia!==false, estadio: ["no", "carteles", "todo"].includes(v.estadio) ? v.estadio : "no", estTexto: String(v.estTexto || "").slice(0, 40), sonPalo: v.sonPalo === true, sonGol: v.sonGol === true,
+      aj = { arenaT3A: v.arenaT3A !== false, arenaEstilo:["arena","concreto","clasico"].includes(v.arenaEstilo)?v.arenaEstilo:"concreto", cacheCompacta:v.cacheCompacta===true, calidadArena:["alta","media","baja"].includes(v.calidadArena)?v.calidadArena:"alta", bengalasTribuna: v.bengalasTribuna !== false, lucesTribuna:v.lucesTribuna!==false,humoTribuna:v.humoTribuna!==false,chispasTribuna:v.chispasTribuna!==false,festejosTribuna:v.festejosTribuna!==false,recibimientoTribuna:v.recibimientoTribuna!==false,intensidadTribuna:["suave","equilibrada","intensa"].includes(v.intensidadTribuna)?v.intensidadTribuna:"equilibrada",colorBengalas:["calida","roja","blanca"].includes(v.colorBengalas)?v.colorBengalas:"calida", movimientoTribuna:v.movimientoTribuna!==false,fuegosBienvenida:v.fuegosBienvenida!==false,pirotecnia:v.pirotecnia!==false, estadio: ["no", "carteles", "todo"].includes(v.estadio) ? v.estadio : "no", estTexto: String(v.estTexto || "").slice(0, 40), sonPalo: v.sonPalo === true, sonGol: v.sonGol === true,
              sonSilbato: v.sonSilbato === true, sonTiros: v.sonTiros === true, sonVol: Number.isFinite(+v.sonVol) ? Math.min(1, Math.max(0, +v.sonVol)) : 0.5 };
       fallas = 0;
     },
-    estado: () => ({ aj, fallas, antes, gol, recibimiento, totalHinchas:arena?.totalHinchas||0, estilo:arena?.estilo, arquitectura:arena?.arquitectura,niveles:arena?.niveles, grupos:arena?.grupos||0, fotogramas:arena?.cuadros?.length||0, lanzadores:arena?.lanzadores?.length||0, exterior:!!arena?.ext }),
+    estado: () => ({ aj, efectos:{...ultimoAmbiente}, fallas, antes, gol, recibimiento, totalHinchas:arena?.totalHinchas||0, estilo:arena?.estilo, calidad:arena?.calidad, anchoTextura:arena?.l?.width||0, arquitectura:arena?.arquitectura,niveles:arena?.niveles, grupos:arena?.grupos||0, fotogramas:arena?.cuadros?.length||0, lanzadores:arena?.lanzadores?.length||0, exterior:!!arena?.ext }),
   };
   window.__RE.ajustar(window.__riverCapa);
 }

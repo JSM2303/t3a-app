@@ -1,7 +1,7 @@
 // T3A app: el Haxball oficial adentro, con la interfaz de T3A alrededor
 // (riel a la izquierda con paneles: Jugar, Gráficos y Ajustes).
 // El juego en sí no se toca: las salas, el clic en tu nick y el cartel del medio para la SS quedan igual.
-const { app, BaseWindow, BrowserWindow, WebContentsView, ipcMain, shell, dialog, nativeImage, nativeTheme, Notification, Tray, Menu, clipboard, safeStorage, screen } = require("electron");
+const { app, BaseWindow, BrowserWindow, WebContentsView, ipcMain, shell, dialog, nativeImage, nativeTheme, Notification, Tray, Menu, clipboard, safeStorage, screen, powerSaveBlocker } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
@@ -20,7 +20,7 @@ const HEADLESS = process.env.RIVERHAX_HEADLESS || "https://www.haxball.com/headl
 // ---------- ajustes ----------
 const AJUSTES_BASE = {
   discordPresencia: true, discordAppId: "", discordMostrarSala: false, discordUnirse: false,
-  fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 0,
+  prioridadVideo:"normal",pantallaActiva:false,medirDibujo:false,menuLigero:false,cacheCompacta:false,zoomRueda:false,pasoZoom:20,calidadCancha:"alta",calidadArena:"alta",protegerLatencia:true, fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 0,
   nickManual: "", marcarVos: true, salasRecientes: [], sinAnuncios: true,
   salasFavoritas: [], favoritasLista: [], perfiles: [], perfilActivo: "", limitesSala: "clasico", discordCuenta: null, fotosCancha: true, avisosPartido: true, clips: true, arrancarConWindows: false, tema: "noche", silenciados: [],
   bienvenidaVista: false, panelGrande: false,
@@ -49,16 +49,32 @@ delete ajustes.fpsIlimitados; delete ajustes.preset; delete ajustes.fpsLimite;
 // El «Sin límite» experimental de antes (--disable-frame-rate-limit con D3D9) pasa a 240.
 if (ajustes.fpsSinLimite) ajustes.fps = 240;
 delete ajustes.fpsSinLimite;
-if (![0, 120, 240, 480, 5000].includes(ajustes.fps)) ajustes.fps = 0;
-if (![1, 0.75, 0.5].includes(ajustes.escala)) ajustes.escala = 1;
+if (![0, 120, 144, 165, 240, 360, 480, 5000].includes(ajustes.fps)) ajustes.fps = 0;
+if (![1, 0.75, 0.5, 0.25].includes(ajustes.escala)) ajustes.escala = 1;
 if (!ajustes.t3aBaja) { ajustes.fps = 0; ajustes.t3aBaja = true; }  // T3A: FPS del monitor, para que Haxball use el canvas de baja latencia (una sola vez)
 // Lo recomienda la wiki del headless de Haxball: sin esto a algunos jugadores les cuesta conectarse a la sala que hostea la PC
 app.commandLine.appendSwitch("disable-features", "WebRtcHideLocalIpsWithMdns");
-const video = require("./video"), MARCA_VIDEO = path.join(app.getPath("userData"), "probando-video");
+const video = require("./video"), MARCA_CACHE=path.join(app.getPath("userData"),"limpiar-cache-grafica"), MARCA_VIDEO = path.join(app.getPath("userData"), "probando-video");
 const arranqueVideo = video.alArrancar({ ...ajustes, grafica: ajustes.grafica || "auto" }, MARCA_VIDEO);
 if (arranqueVideo.volvio) { ajustes.grafica = "auto"; ajustes.placaPotente = false; }
 for (const i of arranqueVideo.interruptores) app.commandLine.appendSwitch(...i);
-const videoAhora = { grafica: ajustes.grafica || "auto", placaPotente: ajustes.placaPotente === true };
+// Ajustes de sistema limitados a los procesos de esta app; no se toca la prioridad del resto de Windows.
+let bloqueoPantalla=null, temporizadorPrioridad=null;
+const prioridadPC=video.crearPrioridad(require("os"),()=>app.getAppMetrics());
+function ponerRendimientoPC(){
+  if(!app.isReady())return;
+  try{
+    if(ajustes.pantallaActiva===true && bloqueoPantalla===null)bloqueoPantalla=powerSaveBlocker.start("prevent-display-sleep");
+    else if(ajustes.pantallaActiva!==true&&bloqueoPantalla!==null){powerSaveBlocker.stop(bloqueoPantalla);bloqueoPantalla=null;}
+  }catch{}
+  if(process.platform==="win32"){
+    prioridadPC.aplicar(ajustes.prioridadVideo);
+    if(temporizadorPrioridad!==null){clearInterval(temporizadorPrioridad);temporizadorPrioridad=null;}
+    if(ajustes.prioridadVideo==="superior"){temporizadorPrioridad=setInterval(()=>prioridadPC.aplicar("superior"),5000);temporizadorPrioridad.unref?.();}
+  }
+}
+let resultadoCache=null;
+const videoAhora = { escala:ajustes.escala, grafica: ajustes.grafica || "auto", placaPotente: ajustes.placaPotente === true };
 const guardarAjustes = () => { try { fs.writeFileSync(RUTA_AJUSTES, JSON.stringify(ajustes, null, 2)); } catch { /* no es grave */ } };
 
 let ventana = null, interfaz = null, juego = null, panelAbierto = false, pantallaCompleta = false, visorAbierto = false;
@@ -214,7 +230,7 @@ function crearVentana() {
   interfaz.webContents.loadFile(path.join(__dirname, "interfaz.html"));
   vigilarDescargas(juego.webContents.session);
   // las mejoras de T3A adentro del juego (parches_juego.js): sólo toca game-min.js; todo lo demás pasa igual
-  try { parchesJuego.instalar(juego.webContents.session, { activo: () => ajustes.parchesJuego !== false }); }
+  try { parchesJuego.instalar(juego.webContents.session, { activo: () => ajustes.parchesJuego !== false, suave: () => ajustes.capa?.patadaSuave !== false }); }
   catch (e) { console.error("parches del juego:", e.message); }
   juego.webContents.session.webRequest.onBeforeRequest(FILTRO_ANUNCIOS, (detalle, responder) =>
     responder({ cancel: ajustes.sinAnuncios !== false }));
@@ -250,7 +266,13 @@ const kitsParaJuego = () => { const k = camisetas.paraCapa(ajustes.camisetas); i
 const ajustesParaJuego = () => ({ ...ajustes, acento: colorTema.acento(ajustes.colorTema), kits: kitsParaJuego(), mapaTeclas: teclas.mapa(ajustes.teclas, ajustes.macros), perfiles: (ajustes.perfiles || []).map(({ clave, ...resto }) => ({ ...resto, conClave: !!clave })) });
 const esDelJuego = (e) => juego && e.sender === juego.webContents;
 ipcMain.handle("ajustes", (e) => (esDelJuego(e) ? ajustesParaJuego() : { ...ajustes }));
-ipcMain.handle("video-ahora", () => ({ ...videoAhora, volvio: arranqueVideo.volvio }));
+ipcMain.handle("video-ahora", () => ({ ...videoAhora, volvio: arranqueVideo.volvio, resultadoCache }));
+ipcMain.handle("limpiar-cache-video",async(e)=>{
+  if(e.sender!==interfaz?.webContents)return {ok:false};
+  const r=await dialog.showMessageBox({type:"warning",title:"Limpiar caché gráfica de T3A",message:"T3A se reiniciará y saldrás de la sala actual.",detail:"Sólo se borrarán las cachés gráficas propias de T3A. Tus perfiles, configuración y grabaciones se conservan.",buttons:["Cancelar","Limpiar y reiniciar"],defaultId:0,cancelId:0});
+  if(r.response!==1)return {ok:false};
+  try{fs.writeFileSync(MARCA_CACHE,"1");video.anduvo(MARCA_VIDEO);app.relaunch();app.exit(0);return {ok:true};}catch{return {ok:false,mensaje:"No se pudo preparar la limpieza."};}
+});
 ipcMain.handle("reiniciar-app", () => { video.anduvo(MARCA_VIDEO); app.relaunch(); app.exit(0); });
 ipcMain.on("ajustes-ya", (e) => { e.returnValue = ajustesParaJuego(); });  // el juego, antes de que arranque Haxball
 ipcMain.handle("version", () => app.getVersion());
@@ -300,6 +322,7 @@ ipcMain.on("fuentes-river", (e) => {
 });
 ipcMain.handle("guardar-ajustes", (e, cambios) => {
   Object.assign(ajustes, cambios);
+  if("prioridadVideo" in cambios || "pantallaActiva" in cambios)ponerRendimientoPC();
   guardarAjustes();
   if (["discordPresencia", "discordAppId", "discordMostrarSala", "discordUnirse"].some((k) => k in cambios)) configurarDiscord();
   if ("arrancarConWindows" in cambios) ponerArranque();
@@ -968,7 +991,7 @@ async function carpetaJuegoHaxball() {
   return ruta ? "https://www.haxball.com" + ruta[1] : null;
 }
 async function archivosHaxball() {
-  if (archivosHx) return archivosHx;
+  if (archivosHx) return sonidoEntrenamiento(archivosHx);
   const carpeta = await carpetaJuegoHaxball();
   if (!carpeta) return null;
   const out = {};
@@ -976,7 +999,11 @@ async function archivosHaxball() {
     try { const r = await fetch(carpeta + ruta); if (r.ok) out[k] = new Uint8Array(await r.arrayBuffer()); } catch { /* sin ese archivo */ }
   }));
   if (Object.keys(out).length) archivosHx = out;
-  return out;
+  return sonidoEntrenamiento(out);
+}
+function sonidoEntrenamiento(out){
+  if(ajustes.capa?.patadaSuave===false||ajustes.parchesJuego===false)return out;
+  try{return {...out,kick:new Uint8Array(fs.readFileSync(RECURSO("patada-suave.wav"))) };}catch{return out;}
 }
 
 // ---------- la lista de salas de Haxball (para la pantalla Jugar, como la de HaxOfi) ----------
@@ -1373,6 +1400,10 @@ if (!app.requestSingleInstanceLock()) {
   // otra vez abierto (doble clic, o una tarea del clic derecho en la barra de tareas): se usa la que ya está
   app.on("second-instance", (e, argv) => { if (process.env.RIVERHAX_DEBUG) console.log("[segunda]", argv.join(" ")); if (tareaDe(argv)) hacerTarea(argv); else mostrarVentana(); });
   app.whenReady().then(async () => {
+    if(fs.existsSync(MARCA_CACHE)){
+      try{fs.unlinkSync(MARCA_CACHE);resultadoCache=video.limpiarCaches(app.getPath("userData"));}catch{resultadoCache={borrados:[],fallos:["caché"]};}
+    }
+    ponerRendimientoPC();
     configurarDiscord();
     ponerArranque();
     if (ajustes.arrancarConWindows) crearBandeja();

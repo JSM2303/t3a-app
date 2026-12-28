@@ -33,6 +33,9 @@ tp.ajustar({...opts,pastoFranjas:'horizontal',pastoEstilo:'sintetico'});tp.fondo
 tp.ajustar({...opts,pastoFranjas:'no'});tp.fondo(c,dib,grass,gs);assert.equal(c.rellenos.at(-1).tile.width,512);assert.equal(c.rellenos.at(-1).tile.height,512);
 tp.fondo(c,dib,pista,ps);assert(c.rellenos.at(-1).tile);assert.notEqual(c.rellenos.at(-1),c.rellenos.at(-2));
 tp.ajustar({...opts,pisoFutsal:'parquet'});tp.fondo(c,dib,pista,ps);assert(c.rellenos.at(-1).tile);assert.notEqual(c.rellenos.at(-1),c.rellenos.at(-2));
+tp.ajustar({...opts,calidadCancha:"baja"});tp.fondo(c,dib,grass,gs);assert.equal(c.rellenos.at(-1).tile.height,256);
+tp.fondo(c,dib,pista,ps);assert.equal(c.rellenos.at(-1).tile.width,128);
+tp.ajustar({...opts,calidadCancha:"media"});tp.fondo(c,dib,grass,gs);assert.equal(c.rellenos.at(-1).tile.height,384);
 tp.ajustar({pastoRealista:false,pisoFutsal:'original'});tp.fondo(c,dib,grass,gs);assert.equal(c.rellenos.at(-1),native);
 tp.fondo(c,dib,pista,ps);assert.equal(c.rellenos.at(-1),native);
 // Mapas que no tienen superficie nativa nunca se sustituyen.

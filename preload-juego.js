@@ -16,7 +16,7 @@ const clipSeg = () => ([15, 30, 45, 60].includes(ajustes.clipSeg) ? ajustes.clip
 // Se dejan antes de que Haxball cargue; si ya está jugando, los toma en el momento.
 function ponerCapa() {
   try {
-    const capa = { ...(ajustes.capa || {}), fuegosBienvenida:ajustes.fuegosBienvenida!==false, pirotecnia:ajustes.pirotecnia!==false, festejoVisual: true, golVisual: ajustes.festejoGol !== false, victoriaVisual: ajustes.festejoVictoria !== false, fps: Number(ajustes.fps) || 0, conexion: ajustes.conexion || "auto", camisetas: ajustes.kits || null, clipSeg: clipSeg(), graba: ajustes.clips !== false || ajustes.repeticionGol !== false };
+    const capa = { ...(ajustes.capa || {}), pelFoto:ajustes.pelFoto||"", cacheCompacta:ajustes.cacheCompacta===true,calidadArena:ajustes.calidadArena||"alta",calidadCancha:ajustes.calidadCancha||"alta",medirDibujo:ajustes.medirDibujo===true,zoomRueda:ajustes.zoomRueda===true,pasoZoom:ajustes.pasoZoom||20, protegerLatencia:ajustes.protegerLatencia!==false, fuegosBienvenida:ajustes.fuegosBienvenida!==false, pirotecnia:ajustes.pirotecnia!==false, festejoVisual: true, golVisual: ajustes.festejoGol !== false, victoriaVisual: ajustes.festejoVictoria !== false, fps: Number(ajustes.fps) || 0, conexion: ajustes.conexion || "auto", camisetas: ajustes.kits || null, clipSeg: clipSeg(), graba: ajustes.clips !== false || ajustes.repeticionGol !== false };
     webFrame.executeJavaScript(`window.__riverCapa=${JSON.stringify(capa)};window.__RC&&window.__RC.ajustar(window.__riverCapa);0`).catch(() => {});
   } catch { /* el marco se está cerrando */ }
 }
@@ -31,7 +31,7 @@ window.addEventListener("river-fps-frenado", () => cartelito("Las teclas estaban
 // Es la misma opción «Resolution Scaling» de Haxball (localStorage resolution_scale): se deja antes de que
 // Haxball arranque, así que vale desde que se abre.
 function ponerEscala() {
-  try { localStorage.setItem("resolution_scale", String(Number(ajustes.escala) || 1)); } catch { /* sin almacenamiento */ }
+  try { localStorage.setItem("resolution_scale", String([1,.75,.5,.25].includes(Number(ajustes.escala))?Number(ajustes.escala):1)); } catch { /* sin almacenamiento */ }
 }
 ponerEscala();
 ipcRenderer.on("festejo", (e, { tipo }) => { if (document.querySelector(".game-view") && canchaDelJuego()) festejar(tipo, true); });
@@ -775,6 +775,8 @@ html:not([data-rv-limites=tarjetas]) .room-view>.container>.settings .lbl{color:
 .rv-stats{display:grid;grid-template-columns:auto auto;align-items:baseline;gap:2px 10px;font-family:var(--rv-letra)}
 .rv-stats span{font:700 10px var(--rv-letra);letter-spacing:1.5px;color:var(--rv-gris2)}
 .rv-stats b{font:800 21px/1 var(--rv-titulo);color:var(--rv-blanco);font-variant-numeric:tabular-nums}
+.rv-stats .rv-dibujo{font:700 12px var(--rv-letra);white-space:nowrap}.rv-stats [hidden]{display:none!important}
+.rv-stats .rv-ping i{font-style:normal}
 .rv-stats small{font:600 10.5px var(--rv-letra);color:var(--rv-gris);margin-left:3px}
 .stats-view .graph{margin:0!important;border-left:1px solid rgba(255,255,255,.08);padding-left:10px}
 .stats-view .graph canvas{width:32px!important;height:44px!important;display:block}
@@ -844,7 +846,7 @@ html[data-rv-kits=mio][data-rv-equipo="2"] .t3a-marcador{--t3a-equipo-rojo:var(-
 .t3a-marcador .t3a-nombre:empty{display:none}
 .t3a-marcador .t3a-puntos{grid-row:1;font-size:30px;line-height:1;letter-spacing:0;align-self:center;text-align:center}
 .t3a-marcador .t3a-puntos.rojo{grid-column:2}.t3a-marcador .t3a-puntos.azul{grid-column:4}
-.t3a-marcador .t3a-central{grid-column:3;grid-row:1;position:relative;z-index:4;align-self:center;height:calc(100% - 8px);min-width:0;display:grid;grid-template-columns:minmax(0,1fr);align-items:center;padding:0 4px;box-sizing:border-box;border-radius:8px;background:linear-gradient(180deg,color-mix(in srgb,#282e39 var(--rv-mar-fondo,100%),transparent),color-mix(in srgb,#11151e var(--rv-mar-fondo,100%),transparent));box-shadow:inset 0 0 0 1px #ffffff13;border-bottom:2px solid #d6b37d}
+.t3a-marcador .t3a-central{grid-column:3;grid-row:1;position:relative;z-index:4;align-self:center;height:calc(100% - 8px);min-width:0;display:grid;grid-template-columns:minmax(0,1fr);align-items:center;padding:0 4px;box-sizing:border-box;border-radius:8px;background:linear-gradient(180deg,color-mix(in srgb,#282e39 var(--rv-mar-fondo,100%),transparent),color-mix(in srgb,#11151e var(--rv-mar-fondo,100%),transparent));box-shadow:inset 0 0 0 1px #ffffff13;border-bottom:2px solid var(--rv-mar-acento,#d6b37d)}
 .t3a-marcador .t3a-reloj-hueco{display:flex;justify-content:center;align-items:center;min-width:0;height:100%;overflow:hidden;contain:layout paint;box-sizing:border-box}
 .game-state-view .bar.t3a-marcador-activo .t3a-reloj-nativo{position:absolute!important;inset:0 auto auto 0!important;opacity:0!important;pointer-events:none!important}
 .t3a-marcador .t3a-reloj-texto{display:block;font:800 21px/1 var(--rv-titulo),Arial,sans-serif!important;color:#fff5e2;white-space:nowrap;font-variant-numeric:tabular-nums;letter-spacing:.04em;text-shadow:0 1px 2px #000}
@@ -857,6 +859,25 @@ html[data-rv-mar-estilo=esencial] .t3a-marcador{width:min(288px,70vw);height:36p
 html[data-rv-mar-estilo=esencial] .t3a-marcador::before,html[data-rv-mar-estilo=esencial] .t3a-marcador::after{background:none}
 html[data-rv-mar-estilo=esencial] .t3a-marcador .t3a-central{border-inline:0;border-bottom:0;background:transparent;box-shadow:none}
 html[data-rv-mar-estilo=esencial] .t3a-marcador .t3a-puntos{font-size:26px}
+/* Tres variantes T3A distintas, conservan el reloj y la animación GO3L existentes. */
+html[data-rv-mar-estilo=elite] .t3a-marcador{width:min(390px,78vw);height:48px;border-radius:9px;--t3a-centro:88px;grid-template-columns:minmax(0,1fr) 47px var(--t3a-centro) 47px minmax(0,1fr)}
+html[data-rv-mar-estilo=elite] .t3a-marcador::before{background:linear-gradient(110deg,var(--t3a-tinta-rojo),#252535 82%);border-bottom:0;border-top:3px solid var(--t3a-tinta-rojo)}
+html[data-rv-mar-estilo=elite] .t3a-marcador::after{background:linear-gradient(250deg,var(--t3a-tinta-azul),#252535 82%);border-bottom:0;border-top:3px solid var(--t3a-tinta-azul)}
+html[data-rv-mar-estilo=elite] .t3a-central{height:100%;border-radius:0;border-bottom:3px solid var(--rv-mar-acento,#d6b37d)}
+html[data-rv-mar-estilo=elite] .t3a-puntos{font-size:35px}
+html[data-rv-mar-estilo=doble] .t3a-marcador{width:min(330px,73vw);height:58px;border-radius:11px;grid-template-rows:1fr 1fr;grid-template-columns:minmax(0,1fr) 50px var(--t3a-centro) 50px minmax(0,1fr);--t3a-centro:86px}
+html[data-rv-mar-estilo=doble] .t3a-equipo.rojo{grid-column:1/3;grid-row:1}
+html[data-rv-mar-estilo=doble] .t3a-equipo.azul{grid-column:4/6;grid-row:1}
+html[data-rv-mar-estilo=doble] .t3a-puntos.rojo{grid-column:1/3;grid-row:2}
+html[data-rv-mar-estilo=doble] .t3a-puntos.azul{grid-column:4/6;grid-row:2}
+html[data-rv-mar-estilo=doble] .t3a-central{grid-row:1/3;height:calc(100% - 6px)}
+html[data-rv-mar-estilo=doble] .t3a-puntos{font-size:27px}
+html[data-rv-mar-estilo=doble] .t3a-ficha{width:15px;height:15px}
+html[data-rv-mar-estilo=metal] .t3a-marcador{width:min(356px,74vw);height:44px;border-radius:23px;--t3a-centro:90px;box-shadow:inset 0 0 0 1px #ffffff42,0 4px 10px #0007}
+html[data-rv-mar-estilo=metal] .t3a-marcador::before{background:linear-gradient(180deg,#ffffff32,transparent 48%,#0005),linear-gradient(90deg,color-mix(in srgb,var(--t3a-tinta-rojo) 65%,#222b37),#242d39);border-bottom:0}
+html[data-rv-mar-estilo=metal] .t3a-marcador::after{background:linear-gradient(180deg,#ffffff32,transparent 48%,#0005),linear-gradient(270deg,color-mix(in srgb,var(--t3a-tinta-azul) 65%,#222b37),#242d39);border-bottom:0}
+html[data-rv-mar-estilo=metal] .t3a-central{border-radius:19px;border:1px solid var(--rv-mar-acento,#d6b37d)}
+html[data-rv-mar-estilo=metal] .t3a-puntos{font-size:29px}
 .t3a-go3l{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) var(--t3a-centro) minmax(0,1fr);align-items:stretch;isolation:isolate;contain:layout paint style;color:#fff3df;animation:t3a-go3l-out var(--go3l-duracion,3000ms) ease both;--gol-color:#9e2038;--dir:1}
 .t3a-go3l.azul{--gol-color:#235ca0;--dir:-1}.t3a-go3l.azul .t3a-ficha{background:var(--t3a-equipo-azul)}
 .t3a-go3l .t3a-gol-equipo,.t3a-go3l .t3a-gol-texto{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;overflow:hidden;position:relative}
@@ -982,40 +1003,44 @@ function mejorarSalaDeJuego() {
 
 // caja de FPS y ping: los números de Haxball, más grandes y con etiqueta (el doble clic sigue mandándolos al chat)
 function decirConexion() {
-  pedirCapa("window.__RC&&window.__RC.red()").then((r) => {
-    if (!r) return cartelito("No pude ver la conexión");
-    if (!r.conexiones) return cartelito("No hay conexión con ningún host");
-    if (r.conexiones > 1) return cartelito(`El host sos vos: ${r.conexiones} jugadores conectados`);
-    const camino = r.local ? "red local" : r.ipv6 == null ? "directa" : r.ipv6 ? "IPv6" : "IPv4";
-    cartelito(`Conexión: ${camino}${r.relay ? ", por un intermediario" : ""} · ${r.ms} ms ida y vuelta`);
-  }).catch(() => cartelito("No pude ver la conexión"));
+  pedirCapa("window.__RC&&window.__RC.red()").then(r=>{
+    if(!r)return cartelito("No pude ver la conexión");
+    const local=r.local?.activo?(" · espera local "+r.local.demora+" ms (pico reciente "+r.local.pico+")"+(r.local.proteccion?" (protección activa)":"")):"";
+    if(!r.conexiones)return cartelito("No hay conexión con ningún host"+local);
+    if(r.conexiones>1)return cartelito("Sos host: "+r.conexiones+" conexiones"+local);
+    const camino=r.relay?"Intermediario":r.ipv6==null?"Ruta WebRTC":r.ipv6?"IPv6":"IPv4";
+    cartelito(camino+" · RTT "+(r.ms==null?"no disponible":r.ms+" ms")+local);
+  }).catch(()=>cartelito("No pude ver la conexión"));
 }
 function mejorarStats() {
-  const vista = document.querySelector(".stats-view");
-  if (!vista || vista.querySelector(".rv-stats")) return;
-  const caja = document.createElement("div");
-  caja.className = "rv-stats";
-  caja.title = "Clic: por dónde estás conectado al host · Doble clic: manda tu ping, FPS y paquetes perdidos al chat";
-  caja.style.cursor = "pointer";
-  caja.addEventListener("click", (e) => { if (e.detail === 1) decirConexion(); });
-  caja.innerHTML = `<span>FPS</span><b class="rv-fps">–</b><span>PING</span><b class="rv-ping">–<small>ms</small></b>`;
-  vista.insertBefore(caja, vista.firstChild);
-  const fps = vista.querySelector('[data-hook="fps"]'), ping = vista.querySelector('[data-hook="ping"]');
-  const pintar = () => {
-    const interno = Number(ajustes.fps) === 5000 ? document.documentElement.dataset.t3aFpsReal : null;
-    const f = interno || fps?.textContent.match(/\d+/)?.[0];
-    const [p, max] = ping?.textContent.match(/\d+/g) || [];
-    const numeroFPS=caja.querySelector(".rv-fps");
+  const vista=document.querySelector(".stats-view");
+  if(!vista||vista.querySelector(".rv-stats"))return;
+  const caja=document.createElement("div");
+  caja.className="rv-stats";
+  caja.title="Clic: RTT WebRTC y espera local · Doble clic: cifras nativas al chat";
+  caja.style.cursor="pointer";
+  caja.addEventListener("click",e=>{if(e.detail===1)decirConexion();});
+  caja.innerHTML='<span>FPS</span><b class="rv-fps">–</b><span>PING</span><b class="rv-ping"><i>–</i><small>ms</small></b><span class="rv-dibujo-label" hidden>DIBUJO</span><b class="rv-dibujo" hidden>–</b>';
+  vista.insertBefore(caja,vista.firstChild);
+  const fps=vista.querySelector('[data-hook="fps"]'),ping=vista.querySelector('[data-hook="ping"]'),maxNativo=vista.querySelector('[data-hook="max-ping"]');
+  const numeroFPS=caja.querySelector(".rv-fps"),numeroPing=caja.querySelector(".rv-ping i"),detalle=caja.querySelector(".rv-ping small");
+  // Sin MutationObserver adicional ni innerHTML por cada paquete. Se muestran las cifras nativas actuales.
+  const dibLabel=caja.querySelector(".rv-dibujo-label"),dibValor=caja.querySelector(".rv-dibujo");
+  const pintar=()=>{
+    const diagnostico=ajustes.medirDibujo===true,ms=document.documentElement.dataset.t3aDibujo;
+    dibLabel.hidden=dibValor.hidden=!diagnostico;
+    if(diagnostico){const texto=ms||"–";if(dibValor.textContent!==texto)dibValor.textContent=texto;}
+    const interno=Number(ajustes.fps)===5000?document.documentElement.dataset.t3aFpsReal:null;
+    const f=interno||fps?.textContent.match(/\d+/)?.[0];
+    const [p,max]=ping?.textContent.match(/\d+/g)||[],pico=maxNativo?.textContent.match(/\d+/)?.[0]||max;
+    const extra=pico?"ms · máx "+pico:"ms";
     if(numeroFPS.textContent!==(f||"–"))numeroFPS.textContent=f||"–";
-    numeroFPS.title=interno?"Cuadros realmente dibujados por segundo (no Hz de pantalla)":"FPS del juego";
-    caja.querySelector(".rv-ping").innerHTML = `${p || "–"}<small>${max ? `ms · máx ${max}` : "ms"}</small>`;
+    if(numeroPing.textContent!==(p||"–"))numeroPing.textContent=p||"–";
+    if(detalle.textContent!==extra)detalle.textContent=extra;
   };
   pintar();
-  const obs = new MutationObserver(pintar);
-  for (const p of [fps, ping]) if (p) obs.observe(p, { childList: true, characterData: true, subtree: true });
-  const relojStats=setInterval(()=>{if(!caja.isConnected){clearInterval(relojStats);obs.disconnect();return;}pintar();},1000);
+  const relojStats=setInterval(()=>{if(!caja.isConnected){clearInterval(relojStats);return;}pintar();},250);
 }
-
 // el nombre de quien habla, con el color de su equipo
 function equiposPorNombre() {
   const mapa = new Map();
@@ -1354,6 +1379,7 @@ function ponerMarcador() {
   const num = (v, a, b, d) => (Number.isFinite(Number(v)) && v !== "" && v != null ? Math.min(b, Math.max(a, Number(v))) : d);
   const nombre = (v) => String(v || "").replace(/[^\p{L}\p{N} .\-]/gu, "").trim().slice(0, 14);
   const poner = (n, v) => (v ? st.setProperty("--rv-" + n, v) : st.removeProperty("--rv-" + n));
+  poner("mar-acento", /^#[0-9a-f]{6}$/i.test(c.marAcento||"")?c.marAcento:"#d6b37d");
   entraMarcador(num(c.marTam, 0.7, 1.8, 1)); poner("mar-fondo", Math.round(num(c.marFondo, 0, 1, 1) * 100) + "%");
   for (const [q, v] of [["rojo", nombre(c.marRojo)], ["azul", nombre(c.marAzul)]]) poner("mar-" + q, v ? JSON.stringify(v) : "");
   poner("kit-rojo", k?.fondoRojo); poner("kit-azul", k?.fondoAzul);
@@ -1363,7 +1389,7 @@ function ponerMarcador() {
     const color=Array.isArray(colores)?colores.at(-1):null;
     poner("kit-tinta-"+lado,Number.isInteger(color)&&color>=0&&color<=0xffffff?"#"+color.toString(16).padStart(6,"0"):"");
   }
-  raiz.dataset.rvMarEstilo=["compacto","television","esencial"].includes(c.marEstilo)?c.marEstilo:"compacto";
+  raiz.dataset.rvMarEstilo=["compacto","television","esencial","elite","doble","metal"].includes(c.marEstilo)?c.marEstilo:"compacto";
   raiz.dataset.rvMarcador = ["izq", "der"].includes(c.marPos) ? c.marPos : "centro";
   raiz.dataset.rvPara = k ? k.para : "no";  // con «mi equipo», el nombre rojo es el tuyo juegues de lo que juegues
   raiz.dataset.rvKits = k && c.marColores !== false ? k.para : "no";
@@ -1502,10 +1528,32 @@ let sinSalaDesde = 0, festejoHecho = false, nombreAvisado = "";
 
 // el código de la sala (parches_juego.js, «enlace»)
 let codigoAvisado = "", enPartido = null;
+// Una única pista de hinchada, fuera del bucle de dibujo. Se detiene al volver al lobby/salir.
+let hinchadaAudio=null,hinchadaIntento=0,hinchadaActiva=false;
+function sincronizarHinchada(partido){
+  hinchadaActiva=!!partido;
+  let volumen=0;
+  try{
+    if(ajustes.parchesJuego!==false&&ajustes.capa?.hinchadaT3A!==false&&localStorage.getItem("sound_crowd")!=="0"&&localStorage.getItem("sound_main")!=="0"){
+      const global=parseFloat(localStorage.getItem("sound_volume"));
+      const propio=Number(ajustes.capa?.hinchadaVol??.28);
+      volumen=Math.max(0,Math.min(1,Number.isFinite(propio)?propio:.28))*(Number.isFinite(global)?Math.max(0,Math.min(1,global)):1);
+    }
+    if(!partido||volumen<=0){if(hinchadaAudio&&!hinchadaAudio.paused)hinchadaAudio.pause();return;}
+    if(!hinchadaAudio){
+      hinchadaAudio=new Audio(location.origin+"/__t3a_local__/hinchada.ogg");
+      hinchadaAudio.loop=true;hinchadaAudio.preload="auto";
+    }
+    if(hinchadaAudio.volume!==volumen)hinchadaAudio.volume=volumen;
+    if(hinchadaAudio.paused&&Date.now()-hinchadaIntento>1500){hinchadaIntento=Date.now();hinchadaAudio.play().catch(()=>{});}
+  }catch{}
+}
+window.addEventListener("pagehide",()=>sincronizarHinchada(false));
+document.addEventListener("pointerdown",()=>{if(hinchadaActiva&&hinchadaAudio?.paused){hinchadaIntento=0;sincronizarHinchada(true);}},{passive:true});
 function mirarInicio() {  // arrancó un partido (no cuenta el que ya estaba cuando entraste)
   const va = !!document.querySelector(".game-state-view:not([hidden])");
   if (va && enPartido === false) { if(marcador && marcador.rojo+marcador.azul>0 && !leerMarcador()?.rojo && !leerMarcador()?.azul) { reiniciarGoles(); marcador=null; } avisar({ tipo: "empezo", equipo: miEquipo }); }
-  enPartido = va;
+  enPartido = va;sincronizarHinchada(va&&!!canchaDelJuego());
 }
 let proximaMiradaCodigo=0;
 function mirarCodigo() {
@@ -1538,6 +1586,7 @@ function revisarSala() {
     }
     return;
   }
+  sincronizarHinchada(false);
   if (!enSala) return;
   // sólo cuenta como que saliste si no queda nada de la sala por 3 segundos seguidos
   if (!sinSalaDesde) { sinSalaDesde = Date.now(); setTimeout(programar, 3100); return; }
@@ -1920,7 +1969,7 @@ function avisarCancha() {
 }
 function programar() {
   if (pendiente) return;
-  pendiente = setTimeout(revisar, 250);
+  pendiente = setTimeout(revisar, enPartido===true?450:250);
 }
 
 // ---------- fotos en la cancha: la tuya y las de los del club que la compartieron (/foto en Discord) ----------
@@ -2062,6 +2111,7 @@ function arrancar() {
     for(const cambio of cambios){
       const el=cambio.target.nodeType===1?cambio.target:cambio.target.parentElement;
       if(!el)continue;
+      if(el.closest(".stats-view,.game-timer-view"))continue;
       if(el.closest(SCORE)){score=true;continue;}
       if(el.closest('[data-hook="log-contents"][data-river-goles],.t3a-marcador'))continue;
       // El FPS, ping y reloj cambian muchas veces por segundo; no deben provocar una revisión completa.
@@ -2327,7 +2377,7 @@ function mandarPing(vista) {
   const dato = (hook) => vista.querySelector(`[data-hook="${hook}"]`)?.textContent.trim();
   const ping = dato("ping"), max = dato("max-ping"), fps = dato("fps"), perdidos = paquetesPerdidos(vista);
   const partes = ping ? [`Ping ${ping}`, max && `máx ${max}`, fps && `FPS ${fps}`] : [vista.innerText.replace(/\s+/g, " ").trim()];
-  if (perdidos !== null) partes.push(`paquetes perdidos ${perdidos}`);
+  if (perdidos !== null) partes.push(`marcas rojas ${perdidos}`);
   const texto = partes.filter(Boolean).join(" · ").slice(0, 140);
   mandarAlChat(texto);
 }
