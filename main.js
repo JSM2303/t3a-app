@@ -20,7 +20,7 @@ const HEADLESS = process.env.RIVERHAX_HEADLESS || "https://www.haxball.com/headl
 // ---------- ajustes ----------
 const AJUSTES_BASE = {
   discordPresencia: true, discordAppId: "", discordMostrarSala: false, discordUnirse: false,
-  fuegosBienvenida: true, festejoGol: true, pirotecnia: true, escala: 1, fps: 0,
+  fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 0,
   nickManual: "", marcarVos: true, salasRecientes: [], sinAnuncios: true,
   salasFavoritas: [], favoritasLista: [], perfiles: [], perfilActivo: "", limitesSala: "clasico", discordCuenta: null, fotosCancha: true, avisosPartido: true, clips: true, arrancarConWindows: false, tema: "noche", silenciados: [],
   bienvenidaVista: false, panelGrande: false,

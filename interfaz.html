@@ -720,18 +720,20 @@ body[data-tema=rojo] .nav.activo{background:rgba(0,0,0,.24)}
       <h3>Efectos de T3A</h3>
       <p class="nota" style="margin:-4px 0 10px">Elegí uno de los tres o prendé y apagá cada cosa abajo.</p>
       <div class="presets" id="calidades">
-        <button class="preset" data-calidad="alta"><span class="marca"></span><span><b>Alta</b><small>Fuegos al entrar a la sala y festejo con pirotecnia en cada gol de tu equipo.</small></span></button>
-        <button class="preset" data-calidad="media"><span class="marca"></span><span><b>Media</b><small>Sin pirotecnia: en cada gol, sólo la banda de T3A con «GOL».</small></span></button>
-        <button class="preset" data-calidad="baja"><span class="marca"></span><span><b>Baja</b><small>Sin efectos de T3A en la cancha. Lo más liviano.</small></span></button>
+        <button class="preset" data-calidad="alta"><span class="marca"></span><span><b>Alta</b><small>Fuegos al entrar a la sala y festejo con pirotecnia en cada gol y en la victoria.</small></span></button>
+        <button class="preset" data-calidad="media"><span class="marca"></span><span><b>Media</b><small>Carteles de gol y victoria, sin luces ni partículas.</small></span></button>
+        <button class="preset" data-calidad="baja"><span class="marca"></span><span><b>Baja</b><small>Sin celebraciones. Las redes, las sombras y el público se ajustan por separado.</small></span></button>
       </div>
       <div class="tarjeta" style="padding:4px 16px">
         <label class="opcion"><span class="txt"><b>Fotos en la cancha</b><small>Tu foto y la de los del club que la compartieron (/foto en Discord) en su jugador, con el aro del color del equipo. Sólo cambia lo que ves vos.</small></span>
           <span class="switch"><input type="checkbox" id="optFotos"><span></span></span></label>
         <label class="opcion"><span class="txt"><b>Fuegos artificiales de bienvenida</b><small>Al entrar a una sala.</small></span>
           <span class="switch"><input type="checkbox" id="optFuegos"><span></span></span></label>
-        <label class="opcion"><span class="txt"><b>Festejo de gol</b><small>La banda roja con «GOL» cuando mete tu equipo.</small></span>
+        <label class="opcion"><span class="txt"><b>Festejo de gol</b><small>Cartel con marcador y color del equipo que anota.</small></span>
           <span class="switch"><input type="checkbox" id="optFestejo"><span></span></span></label>
-        <label class="opcion"><span class="txt"><b>Pirotecnia en el festejo</b><small>Fuegos artificiales junto con la banda del gol.</small></span>
+        <label class="opcion"><span class="txt"><b>Presentación de victoria</b><small>Resultado final y equipo ganador.</small></span>
+          <span class="switch"><input type="checkbox" id="optVictoria"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Pirotecnia en el festejo</b><small>Luces y partículas durante los goles y la victoria.</small></span>
           <span class="switch"><input type="checkbox" id="optPirotecnia"><span></span></span></label>
         <label class="opcion"><span class="txt"><b>Repetición del gol</b><small>Con cada gol, una ventanita arriba a la derecha repite los últimos 5 segundos.</small></span>
           <span class="switch"><input type="checkbox" id="optRepe"><span></span></span></label>
@@ -741,6 +743,7 @@ body[data-tema=rojo] .nav.activo{background:rgba(0,0,0,.24)}
       <div class="fila-btns" style="margin-top:14px">
         <button class="btn" data-festejo="bienvenida">Probar bienvenida</button>
         <button class="btn" data-festejo="gol">Probar festejo de gol</button>
+        <button class="btn" data-festejo="victoria">Probar victoria</button>
       </div>
       <p class="nota" style="margin-top:8px">Las pruebas se ven cuando estás adentro de una sala.</p>
         <h3>Mientras jugás</h3>
@@ -1158,6 +1161,10 @@ pintarCantos();
 const LUGARES = [["arriba-izq", "Arriba izq."], ["arriba", "Arriba"], ["arriba-der", "Arriba der."],
                  ["abajo-izq", "Abajo izq."], ["abajo", "Abajo"], ["abajo-der", "Abajo der."]];
 const CAPA = [
+  { k: "relieveFichas", def: true, t: "Relieve de las fichas", d: "Brillo suave y borde con volumen, sin cambiar camiseta, avatar ni tamaño." },
+  { k: "sombraFichas", def: true, t: "Sombras de las fichas", d: "Sombra suave debajo de los jugadores y la pelota sin cambiar el piso." },
+  { k: "redT3A", en: "estadioOpciones", def: true, t: "Redes de los arcos", d: "Mallas visuales con movimiento al recibir un gol." },
+  { k: "genteT3A", en: "estadioOpciones", def: true, t: "Público y fotógrafos", d: "Figuras decorativas fuera de la pista que se acercan durante el festejo." },
   { k: "lado", def: "no", t: "Jugar siempre del mismo lado", d: "Da vuelta la cancha en tu pantalla si te toca el otro lado, y las flechas acompañan. Ojo al hablar: tu izquierda puede ser la derecha de los demás.",
     ops: [["no", "No"], ["izq", "Defiendo a la izquierda"], ["der", "Defiendo a la derecha"]] },
   { k: "falseo", def: false, t: "Avisar falseo", d: "El borde se pone rojo cuando pateaste en tu pantalla pero al host no le contó." },
@@ -1178,9 +1185,10 @@ const CAPA = [
   { k: "pelColor2", def: "#111111", t: "Color del dibujo", color: true, si: (c) => !["no", "lisa"].includes(c.pelota) },
   { k: "lineas", def: 3, t: "Grosor de las líneas de la cancha", min: 1, max: 8, paso: 0.5 },
   { k: "borde", def: 2, t: "Grosor del borde de los jugadores", min: 0.5, max: 6, paso: 0.5 },
+  { k: "arenaT3A", en: "estadioOpciones", def: true, t: "Arena T3A", d: "Tribunas con dos niveles, público por sectores y carteles al alejar la cámara." },
   { k: "estadio", en: "estadioOpciones", def: "no", t: "Estadio alrededor", d: "Carteles LED en el borde de la cancha y, si la cámara llega a ver más allá del mapa, las tribunas llenas. En los goles festejan. En una PC justa, dejalo en No.",
-    ops: [["no", "No"], ["carteles", "Carteles"], ["todo", "Carteles y tribunas"]] },
-  { k: "estTexto", en: "estadioOpciones", def: "", t: "Qué dicen los carteles", d: "Vacío, los de T3A.", texto: "DALE T3A", largo: 40, si: (c) => c.estadio !== "no" },
+    ops: [["no", "No"], ["carteles", "Carteles"], ["todo", "Carteles y tribunas"]], si: (c) => !c.arenaT3A },
+  { k: "estTexto", en: "estadioOpciones", def: "", t: "Qué dicen los carteles", d: "Vacío, los de T3A.", texto: "DALE T3A", largo: 40, si: (c) => c.arenaT3A || c.estadio !== "no" },
   { k: "sonPalo", en: "sonidoOpciones", def: false, t: "Palo y red", d: "Un golpe cuando la pelota pega en el palo y el ruido de la red en los goles." },
   { k: "sonGol", en: "sonidoOpciones", def: false, t: "Grito de gol", d: "La tribuna estalla si el gol es de tu equipo y se lamenta si es del otro." },
   { k: "sonSilbato", en: "sonidoOpciones", def: false, t: "Silbato", d: "Un pitazo cuando arranca y tres cuando termina." },
@@ -1237,16 +1245,17 @@ function pintarCapa() {
 
 const guardar = async (cambios) => { aj = await river.guardarAjustes(cambios); pintarAjustes(); };
 const CALIDADES = {  // como la «calidad gráfica» de otros clientes: Media saca la pirotecnia, Baja todos los efectos
-  alta: { fuegosBienvenida: true, festejoGol: true, pirotecnia: true },
-  media: { fuegosBienvenida: false, festejoGol: true, pirotecnia: false },
-  baja: { fuegosBienvenida: false, festejoGol: false, pirotecnia: false },
+  alta: { fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true },
+  media: { fuegosBienvenida: false, festejoGol: true, festejoVictoria: true, pirotecnia: false },
+  baja: { fuegosBienvenida: false, festejoGol: false, festejoVictoria: false, pirotecnia: false },
 };
 function pintarAjustes() {
   $("optVos").checked = aj.marcarVos; $("optAnuncios").checked = aj.sinAnuncios !== false;
   $("optDiscord").checked = aj.discordPresencia; $("optSalaDiscord").checked = aj.discordMostrarSala; $("optUnirseDiscord").checked = aj.discordUnirse === true; $("optUnirseDiscord").disabled = $("optSalaDiscord").disabled = !aj.discordPresencia; $("unirseNota").hidden = !(aj.discordUnirse && aj.parchesJuego === false);
   if (document.activeElement !== $("optAppId")) $("optAppId").value = aj.discordAppId || "";
   $("optFuegos").checked = aj.fuegosBienvenida; $("optFestejo").checked = aj.festejoGol;
-  $("optPirotecnia").checked = aj.pirotecnia !== false; $("optPirotecnia").disabled = !aj.festejoGol;
+  $("optVictoria").checked = aj.festejoVictoria !== false;
+  $("optPirotecnia").checked = aj.pirotecnia !== false; $("optPirotecnia").disabled = !aj.festejoGol && aj.festejoVictoria === false;
   if (document.activeElement !== $("optNick")) $("optNick").value = aj.nickManual || "";
   const calidad = Object.keys(CALIDADES).find((k) => Object.entries(CALIDADES[k]).every(([c, v]) => (aj[c] !== false) === v));
   document.querySelectorAll("#calidades .preset").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.calidad === calidad)));
@@ -1325,6 +1334,7 @@ $("optAnuncios").onchange = (e) => guardar({ sinAnuncios: e.target.checked });
 document.querySelectorAll("#escala .chip").forEach((b) => (b.onclick = () => guardar({ escala: Number(b.dataset.escala) })));
 $("optPirotecnia").onchange = (e) => guardar({ pirotecnia: e.target.checked });
 $("optFuegos").onchange = (e) => guardar({ fuegosBienvenida: e.target.checked });
+$("optVictoria").onchange = (e) => guardar({ festejoVictoria: e.target.checked });
 $("optFestejo").onchange = (e) => guardar({ festejoGol: e.target.checked });
 $("optNick").onchange = (e) => guardar({ nickManual: e.target.value.trim() });
 document.querySelectorAll("#calidades .preset").forEach((b) => (b.onclick = () => guardar(CALIDADES[b.dataset.calidad])));

@@ -1,9 +1,9 @@
 // El estadio alrededor de la cancha de las salas (carteles LED y tribunas) y los sonidos de cancha (palo, red, silbato, grito
 // de gol, tres tiros). `estadioSala` viaja como texto adentro de game-min.js, igual que la capa: no puede usar nada de afuera.
-// Mira y dibuja: no toca la física ni lo que se manda. Todo apagado de fábrica. Si falla 3 veces se apaga solo.
+// Mira y dibuja: no toca la física ni lo que se manda. La arena visual se puede apagar; los sonidos están desactivados de fábrica. Si falla 3 veces se apaga solo.
 // Los sonidos se hacen en el momento con osciladores y ruido: la app no trae ninguna grabación.
 
-const ESTADIO_BASE = { estadio: "no", estTexto: "", sonPalo: false, sonGol: false, sonSilbato: false, sonTiros: false, sonVol: 0.5 };
+const ESTADIO_BASE = { arenaT3A: true, estadio: "no", estTexto: "", sonPalo: false, sonGol: false, sonSilbato: false, sonTiros: false, sonVol: 0.5 };
 
 function estadioSala(N, BASE) {
   "use strict";
@@ -97,7 +97,7 @@ function estadioSala(N, BASE) {
   }
 
   // ---------- el estadio ----------
-  let medidas = null, cinta = null, gente = null;
+  let medidas = null, cinta = null, gente = null, arena = null;
   function medir(est) {
     if (medidas && medidas.est === est) return medidas;
     const X = est[N.limiteX], Y = est[N.limiteY]; let mx = 0, my = 0;
@@ -126,11 +126,82 @@ function estadioSala(N, BASE) {
     g.fillStyle = "rgba(10,10,13,.5)"; g.fillRect(0, 0, T, T);  // en penumbra: que se vea la pelota y no la gente
     return c;
   }
+  // Arena T3A: dos anillos de tribunas facetados, pasillos y sectores de local/visita.
+  // La imagen se fabrica una sola vez por tamaño del mapa; la abertura central es transparente.
+  function armarArena(m) {
+    const X=m.X,Y=m.Y,u=Math.max(12,Math.min(X,Y)*.12), A=X+u*4.6,B=Y+u*4.6;
+    const l=document.createElement("canvas"), k=Math.min(2,2240/(2*Math.max(A,B)));
+    l.width=Math.ceil(A*2*k);l.height=Math.ceil(B*2*k);
+    const g=l.getContext("2d");g.scale(k,k);g.translate(A,B);
+    let semilla=90417;const rnd=()=>((semilla=semilla*16807%2147483647)/2147483647);
+    function oct(x,y,ch){
+      g.moveTo(-x+ch,-y);g.lineTo(x-ch,-y);g.lineTo(x,-y+ch);g.lineTo(x,y-ch);
+      g.lineTo(x-ch,y);g.lineTo(-x+ch,y);g.lineTo(-x,y-ch);g.lineTo(-x,-y+ch);g.closePath();
+    }
+    function ring(ext,int,color){
+      g.beginPath();oct(X+u*ext,Y+u*ext,u*ext*.73);oct(X+u*int,Y+u*int,Math.max(0,u*int*.65));
+      g.fillStyle=color;g.fill("evenodd");
+    }
+    ring(4.5,.52,"#0d131b");
+    ring(4.42,4.15,"#414953");
+    ring(4.12,2.85,"#323a46");
+    ring(2.76,2.40,"#101721");
+    ring(2.37,1.10,"#414a54");
+    ring(1.06,.74,"#171d26");
+    // Los espectadores son puntos de asiento pequeños y originales con pasillos en cada sector.
+    const paso=u*.24, radio=paso*.33, grupos=["#c83546","#e0555b","#8d2030","#e4e1d8","#222b36"], visita=["#326b9e","#518dbc","#244e7b","#c3d5dd","#25313d"];
+    for(const [min,max] of [[1.15,2.33],[2.90,4.09]]){
+      g.save();g.beginPath();oct(X+u*max,Y+u*max,u*max*.73);oct(X+u*min,Y+u*min,u*min*.65);g.clip("evenodd");
+      for(let y=-Y-u*max+paso/2;y<Y+u*max;y+=paso){
+        for(let x=-X-u*max+paso/2;x<X+u*max;x+=paso){
+          if(Math.abs(x)<X+u*min-paso&&Math.abs(y)<Y+u*min-paso)continue;
+          if((Math.abs(x+X+u*max)%(paso*15)<paso*.8&&Math.abs(y)>Y)||(Math.abs(y+Y+u*max)%(paso*11)<paso*.8&&Math.abs(x)>X))continue;
+          if(Math.abs(x)<paso*1.5 || rnd()<.075)continue;
+          const pal=x<0?grupos:visita, col=pal[Math.floor(rnd()*pal.length)];
+          g.fillStyle="rgba(5,8,12,.66)";g.beginPath();g.arc(x+radio*.20,y+radio*.25,radio*1.15,0,7);g.fill();
+          g.fillStyle=col;g.beginPath();g.arc(x,y,radio*(.85+rnd()*.20),0,7);g.fill();
+        }
+      }
+      g.restore();
+    }
+    // Barandas sobrias y separaciones entre niveles.
+    for(const q of [.75,1.10,2.40,2.80,4.15,4.43]){
+      g.beginPath();oct(X+u*q,Y+u*q,u*q*.73);g.strokeStyle=q===.75?"#c2cbd1":"#7d8790";g.globalAlpha=q===.75?.48:.30;g.lineWidth=u*.035;g.stroke();
+    }g.globalAlpha=1;
+    // Pasillo oscuro interior y focos ambientales fijos, fuera de la superficie de juego.
+    for(const sy of [-1,1])for(const sx of [-1,1]){
+      const x=sx*(X+u*2.35),y=sy*(Y+u*3.75),r=u*.65;
+      const q=g.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,"rgba(233,242,250,.56)");q.addColorStop(.16,"rgba(224,239,255,.2)");q.addColorStop(1,"rgba(224,239,255,0)");
+      g.fillStyle=q;g.fillRect(x-r,y-r,r*2,r*2);
+    }
+    return {l,A,B,u,X,Y};
+  }
+  function dibujarArena(c,m,t,festeja){
+    const inv=c.getTransform().inverse(),a=inv.transformPoint({x:0,y:0}),b=inv.transformPoint({x:c.canvas.width,y:c.canvas.height});
+    if(Math.min(a.x,b.x)>=-m.X&&Math.max(a.x,b.x)<=m.X&&Math.min(a.y,b.y)>=-m.Y&&Math.max(a.y,b.y)<=m.Y)return;
+    if(!arena||arena.X!==m.X||arena.Y!==m.Y)arena=armarArena(m);
+    const {l,A,B,u}=arena;
+    c.drawImage(l,-A,-B,A*2,B*2);
+    // Lemas de T3A en vallas independientes, legibles aun con el mapa espejado.
+    const espejo=c.getTransform().a<0, h=u*.30, separa=u*.68;
+    const texto=aj.estTexto||"TR3S AGUJAS", palabras=festeja?["¡GOL!","T3A", "¡GOL!"]:["T3A",texto,"VAMOS AGUJAS"];
+    for(const [x,y,ang,largo] of [[-m.X,-m.Y-separa,0,m.X*2],[-m.X,m.Y+separa,0,m.X*2],[-m.X-separa,m.Y,-Math.PI/2,m.Y*2],[m.X+separa,-m.Y,Math.PI/2,m.Y*2]]){
+      c.save();c.translate(x,y);c.rotate(ang);if(espejo){c.translate(largo,0);c.scale(-1,1);}
+      const n=Math.max(1,Math.round(largo/(u*3.2))), w=largo/n;
+      for(let i=0;i<n;i++){
+        c.fillStyle=i%3===1?(festeja?"#d33b42":"#a62436"):"#182331";c.fillRect(i*w+u*.045,-h/2,w-u*.09,h);
+        c.fillStyle="rgba(255,255,255,.17)";c.fillRect(i*w+u*.045,-h/2,w-u*.09,u*.035);
+        c.fillStyle="#f2f2ee";c.font=`800 ${u*.18}px "Segoe UI",Arial,sans-serif`;c.textAlign="center";c.textBaseline="middle";c.fillText(palabras[i%palabras.length],i*w+w/2,0,w-u*.18);
+      }
+      c.restore();
+    }
+  }
   const dibujar = cuidado((c, s) => {
-    if (aj.estadio === "no") return;
+    if (!aj.arenaT3A && aj.estadio === "no") return;
     const m = medir(s[N.juego][N.estadio]), t = performance.now(), hace = t - gol, festeja = gol && hace < 4500;
     if (!(m.X > 0 && m.Y > 0)) return;
     c.save();
+    if(aj.arenaT3A){try{dibujarArena(c,m,t,festeja);}finally{c.restore();}return;}
     if (aj.estadio === "todo") {
       // las tribunas: sólo si la cámara llega a ver más allá del mapa (canchas chicas o zoom alejado)
       const i = c.getTransform().inverse(), a = i.transformPoint({ x: 0, y: 0 }), b = i.transformPoint({ x: c.canvas.width, y: c.canvas.height });
@@ -160,7 +231,7 @@ function estadioSala(N, BASE) {
     probar: cuidado((cual) => { if (Object.hasOwn(SONIDOS, cual)) sonar(cual); }),
     ajustar(n) {
       const v = { ...BASE, ...(n || {}) };
-      aj = { estadio: ["no", "carteles", "todo"].includes(v.estadio) ? v.estadio : "no", estTexto: String(v.estTexto || "").slice(0, 40), sonPalo: v.sonPalo === true, sonGol: v.sonGol === true,
+      aj = { arenaT3A: v.arenaT3A !== false, estadio: ["no", "carteles", "todo"].includes(v.estadio) ? v.estadio : "no", estTexto: String(v.estTexto || "").slice(0, 40), sonPalo: v.sonPalo === true, sonGol: v.sonGol === true,
              sonSilbato: v.sonSilbato === true, sonTiros: v.sonTiros === true, sonVol: Number.isFinite(+v.sonVol) ? Math.min(1, Math.max(0, +v.sonVol)) : 0.5 };
       fallas = 0;
     },

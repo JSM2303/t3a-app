@@ -3,7 +3,7 @@
 // agranda tus atajos del chat y esconde los mensajes de quien silenciaste (sólo para vos).
 const { ipcRenderer, webFrame } = require("electron");
 
-let ajustes = { marcarVos: true, nickManual: "", festejoGol: true, fuegosBienvenida: true, pirotecnia: true, sinAnuncios: true,
+let ajustes = { marcarVos: true, nickManual: "", festejoGol: true, festejoVictoria: true, fuegosBienvenida: true, pirotecnia: true, sinAnuncios: true,
                 silenciados: [], atajosChat: [], clips: true, escala: 1 };
 try { ajustes = ipcRenderer.sendSync("ajustes-ya") || ajustes; } catch { /* se piden de nuevo abajo */ }
 ipcRenderer.invoke("ajustes").then((a) => { ajustes = a; revisar(); }).catch(() => {});
@@ -14,7 +14,7 @@ const clipSeg = () => ([15, 30, 45, 60].includes(ajustes.clipSeg) ? ajustes.clip
 // Se dejan antes de que Haxball cargue; si ya está jugando, los toma en el momento.
 function ponerCapa() {
   try {
-    const capa = { ...(ajustes.capa || {}), fps: Number(ajustes.fps) || 0, conexion: ajustes.conexion || "auto", camisetas: ajustes.kits || null, clipSeg: clipSeg(), graba: ajustes.clips !== false || ajustes.repeticionGol !== false };
+    const capa = { ...(ajustes.capa || {}), festejoVisual: true, golVisual: ajustes.festejoGol !== false, victoriaVisual: ajustes.festejoVictoria !== false, fps: Number(ajustes.fps) || 0, conexion: ajustes.conexion || "auto", camisetas: ajustes.kits || null, clipSeg: clipSeg(), graba: ajustes.clips !== false || ajustes.repeticionGol !== false };
     webFrame.executeJavaScript(`window.__riverCapa=${JSON.stringify(capa)};window.__RC&&window.__RC.ajustar(window.__riverCapa);0`).catch(() => {});
   } catch { /* el marco se está cerrando */ }
 }
@@ -32,7 +32,7 @@ function ponerEscala() {
   try { localStorage.setItem("resolution_scale", String(Number(ajustes.escala) || 1)); } catch { /* sin almacenamiento */ }
 }
 ponerEscala();
-ipcRenderer.on("festejo", (e, { tipo }) => { if (document.querySelector("canvas") || listasDeLaSala().length) festejar(tipo, true); });
+ipcRenderer.on("festejo", (e, { tipo }) => { if (document.querySelector(".game-view") && canchaDelJuego()) festejar(tipo, true); });
 
 const avisar = (evento) => ipcRenderer.send("juego", evento);
 
@@ -1484,6 +1484,8 @@ function revisarSala() {
   codigoAvisado = ""; enPartido = null; webFrame.executeJavaScript("window.__rvSala=null;0").catch(() => {});
   miEquipo = null;
   marcador = null;
+  anuncioUsado = null;
+  cerrarFestejo();
 }
 
 // ---------- el marcador (para la canción de gol) ----------
@@ -1511,8 +1513,8 @@ function revisarGoles() {
   if (marcador && m.visible) {
     if (m.rojo === marcador.rojo + 1 && m.azul === marcador.azul) avisar({ tipo: "gol", equipo: "rojo", nuestro: miEquipo === "rojo" });
     if (m.azul === marcador.azul + 1 && m.rojo === marcador.rojo) avisar({ tipo: "gol", equipo: "azul", nuestro: miEquipo === "azul" });
-    const deQuien = m.rojo > marcador.rojo ? "rojo" : m.azul > marcador.azul ? "azul" : null;
-    if (deQuien && deQuien === miEquipo) festejar("gol");
+    const deQuien = m.rojo === marcador.rojo + 1 && m.azul === marcador.azul ? "rojo" : m.azul === marcador.azul + 1 && m.rojo === marcador.rojo ? "azul" : null;
+    if (deQuien) festejar("gol", false, { equipo: deQuien, ...m });
     if (deQuien) { repeticionGol(); clipDelGol(deQuien === miEquipo); }
   }
   marcador = m;
@@ -1854,108 +1856,101 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
 else arrancar();
 
 
-// ---------- festejos: fuegos artificiales y la banda de T3A (capa transparente: no tapa ni un clic) ----------
-let capa = null, particulas = [], cohetes = [], cartel = null, animando = false, finFestejo = 0;
-const COLORES = ["#a5121a", "#ffffff", "#ff3b47", "#ffd166", "#ffffff"];
-
-function festejar(tipo, prueba = false) {
-  if (!prueba && tipo === "gol" && !ajustes.festejoGol) return;
-  if (!prueba && tipo === "bienvenida" && !ajustes.fuegosBienvenida) return;
-  if (!document.body) return;
-  avisar({ tipo: "festejo", cual: tipo, prueba });
-  if (!capa) {
-    capa = document.createElement("canvas");
-    capa.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:2147483000";
+// ---------- presentación de partido: cartel, luces y partículas no interactivas ----------
+let capa = null, cartel = null, animando = false, ultimoCuadro = 0, anuncioUsado = null;
+function cerrarFestejo() { cartel = null; if (capa) capa.style.display = "none"; }
+function festejar(tipo, prueba = false, datos = {}) {
+  if (!["gol","victoria","bienvenida"].includes(tipo)) return;
+  if (!prueba && ((tipo === "gol" && ajustes.festejoGol === false) ||
+    (tipo === "victoria" && ajustes.festejoVictoria === false) || (tipo === "bienvenida" && !ajustes.fuegosBienvenida))) return;
+  if (!document.body || !document.querySelector(".game-view")) return;
+  if (cartel?.tipo === "victoria" && tipo === "gol" && !prueba) return;
+  const eq = datos.equipo === "azul" ? "azul" : "rojo";
+  const real = Number.isInteger(datos.rojo) && Number.isInteger(datos.azul);
+  const m = real ? datos : prueba ? (tipo==="victoria" ? {rojo:3,azul:1}:{rojo:1,azul:0}) : leerMarcador();
+  const resultado = m && Number.isInteger(m.rojo) && Number.isInteger(m.azul) ? `${m.rojo} – ${m.azul}` : "";
+  if(tipo==="gol") pedirCapa(`window.__TP?.gol(${JSON.stringify(eq)});0`).catch(()=>{});
+  avisar({tipo:"festejo",cual:tipo,prueba});
+  if(!capa){
+    capa=document.createElement("canvas");
+    capa.setAttribute("aria-hidden","true");
+    capa.style.cssText="position:fixed;pointer-events:none;z-index:2147483000;display:none";
     document.body.appendChild(capa);
   }
-  const ahora = performance.now();
-  const dura = tipo === "gol" ? 3800 : 3200;
-  finFestejo = Math.max(finFestejo, ahora + dura);
-  const cuantos = tipo === "gol" ? (ajustes.pirotecnia === false ? 0 : 9) : 6;
-  for (let i = 0; i < cuantos; i++) setTimeout(() => lanzar(), i * (tipo === "gol" ? 260 : 380));
-  cartel = { texto: tipo === "gol" ? "GOL" : "VAMOS AGUJAS", desde: ahora, dura: tipo === "gol" ? 2600 : 1800, grande: tipo === "gol",
-             gol: tipo === "gol", inicio: Date.now() };
-  if (!animando) { animando = true; requestAnimationFrame(dibujar); }
+  const color=eq==="azul"?"#438bdf":"#ef574c", paleta=[color,"#f3f2eb","#f4c675",color];
+  const efectos=ajustes.pirotecnia!==false && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const cantidad=efectos?(tipo==="victoria"?96:tipo==="gol"?64:44):0;
+  const particulas=Array.from({length:cantidad},(_,i)=>({x:Math.random(),y:Math.random(),vx:(Math.random()-.5)*.18,vy:.13+Math.random()*.24,rot:Math.random()*Math.PI,vel:(Math.random()-.5)*5,w:2+Math.random()*5,c:paleta[i%paleta.length],fase:Math.random()*.7}));
+  cartel={tipo,eq,color,resultado,desde:performance.now(),inicio:Date.now(),dura:tipo==="victoria"?4400:tipo==="gol"?3100:2000,efectos,particulas,prueba};
+  capa.style.display="block";
+  if(!animando){animando=true;ultimoCuadro=0;requestAnimationFrame(dibujar);}
 }
-
-function lanzar() {
-  const W = innerWidth, H = innerHeight;
-  cohetes.push({ x: W * (0.15 + Math.random() * 0.7), y: H + 10, vx: (Math.random() - 0.5) * 1.5,
-                 vy: -(H * 0.012 + Math.random() * H * 0.006), objetivo: H * (0.15 + Math.random() * 0.3),
-                 color: COLORES[Math.floor(Math.random() * COLORES.length)] });
+window.addEventListener("t3a-victoria", e=>{
+  try { const m=JSON.parse(e.detail); if(["rojo","azul"].includes(m.equipo) && Number.isInteger(m.rojo) && Number.isInteger(m.azul)) festejar("victoria",false,m); } catch {}
+});
+function dibujar(t){
+  if(!cartel){animando=false;return;}
+  if(t-ultimoCuadro<15){requestAnimationFrame(dibujar);return;} ultimoCuadro=t;
+  const juego=canchaDelJuego(), rect=juego?.getBoundingClientRect();
+  if(!rect || !rect.width || !rect.height || !document.querySelector(".game-view") || t-cartel.desde>=cartel.dura){cerrarFestejo();animando=false;return;}
+  const W=rect.width,H=rect.height,dpr=Math.min(1.5,devicePixelRatio||1);
+  capa.style.left=rect.left+"px";capa.style.top=rect.top+"px";capa.style.width=W+"px";capa.style.height=H+"px";
+  if(capa.width!==Math.round(W*dpr)||capa.height!==Math.round(H*dpr)){capa.width=Math.round(W*dpr);capa.height=Math.round(H*dpr);}
+  const g=capa.getContext("2d");g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+  const pasado=t-cartel.desde, s=pasado/1000, alfa=Math.min(1,pasado/180,(cartel.dura-pasado)/350);
+  g.save();g.globalAlpha=alfa;
+  if(cartel.efectos){
+    const grad=g.createRadialGradient(W*.5,H*.48,H*.08,W*.5,H*.48,Math.hypot(W,H)*.53);
+    grad.addColorStop(0,"rgba(10,12,18,0)");grad.addColorStop(1,"rgba(8,10,16,.52)");g.fillStyle=grad;g.fillRect(0,0,W,H);
+    // haces amplios y suaves: sin destellos rápidos.
+    for(let i=0;i<4;i++){
+      const x=i%2?W:0,y=i<2?0:H, dest=W*(.5+.26*Math.sin(s*1.8+i*1.45)),dy=i<2?H:0;
+      const luz=g.createLinearGradient(x,y,dest,dy);luz.addColorStop(0,cartel.color+"48");luz.addColorStop(1,cartel.color+"00");
+      g.fillStyle=luz;g.beginPath();g.moveTo(x,y);g.lineTo(dest-W*.085,dy);g.lineTo(dest+W*.085,dy);g.closePath();g.fill();
+      const brillo=g.createRadialGradient(x,y,0,x,y,H*.28);brillo.addColorStop(0,cartel.color+"79");brillo.addColorStop(1,cartel.color+"00");g.fillStyle=brillo;g.fillRect(0,0,W,H);
+    }
+    for(const p of cartel.particulas){
+      const f=Math.max(0,s-p.fase), esFinal=cartel.tipo==="victoria", px=esFinal?((p.x+p.vx*f+2)%1)*W:W*(.12+p.x*.76+p.vx*f*.3);
+      const py=esFinal?((p.y+f*p.vy)%1)*H:H*(.96-p.y*.32-Math.sin(Math.min(Math.PI,f*1.35))*(.3+p.vy*.4));
+      g.save();g.translate(px,py);g.rotate(p.rot+f*p.vel);g.fillStyle=p.c;g.globalAlpha=alfa*.75;g.fillRect(-p.w/2,-p.w*(esFinal?.63:1.4),p.w,p.w*(esFinal?1.25:2.8));g.restore();
+    }
+  }
+  dibujarCartel(g,W,H,alfa,pasado);g.restore();requestAnimationFrame(dibujar);
 }
-
-function explotar(c) {
-  const n = 46 + Math.floor(Math.random() * 20);
-  for (let i = 0; i < n && particulas.length < 700; i++) {
-    const ang = (Math.PI * 2 * i) / n + Math.random() * 0.2, vel = 2 + Math.random() * 3.2;
-    particulas.push({ x: c.x, y: c.y, vx: Math.cos(ang) * vel, vy: Math.sin(ang) * vel, vida: 1,
-                      color: Math.random() < 0.7 ? c.color : "#ffffff", r: 1.6 + Math.random() * 1.4 });
-  }
-}
-
-function dibujar(t) {
-  const dpr = devicePixelRatio || 1, W = innerWidth, H = innerHeight;
-  if (capa.width !== Math.round(W * dpr)) { capa.width = Math.round(W * dpr); capa.height = Math.round(H * dpr); }
-  const g = capa.getContext("2d");
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.clearRect(0, 0, W, H);
-  g.globalCompositeOperation = "lighter";
-  for (const c of cohetes) {
-    c.x += c.vx; c.y += c.vy; c.vy += 0.05;
-    g.fillStyle = c.color; g.globalAlpha = 0.9;
-    g.beginPath(); g.arc(c.x, c.y, 2.2, 0, Math.PI * 2); g.fill();
-    if (c.y <= c.objetivo || c.vy >= 0) { c.listo = true; explotar(c); }
-  }
-  cohetes = cohetes.filter((c) => !c.listo);
-  for (const p of particulas) {
-    p.x += p.vx; p.y += p.vy; p.vy += 0.045; p.vx *= 0.985; p.vy *= 0.985; p.vida -= 0.012;
-    g.globalAlpha = Math.max(0, p.vida);
-    g.fillStyle = p.color;
-    g.beginPath(); g.arc(p.x, p.y, p.r, 0, Math.PI * 2); g.fill();
-  }
-  particulas = particulas.filter((p) => p.vida > 0);
-  g.globalCompositeOperation = "source-over";
-  if (cartel) dibujarCartel(g, W, H, t);
-  if (cohetes.length || particulas.length || (cartel && t - cartel.desde < cartel.dura) || t < finFestejo) {
-    requestAnimationFrame(dibujar);
-  } else {
-    g.clearRect(0, 0, W, H);
-    animando = false; cartel = null;
-  }
-}
-
-function dibujarCartel(g, W, H, t) {
-  const pasado = t - cartel.desde;
-  if (pasado > cartel.dura) return;
-  const entrada = Math.min(1, pasado / 220), salida = Math.min(1, (cartel.dura - pasado) / 300);
-  const alfa = Math.min(entrada, salida);
-  const tam = cartel.grande ? Math.min(150, W / 6) : Math.min(46, W / 18);
-  g.save();
-  g.globalAlpha = alfa;
-  g.translate(W / 2, H * (cartel.grande ? 0.32 : 0.2));
-  g.font = `900 ${tam}px Impact, "Arial Black", sans-serif`;
-  const ancho = g.measureText(cartel.texto).width;
-  // la banda roja de la camiseta, cruzando por atrás del texto
-  g.save();
-  g.transform(1, 0, -0.55, 1, 0, 0);
-  g.fillStyle = "#a5121a";
-  const desliza = (1 - entrada) * -60;
-  g.fillRect(-ancho / 2 - tam * 0.5 + desliza, -tam * 0.78, ancho + tam, tam * 1.15);
-  g.restore();
-  g.fillStyle = "#ffffff";
-  g.textAlign = "center"; g.textBaseline = "middle";
-  g.shadowColor = "rgba(0,0,0,.45)"; g.shadowBlur = 10;
-  g.fillText(cartel.texto, 0, -tam * 0.2);
-  // quién la metió y quién asistió (si la sala lo anunció en el chat hace poco)
-  const sub = cartel.gol ? textoDelGol(cartel.inicio) : "";
-  if (sub) {
-    g.font = `800 ${Math.round(tam * 0.3)}px "Segoe UI", Arial, sans-serif`;
-    g.fillText(sub, 0, tam * 0.58);
+function dibujarCartel(g,W,H,alfa,pasado){
+  const c=cartel, final=c.tipo==="victoria", bien=c.tipo==="bienvenida";
+  const w=Math.min(510,W*.63), h=Math.min(103,H*.25), x=(W-w)/2,y=Math.max(12,H*.19-h*.5);
+  if(w<100||h<20)return;
+  g.save();g.globalAlpha=alfa;g.translate(x,y-(1-Math.min(1,pasado/180))*12);
+  const fondo=g.createLinearGradient(0,0,w,h);fondo.addColorStop(0,"#101723");fondo.addColorStop(1,"#222b36");
+  g.fillStyle=fondo;g.beginPath();g.moveTo(0,0);g.lineTo(w-16,0);g.lineTo(w,h/2);g.lineTo(w-16,h);g.lineTo(0,h);g.closePath();g.fill();
+  g.fillStyle=c.color;g.fillRect(0,0,6,h);g.fillStyle="#dabb7d";g.fillRect(6,h-3,w*.25,3);
+  const titulo=bien?"VAMOS AGUJAS": final?"VICTORIA":"¡GOL!", tx=bien?w*.5:w*.35;
+  g.fillStyle="#fff";g.font=`900 ${Math.min(h*.49,w*.105)}px "River Barlow","Barlow Condensed",Impact,"Arial Black",sans-serif`;g.textAlign=bien?"center":"left";g.textBaseline="middle";
+  g.fillText(titulo,tx,h*.40,w*(bien?.84:.60));
+  g.font=`600 ${Math.max(10,Math.min(15,h*.155))}px "Segoe UI",sans-serif`;g.fillStyle="#d5dae1";
+  if(!bien) g.fillText(final?`Ganó el ${c.eq}`:`Anota el ${c.eq}`,tx,h*.76,w*.58);
+  if(c.resultado&&!bien){
+    g.fillStyle="rgba(255,255,255,.08)";g.fillRect(12,10,w*.28-16,h-20);
+    g.fillStyle="#fff";g.font=`800 ${Math.min(h*.36,w*.07)}px "Segoe UI",sans-serif`;g.textAlign="center";g.fillText(c.resultado,w*.158,h*.50,w*.25);
   }
   g.restore();
+  if(c.tipo!=="gol")return;
+  if (!c.prueba && !c.anuncio && ultimoGol && ultimoGol !== anuncioUsado && Math.abs(ultimoGol.t-c.inicio)<2200) { c.anuncio=ultimoGol; anuncioUsado=ultimoGol; }
+  const info=c.prueba?{autor:"Jugador T3A",asist:"Compañero"}:c.anuncio;
+  if(!info?.autor)return;
+  // No se inventa un autor: sólo se muestra si la sala lo anunció en el chat.
+  const cw=Math.min(220,W*.27),ch=Math.min(98,H*.22),cx= Math.max(10,x-cw*.5),cy=y+h+10;
+  if(cy+ch>H-8)return;
+  g.save();g.globalAlpha=alfa;g.fillStyle="#141b25";g.beginPath();g.roundRect(cx,cy,cw,ch,9);g.fill();g.fillStyle=c.color;g.fillRect(cx,cy+10,4,ch-20);
+  const r=Math.min(23,ch*.29);g.beginPath();g.arc(cx+r+12,cy+ch/2,r,0,7);g.fill();g.strokeStyle="#efefef";g.lineWidth=1.5;g.stroke();
+  g.textAlign="center";g.textBaseline="middle";g.fillStyle="#fff";g.font=`800 ${r}px "Segoe UI",sans-serif`;g.fillText(Array.from(info.autor)[0]?.toUpperCase()||"?",cx+r+12,cy+ch/2);
+  const lx=cx+2*r+21, disp=cw-(lx-cx)-8;
+  g.textAlign="left";g.fillStyle="#c9ab77";g.font=`600 ${Math.min(12,ch*.15)}px "Segoe UI",sans-serif`;g.fillText("GOLEADOR",lx,cy+ch*.24,disp);
+  g.fillStyle="#fff";g.font=`800 ${Math.min(18,ch*.24)}px "Segoe UI",sans-serif`;g.fillText(info.autor,lx,cy+ch*.50,disp);
+  if(info.asist){g.fillStyle="#c8cdd5";g.font=`500 ${Math.min(11,ch*.15)}px "Segoe UI",sans-serif`;g.fillText("Asist. "+info.asist,lx,cy+ch*.76,disp);}
+  g.restore();
 }
-
 
 // ---------- el chat: atajos y silenciar ----------
 // Los atajos sólo cambian el texto antes de mandarlo (como escribirlo entero vos). No tocan el juego.

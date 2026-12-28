@@ -4,19 +4,13 @@
 // N = cómo se llama cada cosa en esta versión de Haxball (los nombres cambian: los encuentra `encontrarNombres`).
 // Si algo falla 3 veces, la capa se apaga sola y Haxball sigue dibujando como siempre.
 
-const CAPA_BASE = { toque: "no", toquePos: "arriba", estela: false, halo: false, haloColor: "#ffffff", haloTam: 25,
+const CAPA_BASE = { sombraFichas: true, relieveFichas: true, redT3A: true, genteT3A: true, festejoVisual: true, golVisual: true, toque: "no", toquePos: "arriba", estela: false, halo: false, haloColor: "#ffffff", haloTam: 25,
                     mini: false, miniPos: "abajo-der", miniTam: 220, miniOpacidad: 0.75, miniZoom: 1, pelota: "no", pelColor: "#ffffff", pelColor2: "#111111", lineas: 3, borde: 2, flechas: 1, lado: "no", falseo: false,
                     fps: 0, graba: false, conexion: "auto", camisetas: null, clipSeg: 30 };  // fps 0 = a la par del monitor, 5000 = sin límite · graba = guardar los últimos segundos (clips y repetición)
 
 function capaSala(N, BASE) {
   "use strict";
   if (window.__RC) return;
-  // T3A: sin el «Red/Blue Scores!» de Haxball (queda el GOL y el goleador). Sólo letras grandes: los nombres no se tocan
-  const escribir = CanvasRenderingContext2D.prototype.fillText;
-  CanvasRenderingContext2D.prototype.fillText = function (texto, ...resto) {
-    if (/^\s*(?:(?:red|blue)(?:\s+scores!)?|scores!)\s*$/i.test(texto) && parseFloat(/([\d.]+)px/.exec(this.font)?.[1]) >= 40) return;
-    return escribir.call(this, texto, ...resto);
-  };
   let aj = { ...BASE }, fallas = 0;
   let sala = null, yo = null, toque = null, rastro = [];
   const color = (n) => "#" + ((n >>> 0) & 0xffffff).toString(16).padStart(6, "0");
@@ -90,6 +84,7 @@ function capaSala(N, BASE) {
     if (aj.graba) guardarCuadro(s, dibujador);
     const juego = s[N.juego];
     if (window.__RE) window.__RE.mirar(s, miId);
+    window.__TP?.observar(s);
     mirarLado(s);
     if (kits && kits.para === "mio") mirarEquipo(s);
     if (juego == null) { sala = null; toque = null; rastro = []; intento = null; return; }
@@ -153,7 +148,8 @@ function capaSala(N, BASE) {
   // debajo de los discos, con las coordenadas de la cancha
   const abajo = cuidado((c, s) => {
     if (dibujandoAparte) return;
-    if (window.__RE) window.__RE.dibujar(c, s);  // el estadio (estadio.js)
+    if (window.__RE) window.__RE.dibujar(c, s);
+    window.__TP?.dibujar(c, s);  // el estadio (estadio.js)
     const pelota = pelotaDe(s), r = pelota[N.radio];
     const largo = rastro.length;
     if (aj.estela && largo > 2) {
@@ -207,6 +203,8 @@ function capaSala(N, BASE) {
     const pelota = pelotaDe(s);
     if (aj.pelota !== "no") pintarPelota(c, pelota);  // también en los clips
     if (dibujandoAparte) return;
+    window.__TP?.principal(c);
+    window.__TP?.arriba(c, s);
     if (toque && (aj.toque === "aro" || aj.toque === "ambos")) {
       c.save();
       c.strokeStyle = toque.color; c.lineWidth = 3;
@@ -519,6 +517,7 @@ function capaSala(N, BASE) {
     ajustar(n) {
       const v = { ...BASE, ...(n || {}) };
       if (window.__RE) window.__RE.ajustar(n);
+      window.__TP?.ajustar(v);
       if (v.fps !== aj.fps) { frenado = false; tarde = []; pausaHasta = 0; }
       if (!v.graba) { cuadros = []; molde = null; aparte = null; }
       aj = { ...v,
