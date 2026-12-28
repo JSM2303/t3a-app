@@ -3,7 +3,7 @@
 // Mira y dibuja: no toca la física ni lo que se manda. La arena visual se puede apagar; los sonidos están desactivados de fábrica. Si falla 3 veces se apaga solo.
 // Los sonidos se hacen en el momento con osciladores y ruido: la app no trae ninguna grabación.
 
-const ESTADIO_BASE = { arenaT3A: true, bengalasTribuna: true, movimientoTribuna: true, fuegosBienvenida: true, pirotecnia: true, estadio: "no", estTexto: "", sonPalo: false, sonGol: false, sonSilbato: false, sonTiros: false, sonVol: 0.5 };
+const ESTADIO_BASE = { arenaT3A: true, arenaEstilo: "concreto", bengalasTribuna: true, movimientoTribuna: true, fuegosBienvenida: true, pirotecnia: true, estadio: "no", estTexto: "", sonPalo: false, sonGol: false, sonSilbato: false, sonTiros: false, sonVol: 0.5 };
 
 function estadioSala(N, BASE) {
   "use strict";
@@ -74,7 +74,8 @@ function estadioSala(N, BASE) {
       antes = pel = null; recibimiento=-Infinity; return;
     }
     if (N.tiempo && N.golesRojo) {
-      const n = { t: j[N.tiempo] | 0, r: j[N.golesRojo] | 0, a: j[N.golesAzul] | 0 };
+      const t=j[N.tiempo]|0,r=j[N.golesRojo]|0,a=j[N.golesAzul]|0;
+      const n = antes&&antes.t===t&&antes.r===r&&antes.a===a?antes:{t,r,a};
       if (n.t < 2 && (!antes || antes.t > n.t + 3)) { recibir(); if (aj.sonTiros) sonar("tiros"); if (aj.sonSilbato) sonar("silbato", [0.45]); }
       else if (antes && n.r + n.a === antes.r + antes.a + 1) {
         gol = ahora;
@@ -135,12 +136,14 @@ function estadioSala(N, BASE) {
   // Arena T3A: gradas en anillos curvos, público de local, banderas propias y luz ambiental.
   // El graderío usa tres capas prerenderizadas de público: todos saltan, sin redibujar cada ficha.
   function armarArena(m,crearLienzo=()=>document.createElement("canvas"),nFrames=8) {
+    const estilo=["arena","concreto","clasico"].includes(m.estilo)?m.estilo:"concreto";
+    const paleta=estilo==="concreto"?{base:"#242a30",nivel:"#41484b",fila1:"#697276",fila2:"#535d62",sombra:"#252e35",luz:"#a0a9a9",radio:.85}:estilo==="clasico"?{base:"#302b2a",nivel:"#423c3b",fila1:"#655c53",fila2:"#534a45",sombra:"#302628",luz:"#a99783",radio:1.38}:{base:"#10161e",nivel:"#252d36",fila1:"#39444e",fila2:"#2e3943",sombra:"#202831",luz:"#59636b",radio:1.12};
     const X=m.X,Y=m.Y,u=Math.max(12,Math.min(X,Y)*.12), A=X+u*10.9,B=Y+u*10.9;
     const l=crearLienzo(),k=Math.min(2.1,2700/(2*Math.max(A,B)));
     l.width=Math.ceil(A*2*k);l.height=Math.ceil(B*2*k);
     const g=l.getContext("2d");g.scale(k,k);g.translate(A,B);
     let semilla=90417;const rnd=()=>((semilla=semilla*16807%2147483647)/2147483647);
-    const radio=q=>Math.min(X+u*q,Y+u*q,u*(.65+q*1.12));
+    const radio=q=>Math.min(X+u*q,Y+u*q,u*(.65+q*paleta.radio));
     function contorno(q){const x=X+u*q,y=Y+u*q;g.roundRect(-x,-y,x*2,y*2,radio(q));}
     function anillo(ext,int,color){
       g.beginPath();contorno(ext);contorno(int);g.fillStyle=color;g.fill("evenodd");
@@ -148,21 +151,140 @@ function estadioSala(N, BASE) {
     function borde(q,color,grosor=.045){
       g.beginPath();contorno(q);g.strokeStyle=color;g.lineWidth=u*grosor;g.stroke();
     }
-    // Gradas oscuras con varios niveles, barandas y escaleras de acceso.
-    anillo(10.85,.50,"#10161e");
-    const niveles=[[1.06,3.72],[4.15,6.85],[7.28,10.3]];
-    for(const [min,max] of niveles){
-      anillo(max,min,"#2b343d");
-      for(let q=min;q<max-.17;q+=.31){
-        anillo(q+.29,q,q% .62<.31?"#34404b":"#27313b");
-        borde(q+.025,"#141c25",.038);
+    // Tres arquitecturas, no tres tintes de la misma tribuna.
+    const anular=estilo==="arena", cubierto=estilo==="concreto";
+    const niveles=anular?[[1.06,3.72],[4.15,6.85],[7.28,10.3]]:cubierto?[[1.06,3.25],[3.85,6.20]]:[[1.15,4.2],[4.86,8.65]];
+    const finFondo=anular?10.3:cubierto?3.25:6.40;
+    const inicioLado=horizontal=>Math.max(u*.5,horizontal?(cubierto?X+u*.72:X-u*.40):Y-u*.58);
+    const limiteLado=horizontal=>horizontal?niveles.at(-1)[1]:finFondo;
+    const enNivel=q=>niveles.some(([a,b])=>q>=a&&q<=b);
+    function banda(q0,q1,color){
+      if(anular){anillo(q1,q0,color);return;}
+      g.fillStyle=color;
+      for(const horizontal of [true,false]){
+        const ini=q0,fin=Math.min(q1,limiteLado(horizontal));if(fin<=ini)continue;
+        const h=inicioLado(horizontal),d=horizontal?Y:X;
+        for(const lado of [-1,1]){
+          const p=lado>0?d+u*ini:-d-u*fin,esp=u*(fin-ini);
+          if(horizontal)g.fillRect(-h,p,2*h,esp);else g.fillRect(p,-h,esp,2*h);
+        }
       }
-      borde(min,"#6e7b86",.078);borde(max,"#45535e",.09);
     }
-    for(const q of [.65,.89,3.86,4.04,6.99,7.18,10.49,10.68])borde(q,q===.65?"#89949d":"#3f4c57",q===.65?.07:.035);
+    function remate(q,color,grosor=.045){
+      if(anular)borde(q,color,grosor);
+      else banda(q-grosor/2,q+grosor/2,color);
+    }
+    anillo(10.85,.50,paleta.base);
+    // El estadio clásico tiene cuatro tribunas independientes, con esquinas abiertas.
+    // El pabellón tiene dos graderíos largos, un fondo bajo y una cubierta exterior.
+    if(!anular){
+      anillo(10.62,9.96,cubierto?"#39444b":"#555653");
+      borde(10.50,"#777e7d",.07);
+      if(cubierto){
+        // Paneles de cubierta en los laterales, fuera de la cancha y del público.
+        for(const lado of [-1,1]){
+          g.save();g.translate(0,lado*(Y+u*8.38));
+          g.fillStyle="#151d23";g.fillRect(-X-u*.95,-u*1.69,2*X+u*1.9,u*3.38);
+          g.fillStyle="#414c55";g.fillRect(-X-u*.85,-u*1.56,2*X+u*1.7,u*3.12);
+          for(let x=-X-u*.8;x<X+u*.8;x+=u*.55){
+            g.fillStyle="#303a43";g.fillRect(x,-u*1.48,u*.12,u*2.96);
+            g.fillStyle="#66757d";g.fillRect(x+u*.14,-u*1.48,u*.035,u*2.96);
+          }
+          g.fillStyle="#8798a0";g.fillRect(-X-u*.85,-u*1.56,2*X+u*1.7,u*.11);
+          g.fillStyle="#131d23";g.fillRect(-X-u*.85,u*1.40,2*X+u*1.7,u*.16);
+          g.restore();
+          g.save();g.translate(lado*(X+u*6.25),0);
+          g.fillStyle="#161e25";g.fillRect(-u*2.4,-Y+u*.75,u*4.8,2*Y-u*1.5);
+          g.fillStyle="#35424a";g.fillRect(-u*2.27,-Y+u*.9,u*4.54,2*Y-u*1.8);
+          for(let y=-Y+u*1.1;y<Y-u*.8;y+=u*.8){g.fillStyle="#56636b";g.fillRect(-u*2.05,y,u*4.1,u*.06);}
+          g.fillStyle="#9f3038";g.fillRect(-u*2.25,-Y+u*.93,u*.12,2*Y-u*1.86);
+          g.restore();
+        }
+      }else{
+        // Torres de focos independientes sobre las plazas de esquina, no sobre el campo.
+        for(const sx of [-1,1])for(const sy of [-1,1]){
+          const x=sx*(X+u*2.25),y=sy*(Y+u*2.25);
+          g.save();g.translate(x,y);g.rotate(sx*sy*.27);
+          g.fillStyle="#242927";g.fillRect(-u*.78,-u*.61,u*1.68,u*1.34);
+          g.fillStyle="#656765";g.fillRect(-u*.71,-u*.55,u*1.42,u*1.12);
+          g.fillStyle="#313b41";g.fillRect(-u*.58,-u*.37,u*1.16,u*.74);
+          for(let i=0;i<3;i++)for(let j=0;j<2;j++){
+            g.fillStyle="#e6dec4";g.fillRect(-u*.43+i*u*.33,-u*.25+j*u*.31,u*.23,u*.20);
+          }
+          g.restore();
+          // Entrada peatonal entre las dos tribunas.
+          g.fillStyle="#777773";g.fillRect(sx*(X+u*4.4)-u*.64,sy*(Y+u*4.4)-u*.64,u*1.28,u*1.28);
+          for(let q=0;q<4;q++){g.fillStyle="#b4b0a5";g.fillRect(sx*(X+u*4.4)-u*.48+q*u*.27,sy*(Y+u*4.4)-u*.48,u*.12,u*.96);}
+        }
+      }
+    }
+    for(const [min,max] of niveles){
+      banda(min,max,paleta.nivel);
+      for(let q=min;q<max-.17;q+=.31){
+        banda(q,q+.29,q% .62<.31?paleta.fila1:paleta.fila2);
+        banda(q+.025,q+.11,paleta.sombra);
+        remate(q+.26,paleta.luz,.025);
+      }
+      banda(min,min+.13,"#121923");
+      remate(min+.12,"#71808a",.052);remate(max,"#45535e",.09);
+    }
+    for(const q of [.65,.89,10.49,10.68])borde(q,q===.65?"#89949d":"#3f4c57",q===.65?.07:.035);
+    if(anular)for(const q of [3.86,4.04,6.99,7.18])borde(q,"#3f4c57",.035);
+    // Escaleras, vomitorios y barandas de la Arena T3A, todo en la textura estática.
+    // Las plazas coinciden con los huecos del público: no se dibujan fichas en las escaleras.
+    for(const lado of [-1,1])for(const horizontal of [true,false]){
+      const eje=horizontal?X:Y,dist=horizontal?Y:X;
+      for(const centro of [-eje*.5,0,eje*.5]){
+        const w=u*(centro===0?.70:.42);
+        g.save();
+        if(horizontal)g.translate(centro,lado*dist);else {g.translate(lado*dist,centro);g.rotate(-Math.PI/2);}
+        const signo=lado;
+        for(const [ini,finOriginal] of niveles){
+          const fin=Math.min(finOriginal,limiteLado(horizontal));if(fin<=ini)continue;
+          const y0=signo*ini*u,y1=signo*fin*u;
+          g.fillStyle="#252d35";g.fillRect(-w*.5,Math.min(y0,y1),w,Math.abs(y1-y0));
+          for(let q=ini+.10;q<fin-.08;q+=.23){
+            const y=signo*q*u;
+            g.fillStyle="#68737b";g.fillRect(-w*.46,y-u*.023,w*.92,u*.046);
+            g.fillStyle="#141b22";g.fillRect(-w*.46,y+signo*u*.044,w*.92,u*.024);
+          }
+          g.fillStyle="#87939d";
+          g.fillRect(-w*.50,Math.min(y0,y1),u*.025,Math.abs(y1-y0));
+          g.fillRect(w*.50-u*.025,Math.min(y0,y1),u*.025,Math.abs(y1-y0));
+        }
+        for(const q of niveles.slice(0,-1).map(([_,b],i)=>(b+niveles[i+1][0])/2).filter(q=>q<limiteLado(horizontal))){
+          const y=signo*q*u;
+          g.fillStyle="#111821";g.beginPath();g.roundRect(-w*.72,y-u*.13,w*1.44,u*.26,u*.06);g.fill();
+          g.fillStyle="#bcad8c";g.fillRect(-w*.65,y-u*.10,w*1.30,u*.035);
+        }
+        g.restore();
+      }
+    }
+    // Zócalo interior y guías de luz de los accesos (sin efectos por fotograma).
+    borde(.54,"#080d13",.11);borde(.69,"#7c8993",.045);
+    for(const lado of [-1,1]){
+      for(let x=-X+u*.45;x<X-u*.3;x+=u*1.1){
+        g.fillStyle="#a78f62";g.fillRect(x-u*.045,lado*(Y+u*.94)-u*.025,u*.09,u*.05);
+      }
+      for(let y=-Y+u*.45;y<Y-u*.3;y+=u*1.1){
+        g.fillStyle="#a78f62";g.fillRect(lado*(X+u*.94)-u*.025,y-u*.045,u*.05,u*.09);
+      }
+    }
     // Recorremos cada fila siguiendo el perímetro curvo; la densidad y los pasillos se adaptan al mapa.
     function puntos(q,paso){
       const x=X+u*q,y=Y+u*q,r=radio(q), out=[];
+      if(!anular){
+        if(!enNivel(q))return out;
+        for(const horizontal of [true,false]){
+          if(q>limiteLado(horizontal))continue;
+          const h=inicioLado(horizontal),n=Math.max(1,Math.round(2*h/paso)),d=(horizontal?Y:X)+u*q;
+          for(const lado of [-1,1])for(let i=0;i<n;i++){
+            const f=(i+.5)/n,z=-h+2*h*f;
+            out.push(horizontal?{x:z,y:lado*d,a:0,sector:f}:{x:lado*d,y:z,a:Math.PI/2,sector:f});
+          }
+        }
+        return out;
+      }
       // Cada lado (de izquierda a derecha o de arriba a abajo) y cada esquina tienen paso uniforme.
       const rectas=[[-x+r,-y,x-r,-y,0],[x,-y+r,x,y-r,Math.PI/2],[x-r,y,-x+r,y,Math.PI],[-x,y-r,-x,-y+r,-Math.PI/2]];
       for(const [ax,ay,bx,by,a] of rectas){
@@ -202,7 +324,8 @@ function estadioSala(N, BASE) {
         if(q<6.8&&rnd()<.035&&puntosBengalas[sector].length<16)
           puntosBengalas[sector].push({x,y,r:rad,grupo,fase:rnd()*6.28,tono:Math.floor(rnd()*2)});
         g.fillStyle="#11171d";g.beginPath();g.ellipse(x+.18*rad,y+.35*rad,rad*1.17,rad*.99,0,0,Math.PI*2);g.fill();
-        hg.fillStyle=color;hg.beginPath();hg.arc(x,y,rad,0,Math.PI*2);hg.fill();
+        hg.fillStyle="#151a22";hg.beginPath();hg.ellipse(x,y+rad*.22,rad*1.09,rad*.86,0,0,Math.PI*2);hg.fill();
+        hg.fillStyle=color;hg.beginPath();hg.arc(x,y-rad*.10,rad*.92,0,Math.PI*2);hg.fill();
         hg.fillStyle="rgba(245,238,216,.20)";hg.beginPath();hg.arc(x-rad*.26,y-rad*.29,rad*.43,0,Math.PI*2);hg.fill();
       }
     }
@@ -352,15 +475,18 @@ function estadioSala(N, BASE) {
       for(let i=0;i<5;i++){const ang=i*2.4,rr=20+i*5;c.drawImage(brillos[1],64+Math.cos(ang)*rr-4,64+Math.sin(ang)*rr-4,8,8);}
       return f;
     });
-    return {l:reposo,cuadros,A,B,u,X,Y,E,F,ext,luces:luces.slice(0,26),brillos,bengalas,grupos:grupos.length,totalHinchas,lanzadores};
+    return {l:reposo,cuadros,A,B,u,X,Y,E,F,ext,estilo,arquitectura:anular?"anillo":cubierto?"pabellon":"cuatro-tribunas",niveles:niveles.length,luces:luces.slice(0,26),brillos,bengalas,grupos:grupos.length,totalHinchas,lanzadores};
   }
   let arenaPendiente=null, workerArena=null, workerNo=false, esperaArena=null;
   const vallasCache=new Map();
   function liberarArena(a){try{a?.l?.close?.();for(const b of [...(a?.brillos||[]),...(a?.bengalas||[]),...(a?.cuadros||[])])b.close?.();a?.ext?.close?.();}catch{}}
   function instalarArena(a){liberarArena(arena);arena=a;vallasCache.clear();}
   function prepararArena(m){
-    if(arena?.X===m.X&&arena?.Y===m.Y)return;
-    const clave=m.X+":"+m.Y;
+    if(arena?.X===m.X&&arena?.Y===m.Y&&arena.estilo===m.estilo){
+      if(arenaPendiente){workerArena?.terminate();clearTimeout(esperaArena);workerArena=null;arenaPendiente=null;}
+      return;
+    }
+    const clave=m.X+":"+m.Y+":"+m.estilo;
     if(arenaPendiente===clave||workerNo||typeof Worker==="undefined"||typeof OffscreenCanvas==="undefined")return;
     try{
       workerArena?.terminate();clearTimeout(esperaArena);arenaPendiente=clave;
@@ -371,7 +497,7 @@ function estadioSala(N, BASE) {
       w.onmessage=e=>{if(workerArena===w&&arenaPendiente===clave){clearTimeout(esperaArena);instalarArena(e.data);arenaPendiente=null;workerArena=null;}else liberarArena(e.data);w.terminate();};
       w.onerror=()=>{if(workerArena===w){clearTimeout(esperaArena);workerArena=null;arenaPendiente=null;workerNo=true;}w.terminate();};
       esperaArena=setTimeout(()=>{if(workerArena===w){workerNo=true;arenaPendiente=null;workerArena=null;w.terminate();}},15000);
-      w.postMessage({X:m.X,Y:m.Y});
+      w.postMessage({X:m.X,Y:m.Y,estilo:m.estilo});
     }catch{clearTimeout(esperaArena);workerNo=true;arenaPendiente=null;workerArena?.terminate();workerArena=null;}
   }
   function valla(arena,largo,festeja){
@@ -380,7 +506,7 @@ function estadioSala(N, BASE) {
     const l=document.createElement("canvas"),k=2;
     l.width=Math.ceil(largo*k);l.height=Math.ceil(h*k);
     const c=l.getContext("2d");c.scale(l.width/largo,l.height/h);c.translate(0,h/2);
-    const palabras=festeja?["¡GOL!","T3A","¡GOL!"]:["T3A",texto,"VAMOS AGUJAS"];
+    const palabras=festeja?["GO3L","T3A","GO3L"]:["T3A",texto,"VAMOS AGUJAS"];
     const n=Math.max(1,Math.round(largo/(u*3.2))),w=largo/n;
     for(let i=0;i<n;i++){
       c.fillStyle=i%3===1?(festeja?"#d33b42":"#a62436"):"#182331";c.fillRect(i*w+u*.045,-h/2,w-u*.09,h);
@@ -405,7 +531,7 @@ function estadioSala(N, BASE) {
     c.save();
     try{
       // No invadir el campo: las bengalas sólo pertenecen a las gradas.
-      c.beginPath();c.rect(x0,y0,x1-x0,y1-y0);c.rect(-a.X,-a.Y,a.X*2,a.Y*2);c.clip("evenodd");
+      if(anim.entrada){c.beginPath();c.rect(x0,y0,x1-x0,y1-y0);c.rect(-a.X,-a.Y,a.X*2,a.Y*2);c.clip("evenodd");}
       for(const p of luces){
         const r=u*(festeja?1.25:.88)*p.escala;
         if(!visible(p.x,p.y,r))continue;
@@ -426,24 +552,25 @@ function estadioSala(N, BASE) {
     }finally{c.restore();}
   }
   function dibujarArena(c,m,t,festeja){
-    prepararArena(m);
+    m.estilo=aj.arenaEstilo;prepararArena(m);
     const transform=c.getTransform(),inv=transform.inverse(),a=inv.transformPoint({x:0,y:0}),b=inv.transformPoint({x:c.canvas.width,y:c.canvas.height});
     if(Math.min(a.x,b.x)>=-m.X&&Math.max(a.x,b.x)<=m.X&&Math.min(a.y,b.y)>=-m.Y&&Math.max(a.y,b.y)<=m.Y)return;
-    if(!arena||arena.X!==m.X||arena.Y!==m.Y){
-      if(arenaPendiente)return;
-      // Si el worker no está disponible, nunca generar miles de fichas en mitad
-      // del dibujo de la cancha. La alternativa usa menos cuadros y se prepara en reposo.
-      if(typeof requestIdleCallback==="function"){
-        const clave=m.X+":"+m.Y;arenaPendiente=clave;
-        requestIdleCallback(()=>{
-          if(arenaPendiente!==clave)return;
-          try{instalarArena(armarArena(m,undefined,6));}
-          catch(e){workerNo=true;fallas=3;console.warn("T3A: arena no disponible",e);}
-          finally{arenaPendiente=null;}
-        },{timeout:2000});
-        return;
+    const coincide=()=>arena?.X===m.X&&arena?.Y===m.Y;
+    if(!coincide()||arena.estilo!==m.estilo){
+      if(!arenaPendiente){
+        // Al cambiar de estilo, conservar la grada antigua hasta que las nuevas texturas estén listas.
+        const modelo={X:m.X,Y:m.Y,estilo:m.estilo};
+        if(typeof requestIdleCallback==="function"){
+          const clave=modelo.X+":"+modelo.Y+":"+modelo.estilo;arenaPendiente=clave;
+          requestIdleCallback(()=>{
+            if(arenaPendiente!==clave)return;
+            try{instalarArena(armarArena(modelo,undefined,6));}
+            catch(e){workerNo=true;fallas=3;console.warn("T3A: arena no disponible",e);}
+            finally{arenaPendiente=null;}
+          },{timeout:2000});
+        }else instalarArena(armarArena(modelo));
       }
-      instalarArena(armarArena(m));
+      if(!coincide())return;
     }
     const {A,B,u,E,F,ext}=arena;
     const vx0=Math.min(a.x,b.x),vx1=Math.max(a.x,b.x),vy0=Math.min(a.y,b.y),vy1=Math.max(a.y,b.y);
@@ -488,7 +615,7 @@ function estadioSala(N, BASE) {
     for (const [x, y, giro, largo] of [[-m.bx, -m.by, 0, 2 * m.bx], [-m.bx, m.by - h, 0, 2 * m.bx], [-m.bx, m.by - h, -Math.PI / 2, 2 * (m.by - h)], [m.bx, -m.by + h, Math.PI / 2, 2 * (m.by - h)]]) {
       c.save(); c.translate(x, y); c.rotate(giro); if (vuelta) { c.translate(largo, 0); c.scale(-1, 1); }
       c.beginPath(); c.rect(0, 0, largo, h); c.clip();
-      if (festeja && Math.floor(hace / 180) % 2) { c.fillStyle = "#f5f5f5"; c.fillRect(0, 0, largo, h); c.fillStyle = "#9a0f16"; c.font = '800 15px "River Barlow","Barlow Condensed",Impact,sans-serif'; c.textBaseline = "middle"; c.textAlign = "left"; for (let q = 8; q < largo; q += 74) c.fillText("¡GOOOL!", q, h / 2 + 1); }
+      if (festeja && Math.floor(hace / 180) % 2) { c.fillStyle = "#f5f5f5"; c.fillRect(0, 0, largo, h); c.fillStyle = "#9a0f16"; c.font = '800 15px "River Barlow","Barlow Condensed",Impact,sans-serif'; c.textBaseline = "middle"; c.textAlign = "left"; for (let q = 8; q < largo; q += 74) c.fillText("GO3L", q, h / 2 + 1); }
       else for (let q = -corre; q < largo; q += cinta.w) c.drawImage(cinta.lienzo, q, 0, cinta.w + 0.3, h);
       c.restore();
     }
@@ -500,11 +627,11 @@ function estadioSala(N, BASE) {
     probar: cuidado((cual) => { if (Object.hasOwn(SONIDOS, cual)) sonar(cual); }),
     ajustar(n) {
       const v = { ...BASE, ...(n || {}) };
-      aj = { arenaT3A: v.arenaT3A !== false, bengalasTribuna: v.bengalasTribuna !== false, movimientoTribuna:v.movimientoTribuna!==false,fuegosBienvenida:v.fuegosBienvenida!==false,pirotecnia:v.pirotecnia!==false, estadio: ["no", "carteles", "todo"].includes(v.estadio) ? v.estadio : "no", estTexto: String(v.estTexto || "").slice(0, 40), sonPalo: v.sonPalo === true, sonGol: v.sonGol === true,
+      aj = { arenaT3A: v.arenaT3A !== false, arenaEstilo:["arena","concreto","clasico"].includes(v.arenaEstilo)?v.arenaEstilo:"concreto", bengalasTribuna: v.bengalasTribuna !== false, movimientoTribuna:v.movimientoTribuna!==false,fuegosBienvenida:v.fuegosBienvenida!==false,pirotecnia:v.pirotecnia!==false, estadio: ["no", "carteles", "todo"].includes(v.estadio) ? v.estadio : "no", estTexto: String(v.estTexto || "").slice(0, 40), sonPalo: v.sonPalo === true, sonGol: v.sonGol === true,
              sonSilbato: v.sonSilbato === true, sonTiros: v.sonTiros === true, sonVol: Number.isFinite(+v.sonVol) ? Math.min(1, Math.max(0, +v.sonVol)) : 0.5 };
       fallas = 0;
     },
-    estado: () => ({ aj, fallas, antes, gol, recibimiento, totalHinchas:arena?.totalHinchas||0, grupos:arena?.grupos||0, fotogramas:arena?.cuadros?.length||0, lanzadores:arena?.lanzadores?.length||0, exterior:!!arena?.ext }),
+    estado: () => ({ aj, fallas, antes, gol, recibimiento, totalHinchas:arena?.totalHinchas||0, estilo:arena?.estilo, arquitectura:arena?.arquitectura,niveles:arena?.niveles, grupos:arena?.grupos||0, fotogramas:arena?.cuadros?.length||0, lanzadores:arena?.lanzadores?.length||0, exterior:!!arena?.ext }),
   };
   window.__RE.ajustar(window.__riverCapa);
 }

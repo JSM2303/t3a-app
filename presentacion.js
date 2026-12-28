@@ -55,20 +55,86 @@ function presentacionSala(N) {
     }
     gol=ahora; equipoGol=eq; impactoY=Number.isFinite(punto)?punto:null;
   }
+  // Atribución local: observamos contactos y patadas de todos los jugadores,
+  // independientemente del bot o de la opción «último toque» del HUD.
+  // Es una estimación: nunca se adjudica un gol si el contacto es ambiguo.
+  let contacto=null,ultimaMuestra=-Infinity,bloqueadoHasta=0,historialGol=[],ultimaConsultaMarcador=-Infinity;
+  const equipoJugador=j=>{
+    const e=j?.[N.equipo],a=e?.[N.kitEquipo],b=e?.[N.numEquipo],id=a===1||a===2?a:b;
+    return id===1?"rojo":id===2?"azul":null;
+  };
+  function datoJugador(j,t,via){
+    const equipo=equipoJugador(j),id=j?.[N.id],autor=String(j?.[N.nombre]??"").trim();
+    return equipo&&id!=null&&autor?{id,autor,equipo,t,via}:null;
+  }
+  function patada(j){
+    const t=performance.now();if(!partida||t<bloqueadoHasta)return;
+    const dato=datoJugador(j,t,"patada");if(dato)contacto=dato;
+  }
+  function observarContacto(s,j,t){
+    if(t<bloqueadoHasta||t-ultimaMuestra<8)return;
+    ultimaMuestra=t;
+    const b=j[N.fisica]?.[N.discos]?.[0],p=b?.[N.pos],r=b?.[N.radio];
+    if(!p||!Number.isFinite(r))return;
+    let mejor=null,dist=Infinity,segundo=Infinity;
+    for(const q of s[N.jugadores]||[]){
+      const d=q[N.disco],v=d?.[N.pos],rad=d?.[N.radio];if(!v||!Number.isFinite(rad)||!equipoJugador(q))continue;
+      const dx=v.x-p.x,dy=v.y-p.y,lim=r+rad+(N.patea&&q[N.patea]?4:1.3);
+      if(dx*dx+dy*dy>lim*lim)continue;
+      const aire=Math.sqrt(dx*dx+dy*dy)-r-rad;
+      if(aire<dist){segundo=dist;dist=aire;mejor=q;}else if(aire<segundo)segundo=aire;
+    }
+    if(!mejor)return;
+    // Una patada reciente es más fuerte que una cercanía simultánea.
+    if(contacto?.via==="patada"&&t-contacto.t<45)return;
+    if(segundo-dist<.9){contacto=null;return;}
+    const dato=datoJugador(mejor,t,"contacto");if(dato)contacto=dato;
+  }
+  function reiniciarContacto(){contacto=null;ultimaMuestra=-Infinity;bloqueadoHasta=0;historialGol=[];ultimaConsultaMarcador=-Infinity;}
+  function guardarGolLocal(m,eq,t){
+    const candidato=contacto&&t-contacto.t<15000?contacto:null;
+    const dato=candidato?{id:candidato.id,autor:candidato.autor,propio:candidato.equipo!==eq,equipoAutor:candidato.equipo,estimado:true}:null;
+    historialGol.push({rojo:m.rojo,azul:m.azul,equipo:eq,dato,t});
+    if(historialGol.length>12)historialGol.shift();
+    contacto=null;bloqueadoHasta=t+750;
+  }
+  function golLocal(rojo,azul){
+    const h=historialGol.findLast(x=>x.rojo===rojo&&x.azul===azul);
+    if(!h||performance.now()-h.t>5000)return null;
+    if(!h.dato)return {listo:true,autor:null};
+    const d=h.dato, a=avatar(d.autor,d.equipoAutor,true,d.id);
+    return {listo:true,...d,imagen:a?.imagen||null};
+  }
   function observar(s) {
     const j = s[N.juego];
-    if (!j) { partida = null; medidas = null; ultimoDibujo = null; return; }
+    if (!j) { partida = null; medidas = null; ultimoDibujo = null; reiniciarContacto();reiniciarPisadas();return; }
     preparar(s);
-    if (!partida) { partida = true; victoria = false; marcador = null; gol = -Infinity; }
-    if (!N.golesRojo || !N.golesAzul) return;
-    const m = { rojo: Number(j[N.golesRojo]), azul: Number(j[N.golesAzul]) };
-    if (!Number.isInteger(m.rojo) || !Number.isInteger(m.azul) || m.rojo < 0 || m.azul < 0) return;
+    if (!partida) { partida = true; victoria = false; marcador = null; gol = -Infinity; reiniciarContacto(); }
+    const t=performance.now();
+    muestrearPisadas(s,j,t);
+    let rojo=Number(j[N.golesRojo]),azul=Number(j[N.golesAzul]);
+    // Si una actualización del cliente cambia los nombres internos del marcador,
+    // tomar los dos valores nativos del DOM como respaldo, sin consultar en cada frame.
+    if(!Number.isInteger(rojo)||!Number.isInteger(azul)){
+      if(t-ultimaConsultaMarcador<35){observarContacto(s,j,t);return;}
+      ultimaConsultaMarcador=t;
+      const r=typeof document!=="undefined"?document.querySelector('[data-hook="red-score"]'):null,
+            a=typeof document!=="undefined"?document.querySelector('[data-hook="blue-score"]'):null;
+      rojo=r?Number(r.textContent):NaN;azul=a?Number(a.textContent):NaN;
+    }
+    if (!Number.isInteger(rojo) || !Number.isInteger(azul) || rojo < 0 || azul < 0){observarContacto(s,j,t);return;}
+    if(marcador?.rojo===rojo&&marcador?.azul===azul){observarContacto(s,j,t);return;}
+    const m = { rojo, azul };
     if (marcador) {
-      if (m.rojo < marcador.rojo || m.azul < marcador.azul) { victoria = false; gol = -Infinity; }
-      else if (m.rojo === marcador.rojo + 1 && m.azul === marcador.azul) marcarGol("rojo",j[N.fisica]?.[N.discos]?.[0]?.[N.pos]?.y);
-      else if (m.azul === marcador.azul + 1 && m.rojo === marcador.rojo) marcarGol("azul",j[N.fisica]?.[N.discos]?.[0]?.[N.pos]?.y);
+      if (m.rojo < marcador.rojo || m.azul < marcador.azul) { victoria = false; gol = -Infinity; reiniciarContacto(); }
+      else {
+        const eq=m.rojo===marcador.rojo+1&&m.azul===marcador.azul?"rojo":m.azul===marcador.azul+1&&m.rojo===marcador.rojo?"azul":null;
+        if(eq){guardarGolLocal(m,eq,t);marcarGol(eq,j[N.fisica]?.[N.discos]?.[0]?.[N.pos]?.y);}
+        else {contacto=null;bloqueadoHasta=t+750;}
+      }
     }
     marcador = m;
+    observarContacto(s,j,t);
   }
   const acotar = (v, a, b) => Math.max(a, Math.min(b, v));
   function geometria(s) {
@@ -139,6 +205,17 @@ function presentacionSala(N) {
     try {const m=geometria(s); for(const a of m?.arcos||[])red(c,a,0);}
     catch(e){console.warn("T3A: red de repetición",e);}
   }
+  // Marco frontal metálico ligeramente por detrás de los discos de los postes.
+  // No toca el tamaño, el color ni las colisiones de los postes reales del mapa.
+  function marcoPostes(c,a){
+    const h=a.y1-a.y0,signo=Math.sign(a.x),ret=acotar(h*.025,2.2,5),x=a.x+signo*ret;
+    const ancho=acotar(h*.023,2.1,4.2);
+    c.save();c.lineCap="round";c.lineJoin="round";
+    c.beginPath();c.moveTo(a.x,a.y0);c.lineTo(x,a.y0);c.lineTo(x,a.y1);c.lineTo(a.x,a.y1);
+    c.strokeStyle="rgba(115,125,135,.65)";c.lineWidth=ancho+1.2;c.stroke();
+    c.strokeStyle="#f4f5f2";c.lineWidth=ancho;c.stroke();
+    c.restore();
+  }
   // Malla anclada en las cuatro esquinas, con profundidad y deformación local del tejido.
   function redOriginal(c,a,onda) {
     const signo=Math.sign(a.x), x=a.x, y0=a.y0,y1=a.y1, h=y1-y0, d=a.prof;
@@ -163,7 +240,7 @@ function presentacionSala(N) {
     // Marco posterior y varillas laterales. La boca real queda libre.
     c.beginPath();ir(punto(0,0));linea(punto(1,0));for(let i=1;i<=filas;i++)linea(punto(1,i/filas));linea(punto(0,1));
     c.strokeStyle="rgba(245,249,252,.86)";c.lineWidth=acotar(h/80,1.4,3);c.stroke();
-    c.restore();
+    c.restore();marcoPostes(c,a);
   }
   const redesEstaticas=new WeakMap();
   function red(c,a,onda){
@@ -182,7 +259,7 @@ function presentacionSala(N) {
     c.save();c.fillStyle="rgba(7,12,16,.12)";c.fill(caminos.contorno);
     c.lineJoin="round";c.lineCap="round";c.strokeStyle="rgba(12,18,24,.24)";c.lineWidth=caminos.fino*1.65;c.stroke(caminos.malla);
     c.strokeStyle="rgba(239,246,250,.65)";c.lineWidth=caminos.fino;c.stroke(caminos.malla);
-    c.strokeStyle="rgba(245,249,252,.86)";c.lineWidth=caminos.borde;c.stroke(caminos.marco);c.restore();
+    c.strokeStyle="rgba(245,249,252,.86)";c.lineWidth=caminos.borde;c.stroke(caminos.marco);c.restore();marcoPostes(c,a);
   }
   let matrizVista=null;
   function visible(c,x,y,r){
@@ -193,10 +270,10 @@ function presentacionSala(N) {
   // Césped original de T3A: textura periódica de fibras finas, generada una vez y reutilizada.
   // Intervenimos exclusivamente el fill() de la rutina nativa de fondo; su recorrido,
   // esquinas, marcas, zoom, segmentos y colisiones siguen siendo los del mapa.
-  let texturaPasto=null;
+  const texturasPasto=new Map(), texturasPista=new Map();
   const mosaicosPasto=new Map();
   const patronesPasto=new WeakMap(), fondosPasto=new WeakMap(), tiposPasto=new WeakMap();
-  function crearPasto(){
+  function crearPasto(sintetico=false){
     const T=512,l=document.createElement("canvas");l.width=l.height=T;
     const g=l.getContext("2d");
     let semilla=19473;
@@ -213,7 +290,7 @@ function presentacionSala(N) {
     for(let y=0;y<T;y++)for(let x=0;x<T;x++){
       const n=ruido(grueso,16,x,y)*9+ruido(fino,64,x,y)*10+(azar()-.5)*34;
       const i=(y*T+x)*4;
-      d[i]=46+n*.72;d[i+1]=103+n;d[i+2]=53+n*.62;d[i+3]=255;
+      d[i]=(sintetico?37:46)+n*.72;d[i+1]=(sintetico?113:103)+n;d[i+2]=(sintetico?71:53)+n*.62;d[i+3]=255;
     }
     g.putImageData(pix,0,0);
     // Microfibras en varias tonalidades: las cortamos y repetimos al cruzar el borde,
@@ -222,7 +299,7 @@ function presentacionSala(N) {
     for(const color of paleta){
       g.strokeStyle=color;g.lineWidth=.65;g.beginPath();
       for(let i=0;i<6800;i++){
-        const x=azar()*T,y=azar()*T,dx=(azar()-.5)*2.7,dy=-(.9+azar()*3.4),curva=(azar()-.5)*1.1;
+        const x=azar()*T,y=azar()*T,dx=(azar()-.5)*2.7,dy=-(.9+azar()*(sintetico?1.7:3.4)),curva=(azar()-.5)*1.1;
         for(const ox of (x<4?[0,T]:x>T-4?[0,-T]:[0]))for(const oy of (y<5?[0,T]:y>T-5?[0,-T]:[0])){
           g.moveTo(x+ox,y+oy);g.quadraticCurveTo(x+ox+curva,y+oy+dy*.55,x+ox+dx,y+oy+dy);
         }
@@ -241,44 +318,75 @@ function presentacionSala(N) {
     }catch{/* mapa protegido: la pista de pasto del pintor sigue disponible */}
     tiposPasto.set(est,info);return info;
   }
+  function escalas(c,estado){
+    const actual=c.getTransform(),matriz=estado.matriz,estable=v=>Math.max(.001,Math.round(v*1000)/1000);
+    return [estable(Math.hypot(actual.a,actual.b)/Math.max(.0001,Math.hypot(matriz.a,matriz.b))),estable(Math.hypot(actual.c,actual.d)/Math.max(.0001,Math.hypot(matriz.c,matriz.d)))];
+  }
   function texturaEn(c,estado){
-    if(!texturaPasto)texturaPasto=crearPasto();
-    const actual=c.getTransform(), matriz=estado.matriz;
-    const estable=v=>Math.max(.001,Math.round(v*1000)/1000);
-    const rx=estable(Math.hypot(actual.a,actual.b)/Math.max(.0001,Math.hypot(matriz.a,matriz.b))),
-          ry=estable(Math.hypot(actual.c,actual.d)/Math.max(.0001,Math.hypot(matriz.c,matriz.d)));
-    const ancho=estado.info.ancho>0?estado.info.ancho:370;
-    const franja=ancho*2/10, T=Math.max(64,Math.min(1024,Math.round(2*franja/.76)));
-    const clave=`${T}:${ancho}:${rx}:${ry}`, previo=patronesPasto.get(c);
+    const estilo=aj.pastoEstilo==="sintetico"?"sintetico":"natural",orient=["vertical","horizontal","no"].includes(aj.pastoFranjas)?aj.pastoFranjas:"vertical";
+    if(!texturasPasto.has(estilo))texturasPasto.set(estilo,crearPasto(estilo==="sintetico"));
+    const texturaPasto=texturasPasto.get(estilo),[rx,ry]=escalas(c,estado);
+    const limite=orient==="horizontal"?(estado.info.alto||180):(estado.info.ancho||370);
+    const franja=limite*2/10,T=Math.max(64,Math.min(1024,Math.round(2*franja/.76)));
+    const tileKey=estilo+":"+orient+":"+T,clave=tileKey+":"+limite+":"+rx+":"+ry,previo=patronesPasto.get(c);
     if(previo?.clave===clave)return previo.p;
-    let tile=mosaicosPasto.get(T);
+    let tile=mosaicosPasto.get(tileKey);
     if(!tile){
-      tile=document.createElement("canvas");tile.width=T;tile.height=512;
-      const g=tile.getContext("2d");g.fillStyle=g.createPattern(texturaPasto,"repeat");g.fillRect(0,0,T,512);
-      g.fillStyle="rgba(195,226,148,.26)";g.fillRect(T/2,0,T/2,512);
-      if(mosaicosPasto.size>=8)mosaicosPasto.delete(mosaicosPasto.keys().next().value);
-      mosaicosPasto.set(T,tile);
+      if(orient==="no")tile=texturaPasto;else{
+        tile=document.createElement("canvas");tile.width=orient==="vertical"?T:512;tile.height=orient==="horizontal"?T:512;
+        const g=tile.getContext("2d");g.fillStyle=g.createPattern(texturaPasto,"repeat");g.fillRect(0,0,tile.width,tile.height);
+        g.fillStyle=estilo==="sintetico"?"rgba(174,221,158,.19)":"rgba(195,226,148,.26)";
+        if(orient==="vertical")g.fillRect(T/2,0,T/2,512);else g.fillRect(0,T/2,512,T/2);
+      }
+      if(mosaicosPasto.size>=8)mosaicosPasto.delete(mosaicosPasto.keys().next().value);mosaicosPasto.set(tileKey,tile);
     }
     const p=c.createPattern(tile,"repeat");
-    if(p?.setTransform && typeof DOMMatrix!=="undefined")p.setTransform(new DOMMatrix().translate(-ancho/rx,0).scale(2*franja/(T*rx),.76/ry));
-    if(p)patronesPasto.set(c,{clave,p});
-    return p;
+    if(p?.setTransform && typeof DOMMatrix!=="undefined"){
+      const sx=orient==="vertical"?2*franja/T:.76,sy=orient==="horizontal"?2*franja/T:.76;
+      p.setTransform(new DOMMatrix().translate(orient==="vertical"?-limite/rx:0,orient==="horizontal"?-limite/ry:0).scale(sx/rx,sy/ry));
+    }
+    if(p)patronesPasto.set(c,{clave,p});return p;
+  }
+  // Baldosas de cemento y parquet T3A: materiales generados localmente, sin imágenes externas.
+  const patronesPista=new WeakMap();
+  function texturaPista(c,estado,modo,exterior){
+    const tipo=modo+":"+exterior,[rx,ry]=escalas(c,estado),clave=tipo+":"+rx+":"+ry;
+    let cache=patronesPista.get(c);if(!cache){cache=new Map();patronesPista.set(c,cache);}
+    if(cache.has(clave))return cache.get(clave);
+    let tile=texturasPista.get(tipo);
+    if(!tile){
+      const T=256;tile=document.createElement("canvas");tile.width=tile.height=T;const g=tile.getContext("2d");
+      const pix=g.createImageData(T,T),d=pix.data;let seed=7032;
+      const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+      const madera=modo==="parquet"&&!exterior,base=madera?[164,125,84]:exterior?[48,53,58]:[103,107,110];
+      for(let y=0;y<T;y++)for(let x=0;x<T;x++){
+        const tabla=Math.floor(y/32),desfase=tabla%2?64:0;
+        const junta=madera&&(y%32===0||(x+desfase)%128===0);
+        const cambio=madera?Math.sin(tabla*2.6)*8+Math.sin(y*.95+Math.sin(x*.055))*2:0;
+        const n=(rnd()-.5)*(madera?10:20)+cambio-(junta?24:0),i=(y*T+x)*4;
+        for(let k=0;k<3;k++)d[i+k]=base[k]+n;d[i+3]=255;
+      }
+      g.putImageData(pix,0,0);texturasPista.set(tipo,tile);
+    }
+    const p=c.createPattern(tile,"repeat");
+    if(p?.setTransform&&typeof DOMMatrix!=="undefined")p.setTransform(new DOMMatrix().scale(.78/rx,.78/ry));
+    if(p){if(cache.size>=8)cache.clear();cache.set(clave,p);}return p;
   }
   function pintarPasto(c,estado,original,args){
-    if(!estado.activo || !aj.pastoRealista || args.length || typeof c.fillStyle!=="object")return original.apply(c,args);
-    const info=estado.info, tono=String(c.strokeStyle).toLowerCase().replace(/\s/g,"");
-    // Para mapas que no se pueden exportar, el pintor oficial usa este color únicamente en la rama de pasto.
-    if(info.tipo!=null ? !["grass",1].includes(info.tipo) : !["#c7e6bd","rgb(199,230,189)"].includes(tono))return original.apply(c,args);
+    if(!estado.activo || args.length || typeof c.fillStyle!=="object")return original.apply(c,args);
+    const info=estado.info,tono=String(c.strokeStyle).toLowerCase().replace(/\s/g,"");
+    const esPasto=info.tipo!=null?["grass",1].includes(info.tipo):["#c7e6bd","rgb(199,230,189)"].includes(tono);
+    const esPista=info.tipo!=null?["hockey",2].includes(info.tipo):["#e9cc6e","rgb(233,204,110)"].includes(tono);
     let patron;
-    try{patron=texturaEn(c,estado);}catch{return original.apply(c,args);}
+    try{
+      if(esPasto&&aj.pastoRealista)patron=texturaEn(c,estado);
+      else if(esPista&&["cemento","parquet"].includes(aj.pisoFutsal))patron=texturaPista(c,estado,aj.pisoFutsal,estado.rellenosPista++===0);
+    }catch{return original.apply(c,args);}
     if(!patron)return original.apply(c,args);
-    // Una sola operación de relleno, sin recortar ni reescribir la ruta nativa.
-    c.save();
-    try{c.imageSmoothingEnabled=true;c.fillStyle=patron;return original.apply(c,args);}
-    finally{c.restore();}
+    c.save();try{c.imageSmoothingEnabled=true;c.fillStyle=patron;return original.apply(c,args);}finally{c.restore();}
   }
   function fondo(c,dib,fn,est){
-    if(!aj.pastoRealista || !c || typeof fn!=="function")return fn.call(dib,est);
+    if((!aj.pastoRealista&&!["cemento","parquet"].includes(aj.pisoFutsal)) || !c || typeof fn!=="function")return fn.call(dib,est);
     let estado=fondosPasto.get(c);
     if(!estado)try{
       const original=c.fill;
@@ -289,8 +397,66 @@ function presentacionSala(N) {
       fondosPasto.set(c,estado);
     }catch{return fn.call(dib,est);}
     try{estado.info=datosPasto(est);estado.matriz=c.getTransform();}catch{return fn.call(dib,est);}
-    estado.activo=true;
+    estado.activo=true;estado.rellenosPista=0;
     try{return fn.call(dib,est);}finally{estado.activo=false;}
+  }
+  // Huellas locales: máximo 64, muestreo a 12 Hz, un solo bitmap durante el dibujo.
+  let marcas=[],pasos=new Map(),mapaPisadas=null,ultimoPaso=-Infinity,ultimaCapa=-Infinity,capaPisadas=null;
+  const VIDA_PISADA=2600,MAX_PISADAS=64;
+  function reiniciarPisadas(){
+    marcas=[];pasos.clear();mapaPisadas=null;ultimoPaso=ultimaCapa=-Infinity;capaPisadas=null;
+  }
+  function muestrearPisadas(s,j,t){
+    if(!aj.pisadas)return;
+    const e=j[N.estadio];if(!e)return;
+    if(mapaPisadas!==e){reiniciarPisadas();mapaPisadas=e;}
+    if(t-ultimoPaso<85)return;
+    ultimoPaso=t;
+    while(marcas.length&&t-marcas[0].t>=VIDA_PISADA)marcas.shift();
+    const info=datosPasto(e),X=info.ancho,Y=info.alto;
+    if(!(X>0&&Y>0))return;
+    const presentes=new Set();
+    for(const jugador of s[N.jugadores]||[]){
+      const d=jugador[N.disco],p=d?.[N.pos],r=d?.[N.radio],id=jugador[N.id];
+      if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||!(r>0&&r<40)||id==null)continue;
+      presentes.add(id);
+      const ant=pasos.get(id),actual={x:p.x,y:p.y,lado:ant?-ant.lado:1};
+      if(!ant){pasos.set(id,actual);continue;}
+      const dx=p.x-ant.x,dy=p.y-ant.y,dist=Math.hypot(dx,dy);
+      if(dist<Math.max(3,r*.42))continue;
+      pasos.set(id,actual);
+      // Saltos de posición (saque, teletransporte o cambio de mapa) no crean pisadas.
+      if(dist>Math.max(30,r*3)||Math.abs(ant.x)>X-r||Math.abs(ant.y)>Y-r)continue;
+      const off=r*.18*ant.lado,ang=Math.atan2(dy,dx);
+      marcas.push({x:ant.x-dy/dist*off,y:ant.y+dx/dist*off,r,ang,t});
+      if(marcas.length>MAX_PISADAS)marcas.shift();
+    }
+    for(const id of pasos.keys())if(!presentes.has(id))pasos.delete(id);
+  }
+  function dibujarPisadas(c,s){
+    if(!aj.pisadas||!marcas.length)return;
+    const e=s[N.juego]?.[N.estadio];if(!e||mapaPisadas!==e)return;
+    const info=datosPasto(e),X=info.ancho,Y=info.alto,t=performance.now();
+    if(!(X>0&&Y>0)||t-marcas.at(-1).t>=VIDA_PISADA)return;
+    if(!capaPisadas){
+      const k=Math.min(1,900/(2*Math.max(X,Y))), buffers=[document.createElement("canvas"),document.createElement("canvas")];
+      for(const l of buffers){l.width=Math.ceil(2*X*k);l.height=Math.ceil(2*Y*k);}
+      capaPisadas={buffers,indice:0,imagen:null};
+    }
+    if(t-ultimaCapa>=85||!capaPisadas.imagen){
+      ultimaCapa=t;const a=capaPisadas,l=a.buffers[a.indice=1-a.indice],g=l.getContext("2d");
+      g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,l.width,l.height);
+      g.setTransform(l.width/(2*X),0,0,l.height/(2*Y),l.width/2,l.height/2);
+      g.fillStyle="#151d19";
+      for(const h of marcas){
+        const f=1-(t-h.t)/VIDA_PISADA;if(f<=0)continue;
+        g.save();g.translate(h.x,h.y);g.rotate(h.ang);g.globalAlpha=.50*f*f;
+        g.beginPath();g.ellipse(h.r*.09,0,h.r*.23,h.r*.12,0,0,Math.PI*2);g.ellipse(-h.r*.19,0,h.r*.09,h.r*.095,0,0,Math.PI*2);g.fill();
+        g.restore();
+      }
+      a.imagen=l;
+    }
+    c.drawImage(capaPisadas.imagen,-X,-Y,2*X,2*Y);
   }
   // Una textura pequeña reutilizada: sombras suaves sin filtros sobre el piso.
   function sombra(c,x,y,r,intensidad=1) {
@@ -364,9 +530,10 @@ function presentacionSala(N) {
     c.restore();
   }
   function dibujar(c,s) {
-    if (desactivada || (!aj.sombraFichas && !aj.redT3A && !aj.genteT3A)) return;
+    if (desactivada || (!aj.sombraFichas && !aj.redT3A && !aj.genteT3A && !aj.pisadas)) return;
     matrizVista=c.getTransform();c.save();
     try {
+      dibujarPisadas(c,s);
       if(!aj.redT3A&&!aj.genteT3A){sombrasJugadores(c,s);return;}
       const m=geometria(s); if(!m){sombrasJugadores(c,s);return;}
       const t=performance.now()-gol, entrada=acotar(t/500,0,1), salida=acotar((3500-t)/700,0,1), anim= t>=0&&t<3500 ? Math.min(entrada,salida):0;
@@ -389,13 +556,13 @@ function presentacionSala(N) {
   }
   // El decorador nativo conserva la camiseta y el avatar de cada jugador en 64×64.
   // Se toma sólo al marcar un gol: no hay lecturas de píxeles por cuadro.
-  function avatar(nombre,equipo,permitirCambio=false) {
+  function avatar(nombre,equipo,permitirCambio=false,idExacto=null) {
     try {
       const f=ultimoDibujo;
       if(!f||performance.now()-f.t>3500)return null;
       const normal=v=>String(v??"").replace(/\s+/g," ").trim();
       const campo=N.kitEquipo||N.numEquipo, numero=equipo==="rojo"?1:equipo==="azul"?2:0;
-      const candidatos=(f.s[N.jugadores]||[]).filter(j=>j[N.disco]&&normal(j[N.nombre])===normal(nombre));
+      const candidatos=(f.s[N.jugadores]||[]).filter(j=>j[N.disco]&&(idExacto!=null?j[N.id]===idExacto:normal(j[N.nombre])===normal(nombre)));
       let porEquipo=campo&&numero?candidatos.filter(j=>j[N.equipo]?.[campo]===numero):candidatos;
       // Un jugador único puede haber cambiado de equipo entre el toque y el anuncio.
       if(permitirCambio && !porEquipo.length && candidatos.length===1)porEquipo=candidatos;
@@ -432,6 +599,6 @@ function presentacionSala(N) {
     }catch{return null;}
   }
   function marcarPrincipal(c) { principal=c.canvas; }
-  window.__TP={ ajustar(v){aj={...v};desactivada=false;}, observar,preparar,ocultarSegmento,redes,avatar,fondo,dibujar,arriba,principal:marcarPrincipal,gol:marcarGol, estado:()=>({marcador,victoria,gol,desactivada}) };
+  window.__TP={ ajustar(v){if(!v?.pisadas&&aj.pisadas)reiniciarPisadas();aj={...v};desactivada=false;}, observar,patada,golLocal,preparar,ocultarSegmento,redes,avatar,fondo,dibujar,arriba,principal:marcarPrincipal,gol:marcarGol, estado:()=>({marcador,victoria,gol,desactivada,pisadas:marcas.length}) };
 }
 module.exports = { presentacionSala };

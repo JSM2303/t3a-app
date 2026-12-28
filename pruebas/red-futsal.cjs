@@ -9,7 +9,12 @@ for(const f of ['futsal_x5.hbs','x4_bazinga.hbs','x7_lhl.hbs']){
  const m=JSON.parse(fs.readFileSync(path.join(__dirname,'../ia/canchas',f)));
  const stadium={width:m.width,height:m.height,exportar:()=>JSON.stringify(m)};
  const discs=[{p:{x:0,y:0},radius:6},...m.discs.filter(d=>d.pos).map(d=>({p:{x:d.pos[0],y:d.pos[1]},radius:d.radius,color:d.color}))];
- window.__TP.preparar({game:{stadium,physics:{discs}},players:[]});
+ const estado={game:{stadium,physics:{discs}},players:[]};window.__TP.preparar(estado);
+ const trazos=[],c={strokeStyle:null,lineWidth:0,actual:[],beginPath(){this.actual=[]},moveTo(x,y){this.actual.push([x,y])},lineTo(x,y){this.actual.push([x,y])},stroke(){trazos.push({color:this.strokeStyle,p:this.actual.slice()})},save(){},restore(){},closePath(){},fill(){}};
+ window.__TP.redes(c,estado);
+ const marcos=trazos.filter(t=>t.color==='#f4f5f2');assert.equal(marcos.length,2);
+ for(const m of marcos){assert.equal(m.p.length,4);assert(Math.abs(m.p[1][0])>Math.abs(m.p[0][0]));assert.equal(m.p[1][0],m.p[2][0]);assert.equal(m.p[0][0],m.p[3][0]);}
+
  for(const side of [-1,1]){
   const g=m.goals.find(g=>Math.sign(g.p0[0])===side), x=g.p0[0], y0=Math.min(g.p0[1],g.p1[1]),y1=Math.max(g.p0[1],g.p1[1]);
   const post=discs.filter(d=>Math.abs(d.p.x-x)<15&&Math.abs(d.p.y-y0)<=10)[0];

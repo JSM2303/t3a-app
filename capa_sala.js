@@ -4,7 +4,7 @@
 // N = cómo se llama cada cosa en esta versión de Haxball (los nombres cambian: los encuentra `encontrarNombres`).
 // Si algo falla 3 veces, la capa se apaga sola y Haxball sigue dibujando como siempre.
 
-const CAPA_BASE = { pastoRealista: false, sombraFichas: true, relieveFichas: true, redT3A: true, genteT3A: true, festejoVisual: true, golVisual: true, toque: "no", toquePos: "arriba", estela: false, halo: false, haloColor: "#ffffff", haloTam: 25,
+const CAPA_BASE = { pastoRealista: false, pastoEstilo: "natural", pastoFranjas: "vertical", pisoFutsal: "cemento", pisadas: true, sombraFichas: true, relieveFichas: true, redT3A: true, genteT3A: true, festejoVisual: true, golVisual: true, toque: "no", toquePos: "arriba", estela: false, halo: false, haloColor: "#ffffff", haloTam: 25,
                     mini: false, miniPos: "abajo-der", miniTam: 220, miniOpacidad: 0.75, miniZoom: 1, pelota: "no", pelColor: "#ffffff", pelColor2: "#111111", lineas: 3, borde: 2, flechas: 1, lado: "no", falseo: false,
                     fps: 0, graba: false, conexion: "auto", camisetas: null, clipSeg: 30 };  // fps 0 = a la par del monitor, 5000 = sin límite · graba = guardar los últimos segundos (clips y repetición)
 
@@ -14,7 +14,9 @@ function crearPlanificador(env, rapido, fps, alDibujar) {
   let id=0, despertando=false, temporizador=null, siguiente=0, coste=.4, epoca=0;
   const ahora=()=>env.performance.now();
   function despertar(){
-    if(despertando||temporizador!==null||![...pendientes.values()].some(f=>f.raf==null))return;
+    if(despertando||temporizador!==null)return;
+    let hay=false;for(const f of pendientes.values())if(f.raf==null){hay=true;break;}
+    if(!hay)return;
     despertando=true;canal.port2.postMessage(epoca);
   }
   function nativo(){
@@ -29,6 +31,8 @@ function crearPlanificador(env, rapido, fps, alDibujar) {
     if(!pendientes.size)return;
     const objetivo=Number(fps());
     if(!rapido()||!(objetivo>0)){siguiente=0;nativo();return;}
+    // Si hay eventos de entrada esperando, ceder al próximo cuadro nativo.
+    try{if(env.navigator?.scheduling?.isInputPending?.()){siguiente=0;nativo();return;}}catch{}
     const falta=siguiente-ahora();
     if(falta>.8){
       temporizador=env.setTimeout(()=>{temporizador=null;despertar();},Math.max(1,falta-.4));return;
@@ -61,9 +65,9 @@ function crearPlanificador(env, rapido, fps, alDibujar) {
 function crearPlanificadorFluido(env, activo, canvasComun) {
   const pendientes=new Map(), canal=new env.MessageChannel();
   let id=-1000000000,raf=null,extra=null,epoca=0,ultimo=null,periodo=16.67,muestras=[],lentos=[],
-      coste=.6,pico=.6,estable=0,frioHasta=0,fallos=0,nativos=0,extras=0,intermedios=0,ancla=0;
+      coste=.6,pico=.6,estable=0,frioHasta=0,fallos=0,nativos=0,extras=0,intermedios=0,ancla=0,mensaje=false,ultimaEntrada=-Infinity,cedidos=0,mediciones=0;
   const ahora=()=>env.performance.now();
-  function cancelarExtra(){epoca++;if(extra!==null){env.clearTimeout(extra);extra=null;}}
+  function cancelarExtra(){epoca++;mensaje=false;if(extra!==null){env.clearTimeout(extra);extra=null;}}
   function enfriar(ms=450){cancelarExtra();estable=0;frioHasta=Math.max(frioHasta,ahora()+ms);}
   function agendar(){if(raf===null&&pendientes.size)raf=env.requestAnimationFrame(principal);}
   function dibujar(lista,t){
@@ -76,19 +80,45 @@ function crearPlanificadorFluido(env, activo, canvasComun) {
   function margen(){return Math.max(.8,coste*1.22,pico*1.06)+Math.max(.65,periodo*.13);}
   function hayMargen(){return activo()&&canvasComun()&&estable>=8&&ahora()>=frioHasta&&
     pendientes.size&&intermedios<2&&ahora()+margen()<ancla+periodo;}
-  function pedirExtra(){
+  // isInputPending es una pista del navegador, nunca sustituye los manejadores del juego.
+  function entradaPendiente(){
+    try{return env.navigator?.scheduling?.isInputPending?.()===true;}catch{return false;}
+  }
+  function enviarExtra(){
+    if(mensaje||!hayMargen())return;
+    mensaje=true;canal.port2.postMessage(epoca);
+  }
+  function pedirExtra(urgente=false){
+    if(!hayMargen()||mensaje||extra!==null)return;
+    const token=epoca,resto=ancla+periodo-ahora()-margen();
+    // Si hay tiempo, separar el extra del cuadro nativo aproximadamente medio refresco.
+    // Al llegar una tecla se adelanta la tarea, no se ejecuta dentro de su manejador.
+    const espera=intermedios===0?periodo*.44-(ahora()-ancla):1;
+    const puedeEsperar=resto>Math.max(4.2,espera+.8);
+    if(urgente||(intermedios===0&&!puedeEsperar)){enviarExtra();return;}
+    if(puedeEsperar&&(intermedios===0||coste<periodo*.24&&pico<periodo*.33))
+      extra=env.setTimeout(()=>{extra=null;if(epoca===token)enviarExtra();},Math.max(1,espera));
+  }
+  function entrada(){
+    ultimaEntrada=ahora();
     if(!hayMargen())return;
-    const token=epoca;
-    // El primer extra se despacha sin esperar un timer de alta resolución inexistente.
-    // Para un segundo extra dejamos una oportunidad adicional al bucle de eventos.
-    if(intermedios===0)canal.port2.postMessage(token);
-    else if(coste<periodo*.24 && pico<periodo*.33) extra=env.setTimeout(()=>{extra=null;if(epoca===token)canal.port2.postMessage(token);},1);
+    if(extra!==null){env.clearTimeout(extra);extra=null;}
+    pedirExtra(true);
   }
   canal.port1.onmessage=({data})=>{
-    if(data!==epoca||!hayMargen())return;
+    if(data!==epoca)return;
+    mensaje=false;
+    if(!hayMargen())return;
+    if(entradaPendiente()){
+      cedidos++;
+      // No consumir otro cuadro si el navegador tiene entrada que entregar.
+      if(ancla+periodo-ahora()-margen()>4.3){const token=epoca;extra=env.setTimeout(()=>{extra=null;if(token===epoca)enviarExtra();},1);}
+      return;
+    }
     const k=pendientes.keys().next();if(k.done)return;
     dibujar([k.value],ahora());extras++;intermedios++;
-    if(ahora()>ancla+periodo*.92){enfriar(450);return;}
+    if(ahora()>ancla+periodo){enfriar(150);return;}
+    if(ahora()>ancla+periodo*.92)return;
     agendar();pedirExtra();
   };
   function principal(t){
@@ -102,7 +132,7 @@ function crearPlanificadorFluido(env, activo, canvasComun) {
         if(lentos.length>=6){muestras=lentos.slice();periodo=[...lentos].sort((a,b)=>a-b)[3];lentos=[];fallos=0;frioHasta=ahora()+450;}
       }else if(delta>=1.5&&delta<=45){
         lentos=[];muestras.push(delta);if(muestras.length>20)muestras.shift();
-        const orden=[...muestras].sort((a,b)=>a-b);periodo=orden[Math.floor(orden.length*.5)];
+        if(muestras.length<=8||++mediciones%8===0){const orden=[...muestras].sort((a,b)=>a-b);periodo=orden[Math.floor(orden.length*.5)];}
         if(delta<periodo*1.25){estable++;if(estable%60===0)fallos=Math.max(0,fallos-1);}else estable=Math.max(0,estable-3);
       }
     }
@@ -110,15 +140,15 @@ function crearPlanificadorFluido(env, activo, canvasComun) {
     const lista=[...pendientes.keys()];dibujar(lista,t);if(lista.length)nativos++;
     agendar();
     // Si el cuadro principal fue demasiado caro no entra otro, pero probamos de nuevo en el siguiente.
-    pedirExtra();
+    pedirExtra(ahora()-ultimaEntrada<periodo*.5);
   }
   return {
     pedir(fn){const k=--id;pendientes.set(k,fn);agendar();return k;},
     cancelar(k){pendientes.delete(k);if(!pendientes.size){if(raf!==null){env.cancelAnimationFrame(raf);raf=null;}cancelarExtra();}},
     actualizar(){cancelarExtra();ultimo=null;muestras=[];lentos=[];periodo=16.67;coste=pico=.6;estable=0;frioHasta=0;fallos=0;agendar();},
-    enfriar,
+    enfriar,entrada,
     acelerando:()=>activo()&&ahora()>=frioHasta,
-    estado:()=>({hz:Math.round(1000/periodo),coste,pico,nativos,extras,acelerado:activo()&&ahora()>=frioHasta,frio:ahora()<frioHasta,pendientes:pendientes.size})
+    estado:()=>({hz:Math.round(1000/periodo),coste,pico,nativos,extras,cedidos,acelerado:activo()&&ahora()>=frioHasta,frio:ahora()<frioHasta,pendientes:pendientes.size})
   };
 }
 
@@ -267,6 +297,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido) {
     if ((intento.vuelta && t - intento.vuelta > 80) || t - intento.t > 900) { aviso = t; intento = null; }
   }
   function pateo(j) {
+    if(j&&!dibujandoAparte)window.__TP?.patada(j);
     if (!j || j[N.id] !== yo) return;
     real = performance.now(); intento = null;
   }
@@ -612,13 +643,15 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido) {
   }
   function cancelar(id){if(id < -1000000000)fluido.cancelar(id);else plan.cancelar(id);}
   document.addEventListener("visibilitychange",()=>{if(document.hidden){fluido.enfriar(4000);plan.actualizar();}});
-  window.addEventListener("keydown",e=>{
+  function observarEntrada(e){
     if(!aj.fps||frenado||e.repeat||!e.isTrusted)return;
     const demora=performance.now()-e.timeStamp;if(demora<0||demora>10000)return;
-    if(aj.fps===5000){if(demora>18)fluido.enfriar(600);return;}
+    if(aj.fps===5000){if(demora>18)fluido.enfriar(600);else fluido.entrada();return;}
     tarde.push(demora);if(tarde.length>12)tarde.shift();
     if(tarde.filter(d=>d>45).length>=3){frenado=true;tarde=[];plan.actualizar();window.dispatchEvent(new CustomEvent("river-fps-frenado"));}
-  },true);
+  }
+  window.addEventListener("keydown",observarEntrada,true);
+  window.addEventListener("keyup",observarEntrada,true);
 
   // ---------- la conexión con el host ----------
   // Haxball se conecta por el primer camino que anda, aunque haya otro mejor. Con «Sólo IPv4» no se ofrecen ni se prueban
