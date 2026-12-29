@@ -331,7 +331,7 @@ function estadioSala(N, BASE) {
       return out;
     }
     if(custom)borde(1.02,cfg.arenaAcento,.14);
-    const grupos=[], puntosBengalas=Array.from({length:8},()=>[]);
+    const grupos=[], destellos=[], puntosBengalas=Array.from({length:8},()=>[]);
     // Cada ficha del público está en exactamente una de tres capas. Se desplazan como texturas,
     // con fases alternadas por sectores, y sus sombras se quedan en la grada.
     const kg=Math.min(2.1,2100/(2*Math.max(A,B)))*res;
@@ -341,7 +341,7 @@ function estadioSala(N, BASE) {
       grupos.push({lienzo,ctx});
     }
     let totalHinchas=0;
-    const paso=u*(monumental?.40:.265),r=paso*(monumental?.40:.36),ropa=["#a72c37","#c83b41","#e45b5a","#dcded9","#aeb8bd","#1b252f","#101820","#8b262d","#f0e5d4","#b72f3b"];
+    const paso=u*(monumental?.40:.265),r=paso*(monumental?.43:.40),ropa=["#a72c37","#c83b41","#e45b5a","#dcded9","#aeb8bd","#1b252f","#101820","#8b262d","#f0e5d4","#b72f3b"];
     function pasillo(p) {
       const eje=Math.abs(Math.cos(p.a))>.94?p.x:Math.abs(Math.sin(p.a))>.94?p.y:null;
       return eje!==null && (Math.abs(eje)<u*.37 || Math.abs(Math.abs(eje)- (Math.abs(Math.cos(p.a))>.94?X:Y)*.50)<u*.23);
@@ -354,6 +354,8 @@ function estadioSala(N, BASE) {
         const color=custom?(tonoRopa>.78?cfg.hinchaNeutro:tonoRopa>.66?"#202830":mezclar(equipo(x,tonoRopa),tonoRopa<.25?"#101820":"#ffffff",.16)):monumental&&x>0?["#2f6096","#386eab","#78a3cc","#d8e1df","#9eacb8","#152a41","#1b2630","#355a81","#f0e5d4","#274b75"][Math.floor(tonoRopa*10)]:ropa[Math.floor(tonoRopa*ropa.length)];
         const grupo=Math.floor(p.sector*12+q*.9)%grupos.length,hg=grupos[grupo].ctx;
         totalHinchas++;
+        // Un pequeño grupo de hinchas se ilumina con un aro reutilizable, si las luces están activas.
+        if(totalHinchas%137===0)destellos.push({x,y,r:rad,grupo,fase:tonoRopa*6.28});
         const sector=Math.floor(((Math.atan2(y/B,x/A)+Math.PI)/(Math.PI*2))*8)%8;
         // Muestreo sólo de espectadores reales en los dos primeros niveles.
         if(q<6.8&&rnd()<.035&&puntosBengalas[sector].length<16)
@@ -361,7 +363,8 @@ function estadioSala(N, BASE) {
         g.fillStyle="#11171d";g.beginPath();g.ellipse(x+.18*rad,y+.35*rad,rad*1.17,rad*.99,0,0,Math.PI*2);g.fill();
         hg.fillStyle="#151a22";hg.beginPath();hg.ellipse(x,y+rad*.22,rad*1.09,rad*.86,0,0,Math.PI*2);hg.fill();
         hg.fillStyle=color;hg.beginPath();hg.arc(x,y-rad*.10,rad*.92,0,Math.PI*2);hg.fill();
-        hg.fillStyle="rgba(245,238,216,.20)";hg.beginPath();hg.arc(x-rad*.26,y-rad*.29,rad*.43,0,Math.PI*2);hg.fill();
+        hg.strokeStyle="rgba(8,13,20,.82)";hg.lineWidth=rad*.20;hg.stroke();
+        hg.fillStyle="rgba(245,238,216,.26)";hg.beginPath();hg.arc(x-rad*.26,y-rad*.29,rad*.43,0,Math.PI*2);hg.fill();
       }
     }
     // Banderas de diseño T3A, no carteles de otros clientes. Formas con pliegues y sombras pintadas.
@@ -584,7 +587,7 @@ function estadioSala(N, BASE) {
       c.scale(f.width/(2*A),f.height/(2*B));c.translate(A,B);
       c.save();c.beginPath();c.rect(-A,-B,2*A,2*B);c.rect(-X,-Y,2*X,2*Y);c.clip("evenodd");
       for(let i=0;i<grupos.length;i++){
-        const salto=mover?u*.24*Math.pow(Math.max(0,Math.sin(fase+i*1.9)),1.45):0;
+        const salto=mover?u*.14*Math.pow(Math.max(0,Math.sin(fase+i*1.9)),1.45):0;
         c.drawImage(grupos[i].lienzo,-A,-B-salto,2*A,2*B);
       }
       for(const p of banderas){
@@ -604,13 +607,15 @@ function estadioSala(N, BASE) {
       c.drawImage(b,0,0,128,128);c.globalAlpha=.87;c.drawImage(brillos[2],57,57,14,14);
       return f;
     });
+    const aro=crearLienzo();aro.width=aro.height=48;const ac=aro.getContext("2d");
+    ac.beginPath();ac.arc(24,24,17,0,Math.PI*2);ac.strokeStyle="#fff9ed";ac.lineWidth=4;ac.stroke();
     const humos=[humo];
     for(const rgb of ["246,193,169","220,231,245"]){
       const f=crearLienzo();f.width=f.height=128;const c=f.getContext("2d");
       for(let i=0;i<15;i++){
         const x=64+(rnd()-.5)*48,y=64+(rnd()-.5)*48,r=17+rnd()*25;
         const q=c.createRadialGradient(x,y,0,x,y,r);
-        q.addColorStop(0,"rgba("+rgb+",.29)");q.addColorStop(.55,"rgba("+rgb+",.12)");q.addColorStop(1,"rgba("+rgb+",0)");
+        q.addColorStop(0,"rgba("+rgb+",.40)");q.addColorStop(.55,"rgba("+rgb+",.17)");q.addColorStop(1,"rgba("+rgb+",0)");
         c.fillStyle=q;c.fillRect(x-r,y-r,2*r,2*r);
       }humos.push(f);
     }
@@ -620,6 +625,7 @@ function estadioSala(N, BASE) {
         const ang=i*2.399,fz=(fase+i%3)/6,r=9+fz*42,x=64+Math.cos(ang)*r,y=64+Math.sin(ang)*r;
         c.globalAlpha=.85*(1-fz*.6);c.strokeStyle=i%3?"#ffe4a3":"#fff9e7";c.lineWidth=1.5;
         c.beginPath();c.moveTo(x,y);c.lineTo(x+Math.cos(ang)*5,y+Math.sin(ang)*5);c.stroke();
+        c.fillStyle="#fff9e8";c.beginPath();c.arc(x,y,i%3===0?2.1:1.1,0,Math.PI*2);c.fill();
       }return f;
     });
     const fuegos=Array.from({length:8},(_,fase)=>{
@@ -631,11 +637,11 @@ function estadioSala(N, BASE) {
         c.lineWidth=i%4===0?2.5:1.65;c.beginPath();c.moveTo(x,y);c.lineTo(x-Math.cos(ang)*(5+vida*12),y-Math.sin(ang)*(5+vida*12));c.stroke();
       }return f;
     });
-    return {l:reposo,cuadros,claveVisual:m.claveVisual,banderasTotal:banderas.length,A,B,u,X,Y,E,F,ext,ciudad,fuegos,estilo,calidad,compacta,arquitectura:monumental?"monumental":anular?"anillo":cubierto?"pabellon":"cuatro-tribunas",niveles:niveles.length,luces:luces.slice(0,26),brillos,bengalas,humos,chispas,grupos:grupos.length,totalHinchas,lanzadores};
+    return {l:reposo,cuadros,claveVisual:m.claveVisual,banderasTotal:banderas.length,A,B,u,X,Y,E,F,ext,ciudad,fuegos,estilo,calidad,compacta,arquitectura:monumental?"monumental":anular?"anillo":cubierto?"pabellon":"cuatro-tribunas",niveles:niveles.length,luces:luces.slice(0,26),brillos,bengalas,humos,chispas,aro,destellos,finFondo,grupos:grupos.length,totalHinchas,lanzadores};
   }
   let arenaPendiente=null, workerArena=null, workerNo=false, esperaArena=null;
   const vallasCache=new Map();
-  function liberarArena(a){try{a?.l?.close?.();for(const b of [...(a?.brillos||[]),...(a?.bengalas||[]),...(a?.humos||[]),...(a?.chispas||[]),...(a?.fuegos||[]),...(a?.cuadros||[])])b.close?.();a?.ext?.close?.();}catch{}}
+  function liberarArena(a){try{a?.l?.close?.();for(const b of [...(a?.brillos||[]),...(a?.bengalas||[]),...(a?.humos||[]),...(a?.chispas||[]),...(a?.fuegos||[]),...(a?.cuadros||[])])b.close?.();a?.ext?.close?.();a?.aro?.close?.();}catch{}}
   function instalarArena(a){liberarArena(arena);arena=a;fxArena=null;vallasCache.clear();}
   function prepararArena(m){
     if(arena?.X===m.X&&arena?.Y===m.Y&&arena.estilo===m.estilo&&arena.calidad===m.calidad&&arena.compacta===m.compacta&&arena.ciudad===m.ciudad&&arena.claveVisual===m.claveVisual){
@@ -646,7 +652,7 @@ function estadioSala(N, BASE) {
     if(arenaPendiente===clave||workerNo||typeof Worker==="undefined"||typeof OffscreenCanvas==="undefined")return;
     try{
       workerArena?.terminate();clearTimeout(esperaArena);arenaPendiente=clave;
-      const fuente="const armar="+armarArena.toString()+";self.onmessage=e=>{const a=armar(e.data,()=>new OffscreenCanvas(1,1));a.l=a.l.transferToImageBitmap();a.brillos=a.brillos.map(b=>b.transferToImageBitmap());a.bengalas=a.bengalas.map(b=>b.transferToImageBitmap());a.humos=a.humos.map(b=>b.transferToImageBitmap());a.chispas=a.chispas.map(b=>b.transferToImageBitmap());a.fuegos=a.fuegos.map(b=>b.transferToImageBitmap());a.ext=a.ext.transferToImageBitmap();a.cuadros=a.cuadros.map(b=>b.transferToImageBitmap());self.postMessage(a,[a.l,...a.brillos,...a.bengalas,...a.humos,...a.chispas,...a.fuegos,a.ext,...a.cuadros]);};";
+      const fuente="const armar="+armarArena.toString()+";self.onmessage=e=>{const a=armar(e.data,()=>new OffscreenCanvas(1,1));a.l=a.l.transferToImageBitmap();a.brillos=a.brillos.map(b=>b.transferToImageBitmap());a.bengalas=a.bengalas.map(b=>b.transferToImageBitmap());a.humos=a.humos.map(b=>b.transferToImageBitmap());a.chispas=a.chispas.map(b=>b.transferToImageBitmap());a.fuegos=a.fuegos.map(b=>b.transferToImageBitmap());a.ext=a.ext.transferToImageBitmap();a.aro=a.aro.transferToImageBitmap();a.cuadros=a.cuadros.map(b=>b.transferToImageBitmap());self.postMessage(a,[a.l,...a.brillos,...a.bengalas,...a.humos,...a.chispas,...a.fuegos,a.ext,a.aro,...a.cuadros]);};";
       const url=URL.createObjectURL(new Blob([fuente],{type:"text/javascript"}));
       try{workerArena=new Worker(url);}finally{URL.revokeObjectURL(url);}
       const w=workerArena;
@@ -684,7 +690,7 @@ function estadioSala(N, BASE) {
   function prepararEfectos(a,anim,t,festeja){
     const tick=Math.floor(t/33),celebra=!!(festeja&&aj.festejosTribuna&&aj.pirotecnia&&!anim.reducido),evento=anim.entrada?anim.tiempo:celebra?t-gol:-1;
     if(cacheEfectos?.a===a&&cacheEfectos.tick===tick&&cacheEfectos.aj===aj&&cacheEfectos.reducido===anim.reducido&&cacheEfectos.evento===(evento>=0))return cacheEfectos;
-    const {u,luces,lanzadores,brillos,bengalas,humos,chispas,fuegos}=a;
+    const {u,luces,lanzadores,brillos,bengalas,humos,chispas,fuegos,destellos,aro}=a;
     const alta=aj.intensidadTribuna==="intensa",baja=aj.intensidadTribuna==="suave", limite=alta?48:baja?18:34;
     const lista=[],grupos=[[],[],[],[]],stats={luces:0,bengalas:0,humo:0,chispas:0,total:0};
     const add=(orden,tipo,img,x,y,r,alpha)=>{
@@ -697,6 +703,15 @@ function estadioSala(N, BASE) {
       const r=u*(evento>=0?1.35:1.05)*p.escala;
       add(1,"luces",brillos[p.tono],p.x,p.y,r,.22+fase*.34);
     }
+    if(aj.lucesTribuna&&!anim.reducido&&anim.mover&&destellos?.length){
+      const n=Math.min(destellos.length,alta?8:baja?2:5);
+      for(let i=0;i<n;i++){
+        const p=destellos[(i+Math.floor(t/1000)*3)%destellos.length];
+        const salto=u*.14*Math.pow(Math.max(0,Math.sin(anim.fase+p.grupo*1.9)),1.45);
+        const pulso=Math.pow(Math.sin(Math.PI*(t%1000)/1000),2);
+        add(1,"luces",aro,p.x,p.y-salto-p.r*.10,p.r*1.47,pulso*.92);
+      }
+    }
     if(!anim.reducido&&(aj.bengalasTribuna||aj.humoTribuna)){
       const fuerza=evento>=0?Math.max(0,Math.min(1,evento/450,( (anim.entrada?5500:4500)-evento)/1000)):1;
       for(const p of lanzadores){
@@ -705,12 +720,12 @@ function estadioSala(N, BASE) {
         if(act<.035)continue;
         const tono=aj.colorBengalas==="roja"?0:aj.colorBengalas==="blanca"?2:p.tono;
         const nx=p.x/a.A,ny=p.y/a.B,norma=Math.hypot(nx,ny)||1;
-        const salto=anim.mover?u*.24*Math.pow(Math.max(0,Math.sin(anim.fase+p.grupo*1.9)),1.45):0;
+        const salto=anim.mover?u*.14*Math.pow(Math.max(0,Math.sin(anim.fase+p.grupo*1.9)),1.45):0;
         const x=p.x,y=p.y-salto,r=u*((evento>=0?2.15:1.7)+.14*Math.sin(t/380+p.fase));
         if(aj.bengalasTribuna)add(2,"bengalas",bengalas[tono],x,y,r,act*.98);
         if(aj.humoTribuna){
           const vida=(t/4200+p.fase)%1,dist=u*(.45+vida*2.5),sx=x+nx/norma*dist+Math.sin(t/1300+p.fase)*u*.35,sy=y+ny/norma*dist;
-          const granEntrada=a.estilo==="monumental"&&anim.entrada;
+          const granEntrada=anim.entrada&&!baja;
           add(0,"humo",humos[granEntrada?2:tono===0?1:tono===2?2:0],sx,sy,u*((granEntrada?4.0:evento>=0?2.5:1.55)+vida*2.1),act*Math.sin(vida*Math.PI)*(evento>=0?1:.60));
           if(granEntrada&&Math.abs(p.x)>a.X&&p.orden===0)
             add(0,"humo",humos[2],x+nx/norma*u*2.4,y+ny/norma*u*2.4,u*3.7,act*.62);
@@ -719,19 +734,17 @@ function estadioSala(N, BASE) {
           add(3,"chispas",chispas[Math.floor((t+p.retardo)/115)%chispas.length],x,y,u*1.6,act);
       }
     }
-    if(a.estilo==="monumental"&&anim.entrada&&aj.humoTribuna&&!baja){
-      const intensidad=Math.max(0,Math.min(1,evento/850,(5500-evento)/1350));
-      for(const lado of [-1,1])for(let i=0;i<3;i++){
-        const fase=(evento/2800+i*.19)%1,x=lado*(a.X+u*(2.2+fase*2.8)),y=(i-1)*a.Y*.62;
-        grupos[0].unshift({tipo:"humo",img:humos[2],x,y,r:u*(3.8+fase*2.0),alpha:intensidad*.9});
-      }
-    }
-    if(a.estilo==="monumental"&&anim.entrada&&aj.chispasTribuna&&!baja){
-      // Fuentes en los fondos, con intensidades suaves y sin invadir la cancha.
-      const vida=Math.max(0,Math.min(1,evento/600,(5500-evento)/1000));
-      for(const lado of [-1,1])for(let i=0;i<3;i++){
-        const x=lado*(a.X+u*1.2),y=(i-1)*a.Y*.65;
-        add(3,"chispas",chispas[Math.floor((t+i*97)/115)%chispas.length],x,y,u*2.4,vida*.9);
+    // Recibimiento de los dos fondos, con nubes blancas y fuentes cálidas.
+    // Se limita al espacio de las gradas y existe sólo con público presente.
+    if(anim.entrada&&a.totalHinchas>0&&!baja){
+      const intensidad=Math.max(0,Math.min(1,evento/750,(5500-evento)/1400));
+      const profundidad=Math.min(4.8,a.finFondo*.60);
+      for(const lado of [-1,1])for(let i=0;i<4;i++){
+        const fase=(evento/4200+i*.23)%1,x=lado*(a.X+u*(1.25+profundidad*fase)),y=(i-1.5)*a.Y*.47;
+        if(aj.humoTribuna)grupos[0].unshift({tipo:"humo",img:humos[2],x,y,r:u*(3.35+profundidad*.40+fase*.9),alpha:intensidad*(.72+.25*Math.sin(fase*Math.PI))});
+        const fuenteX=lado*(a.X+u*1.18);
+        if(aj.bengalasTribuna)grupos[2].unshift({tipo:"bengalas",img:bengalas[aj.colorBengalas==="roja"?0:aj.colorBengalas==="blanca"?2:1],x:fuenteX,y,r:u*1.48,alpha:intensidad*.94});
+        if(aj.chispasTribuna)grupos[3].unshift({tipo:"chispas",img:chispas[Math.floor((t+i*97)/115)%chispas.length],x:fuenteX+lado*u*.55,y,r:u*2.15,alpha:intensidad*.95});
       }
     }
     // Fuegos de los hinchas: ráfagas escalonadas, nunca sobre el juego. Los sprites se generan una vez.
@@ -748,7 +761,7 @@ function estadioSala(N, BASE) {
     }
     // Reservar la prioridad a las bengalas y al humo, y bajar focos si se llega al techo.
     let quedan=limite;
-    if(a.estilo==="monumental"){
+    if(a.estilo==="monumental"||anim.entrada&&!baja){
       const cupos=[Math.floor(limite*.35),Math.floor(limite*.12),Math.floor(limite*.34),Math.floor(limite*.19)];
       const originales=grupos.map(g=>g.slice());
       // Repartir el presupuesto de cada tipo entre ambos fondos y las gradas.

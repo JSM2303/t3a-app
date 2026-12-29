@@ -4,7 +4,7 @@ function presentacionSala(N,reconocerVictoria) {
   "use strict";
   if (window.__TP) return;
   let aj = {}, estadio = null, medidas = null, principal = null, marcador = null, partida = null, victoria = false, gol = -Infinity, equipoGol = null, impactoY = null;
-  let ultimoDibujo = null, ultimoPartido=-Infinity, edadReplay=null, ladoReplay=0;
+  let ultimoDibujo = null, ultimoPartido=-Infinity, edadReplay=null, ladoImpacto=0, fuerzaImpacto=1, muestraBola=null, velocidadBola=0;
   let desactivada = false, texturaSombra = null, texturaRelieve = null;
   const texto = new WeakMap();
   const originalTexto = CanvasRenderingContext2D.prototype.fillText, originalImagen = CanvasRenderingContext2D.prototype.drawImage;
@@ -55,14 +55,17 @@ function presentacionSala(N,reconocerVictoria) {
     }catch{}
     return originalImagen.call(this, imagen, ...resto);
   };
-  function marcarGol(eq, punto) {
+  function marcarGol(eq, punto, velocidad, lado) {
     const ahora=performance.now();
     // El marcador y la capa de la interfaz pueden notificar el mismo gol.
     if(eq===equipoGol&&ahora-gol<450){
       if(Number.isFinite(punto)) impactoY=punto;
+      if(Number.isFinite(velocidad))fuerzaImpacto=acotar(.72+velocidad*.065,.72,1.55);
+      if(lado===1||lado===-1)ladoImpacto=lado;
       return;
     }
     gol=ahora; equipoGol=eq; impactoY=Number.isFinite(punto)?punto:null;
+    fuerzaImpacto=Number.isFinite(velocidad)?acotar(.72+velocidad*.065,.72,1.55):1;ladoImpacto=lado===1||lado===-1?lado:0;
   }
   // En HBR2 la onda depende del fotograma grabado, no del tiempo de pared.
   // Así queda congelada al pausar y se reconstruye al buscar un gol.
@@ -71,11 +74,16 @@ function presentacionSala(N,reconocerVictoria) {
     edadReplay=impacto&&Number.isFinite(edad)?edad:Infinity;
     equipoGol=impacto?.equipo??null;
     impactoY=Number.isFinite(impacto?.y)?impacto.y:null;
-    ladoReplay=impacto?.lado===1||impacto?.lado===-1?impacto.lado:0;
+    ladoImpacto=impacto?.lado===1||impacto?.lado===-1?impacto.lado:0;
+    fuerzaImpacto=Number.isFinite(impacto?.velocidad)?acotar(.72+impacto.velocidad*.065,.72,1.55):1;
   }
   function ondaRed(a,t){
-    const signo=Math.sign(a.x),recibe=ladoReplay?signo===ladoReplay:equipoGol==="rojo"?signo>0:equipoGol==="azul"?signo<0:false;
-    return recibe&&t>=0&&t<1200?a.prof*.39*Math.sin(t/82)*Math.exp(-t/520):0;
+    const signo=Math.sign(a.x),recibe=ladoImpacto?signo===ladoImpacto:equipoGol==="rojo"?signo>0:equipoGol==="azul"?signo<0:false;
+    if(!recibe||t<0||t>=1450)return 0;
+    // Ataque rápido, retroceso elástico amortiguado y cola que desaparece sin salto.
+    const ataque=1-Math.exp(-t/27),amortigua=Math.exp(-t/350),cola=Math.min(1,(1450-t)/160);
+    const onda=a.prof*.52*fuerzaImpacto*ataque*Math.cos(t/105)*amortigua*cola;
+    return Math.abs(onda)>.012?onda:0;
   }
   // Atribución local: observamos contactos y patadas de todos los jugadores,
   // independientemente del bot o de la opción «último toque» del HUD.
@@ -128,12 +136,21 @@ function presentacionSala(N,reconocerVictoria) {
     const d=h.dato, a=avatar(d.autor,d.equipoAutor,true,d.id);
     return {listo:true,...d,imagen:a?.imagen||null};
   }
+  function medirBola(j,t){
+    if(!aj.redT3A)return;
+    const p=j[N.fisica]?.[N.discos]?.[0]?.[N.pos];if(!p||!Number.isFinite(p.x+p.y))return;
+    if(!muestraBola){muestraBola={x:p.x,y:p.y,t};return;}
+    const dt=t-muestraBola.t;if(dt<12)return;
+    const distancia=Math.hypot(p.x-muestraBola.x,p.y-muestraBola.y);
+    if(dt<120&&distancia<100)velocidadBola=distancia*16.6667/dt;else velocidadBola=0;
+    muestraBola.x=p.x;muestraBola.y=p.y;muestraBola.t=t;
+  }
   function observar(s) {
     const j = s[N.juego];
-    if (!j) { window.__TE?.observar(s,null,0);if(partida||medidas||ultimoDibujo){partida=null;medidas=null;ultimoDibujo=null;reiniciarContacto();reiniciarPisadas();}return; }
+    if (!j) { window.__TE?.observar(s,null,0);if(partida||medidas||ultimoDibujo){partida=null;medidas=null;ultimoDibujo=null;reiniciarContacto();reiniciarPisadas();muestraBola=null;velocidadBola=0;ladoImpacto=0;}return; }
     preparar(s);
     if (!partida) { partida = true; victoria = false; marcador = null; gol = -Infinity; reiniciarContacto(); }
-    const t=performance.now();ultimoPartido=t;
+    const t=performance.now();ultimoPartido=t;medirBola(j,t);
     muestrearPisadas(s,j,t);
     let rojo=Number(j[N.golesRojo]),azul=Number(j[N.golesAzul]);
     // Si una actualización del cliente cambia los nombres internos del marcador,
@@ -152,7 +169,7 @@ function presentacionSala(N,reconocerVictoria) {
       if (m.rojo < marcador.rojo || m.azul < marcador.azul) { victoria = false; gol = -Infinity; reiniciarContacto(); }
       else {
         const eq=m.rojo===marcador.rojo+1&&m.azul===marcador.azul?"rojo":m.azul===marcador.azul+1&&m.rojo===marcador.rojo?"azul":null;
-        if(eq){guardarGolLocal(m,eq,t);marcarGol(eq,j[N.fisica]?.[N.discos]?.[0]?.[N.pos]?.y);}
+        if(eq){guardarGolLocal(m,eq,t);const p=j[N.fisica]?.[N.discos]?.[0]?.[N.pos],lado=Math.abs(p?.x||0)>(medidas?.X||Infinity)*.55?Math.sign(p.x):0;marcarGol(eq,p?.y,velocidadBola,lado);}
         else {contacto=null;bloqueadoHasta=t+750;}
       }
     }
@@ -166,9 +183,9 @@ function presentacionSala(N,reconocerVictoria) {
     if (e === estadio && medidas) return medidas;
     const X = Number(e[N.limiteX]), Y = Number(e[N.limiteY]);
     if (!(X > 0 && Y > 0)) return null;
-    let arcos = [], ancho = X, alto = Y;
+    let arcos = [], ancho = X, alto = Y, mapa=null;
     if (N.exportar || N.mapaLocal) try {
-      const mapa = N.mapaLocal ? N.mapaLocal(e) : JSON.parse(e[N.exportar]());
+      mapa = N.mapaLocal ? N.mapaLocal(e) : JSON.parse(e[N.exportar]());
       if (mapa.bg?.width > 0 && mapa.bg?.height > 0) { ancho = Math.min(X, mapa.bg.width); alto = Math.min(Y, mapa.bg.height); }
       arcos = (mapa.goals || []).filter(g => Array.isArray(g.p0) && Array.isArray(g.p1) && Math.abs(g.p0[0]-g.p1[0]) < 3 && Math.abs(g.p0[0]) > X*.55 && Math.abs(g.p0[1]-g.p1[1]) > 12)
         .map(g => ({ x:(g.p0[0]+g.p1[0])/2, y0:Math.min(g.p0[1],g.p1[1]), y1:Math.max(g.p0[1],g.p1[1]) }));
@@ -185,14 +202,38 @@ function presentacionSala(N,reconocerVictoria) {
       }
       if (arcos.length !== 2 || Math.abs(arcos[0].x+arcos[1].x)>4 || Math.abs(arcos[0].y0-arcos[1].y0)>4) arcos=[];
     }
+    // Detectar el fondo real de la portería en la geometría del mapa.
+    // Las medidas de los arcos futsal varían; no asumir una profundidad por proporción.
+    const segmentos=[];
+    for(const seg of mapa?.segments||[]){
+      const p=mapa.vertexes?.[seg.v0],q=mapa.vertexes?.[seg.v1];
+      if(p&&q)segmentos.push([p,q]);
+    }
+    if(N.segmentos&&N.segDe&&N.segA&&N.segPos)for(const seg of e[N.segmentos]||[]){
+      const p=seg[N.segDe]?.[N.segPos],q=seg[N.segA]?.[N.segPos];if(p&&q)segmentos.push([p,q]);
+    }
     for (const a of arcos) {
       const buscar=y=>postes.filter(p=>Math.abs(p.x-a.x)<18&&Math.abs(p.y-y)<=10)
         .sort((p,q)=>Math.hypot(p.x-a.x,p.y-y)-Math.hypot(q.x-a.x,q.y-y))[0];
       const p=buscar(a.y0),q=buscar(a.y1);
       if(p&&q&&Math.abs(p.x-q.x)<=4){a.x=(p.x+q.x)/2;a.y0=p.y;a.y1=q.y;}
       else if(p)a.x=p.x;
+      const tono=p?.color??q?.color;
+      const hex=typeof tono==="number"&&tono>=0?"#"+(tono&0xffffff).toString(16).padStart(6,"0"):typeof tono==="string"&&/^#?[a-f0-9]{1,6}$/i.test(tono)?"#"+tono.replace("#","").padStart(6,"0"):null;
+      a.tono=hex||"#d9e0e5";
       a.prof=acotar(Math.abs(a.y1-a.y0)*.19,12,60);
       a.prof=Math.min(a.prof, Math.max(10,X-Math.abs(a.x)));
+      const h=a.y1-a.y0,sg=Math.sign(a.x);
+      let fondo=Infinity;
+      for(const [p,q] of segmentos){
+        if(!Number.isFinite(p.x+p.y+q.x+q.y))continue;
+        const d=((p.x+q.x)/2-a.x)*sg;
+        if(d<8||d>Math.min(150,h*.85)||Math.abs(p.x-q.x)>3)continue;
+        if(Math.abs(Math.min(p.y,q.y)-a.y0)>Math.max(6,h*.13)||Math.abs(Math.max(p.y,q.y)-a.y1)>Math.max(6,h*.13))continue;
+        fondo=Math.min(fondo,Math.max((p.x-a.x)*sg,(q.x-a.x)*sg));
+      }
+      if(Number.isFinite(fondo))a.prof=fondo;
+
     }
     estadio=e; medidas={X,Y,ancho,alto,arcos}; return medidas;
   }
@@ -229,76 +270,179 @@ function presentacionSala(N,reconocerVictoria) {
     try {const m=geometria(s); for(const a of m?.arcos||[])red(c,a,0);}
     catch(e){console.warn("T3A: red de repetición",e);}
   }
-  // Marco frontal metálico ligeramente por detrás de los discos de los postes.
-  // No toca el tamaño, el color ni las colisiones de los postes reales del mapa.
+  // Arco T3A 3D: tubo pintado, luz rasante, panel textil tejido en rombos y
+  // anclajes traseros. La malla y el marco son exclusivamente decorativos.
   function marcoPostes(c,a){
-    const h=a.y1-a.y0,signo=Math.sign(a.x),ret=acotar(h*.025,2.2,5),x=a.x+signo*ret;
-    const ancho=acotar(h*.023,2.1,4.2);
+    const h=a.y1-a.y0,sg=Math.sign(a.x),ret=acotar(h*.026,2.5,6),x=a.x+sg*ret;
+    const ancho=acotar(h*.036,3.2,7.5),d=a.prof,tras=a.x+sg*d;
     c.save();c.lineCap="round";c.lineJoin="round";
+    // Tensores en las esquinas: el centro del fondo queda libre para que
+    // la malla pueda abombarse sin cruzar una barra rígida.
+    const ext=acotar(d*.20,2,9),vertical=acotar(h*.045,3,9);
+    c.beginPath();
+    c.moveTo(tras,a.y0+h*.035);c.lineTo(tras+sg*ext,a.y0-vertical);
+    c.moveTo(tras,a.y1-h*.035);c.lineTo(tras+sg*ext,a.y1+vertical);
+    c.strokeStyle="rgba(12,18,23,.58)";c.lineWidth=ancho*.38;c.stroke();
+    c.strokeStyle="rgba(216,227,232,.87)";c.lineWidth=ancho*.15;c.stroke();
+    c.beginPath();
+    for(const lado of [-1,1]){
+      const y=lado<0?a.y0-vertical:a.y1+vertical,px=tras+sg*ext;
+      c.moveTo(px-sg*ext*.45,y+lado*vertical*.3);c.lineTo(px+sg*ext*.42,y-lado*vertical*.3);
+    }
+    c.strokeStyle="#252b32";c.lineWidth=ancho*.6;c.stroke();
     c.beginPath();c.moveTo(a.x,a.y0);c.lineTo(x,a.y0);c.lineTo(x,a.y1);c.lineTo(a.x,a.y1);
-    c.strokeStyle="rgba(115,125,135,.65)";c.lineWidth=ancho+1.2;c.stroke();
-    c.strokeStyle="#f4f5f2";c.lineWidth=ancho;c.stroke();
+    // Sombra y cilindro (si el contexto no soporta gradientes, conserva trazo sólido).
+    c.strokeStyle="rgba(14,20,29,.65)";c.lineWidth=ancho+2;c.stroke();
+    let pintura="#f4f5f2";
+    if(typeof c.createLinearGradient==="function"){
+      const grad=c.createLinearGradient(x-ancho*.6,a.y0,x+ancho*.6,a.y0);
+      grad.addColorStop(0,"#222a35");grad.addColorStop(.17,a.tono);grad.addColorStop(.43,"#f7f8fa");grad.addColorStop(.57,a.tono);grad.addColorStop(1,"#303742");
+      pintura=grad;
+    }
+    c.strokeStyle=pintura;c.lineWidth=ancho;c.stroke();
     c.restore();
   }
-  // Malla anclada en las cuatro esquinas, con profundidad y deformación local del tejido.
-  function redOriginal(c,a,onda) {
-    const signo=Math.sign(a.x), x=a.x, y0=a.y0,y1=a.y1, h=y1-y0, d=a.prof;
-    const foco=acotar(impactoY===null?.5:(impactoY-y0)/h,.12,.88);
+  // Cache paramétrico: las cuerdas diagonales son independientes de posición,
+  // color, fase de golpe y resolución. No se vuelven a calcular por cuadro.
+  const topologiaRed=new WeakMap(),redesBitmap=new WeakMap();
+  function topologia(a){
+    let t=topologiaRed.get(a);if(t)return t;
+    const h=a.y1-a.y0,d=a.prof,separacion=acotar(h/22,4.8,11),paso=separacion/h,pend=d/h;
+    const cuerdas=[];
+    for(const signo of [-1,1]){
+      // v=origen+signo*pend*u, intersección exacta con rectángulo unitario.
+      const p=signo*pend;
+      for(let k=Math.floor(-pend/paso)-1;k<=Math.ceil((1+pend)/paso)+1;k++){
+        const b=k*paso,lo=Math.max(0,Math.min(-b/p,(1-b)/p)),hi=Math.min(1,Math.max(-b/p,(1-b)/p));
+        if(hi-lo<.025)continue;
+        const n=Math.max(3,Math.min(12,Math.ceil((hi-lo)*d/4)));
+        const nodos=[];
+        for(let i=0;i<=n;i++){const u=lo+(hi-lo)*i/n;nodos.push([u,acotar(b+p*u,0,1)]);}
+        cuerdas.push(nodos);
+      }
+    }
+    t={cuerdas,finura:acotar(h/195,.55,1.3)};topologiaRed.set(a,t);return t;
+  }
+  // Contacto puramente visual: el tejido responde al disco real, nunca al revés.
+  // El radio entero debe caber en el saco, incluso con el balón detenido.
+  let tejidoEnBalon=null;
+  function presionRed(a,b,onda){
+    const p=b?.[N.pos],r=b?.[N.radio],h=a.y1-a.y0,sg=Math.sign(a.x);
+    if(!p||!(r>0)||!Number.isFinite(p.x+p.y+r))return null;
+    const d=(p.x-a.x)*sg;
+    // No deformar por jugadores, tiros delante del arco o balones que pasaron por fuera.
+    if(d<r*.55||d>a.prof+Math.max(r*3,h*.40)||p.y<a.y0-r*.5||p.y>a.y1+r*.5)return null;
+    const margen=1.4,tras=d+r+margen,arriba=Math.max(0,a.y0-p.y+r+margen),abajo=Math.max(0,p.y+r+margen-a.y1);
+    if(tras<=a.prof+Math.min(0,onda)&&!arriba&&!abajo)return null;
+    return {d,r,y:p.y,tras,arriba,abajo};
+  }
+  function redOriginal(c,a,onda,edad=0,presion=null){
+    const sg=Math.sign(a.x),x=a.x,h=a.y1-a.y0,d=a.prof,y0=a.y0,t=topologia(a),ret=acotar(h*.026,2.5,6);
+    const foco=acotar(impactoY===null?.5:(impactoY-y0)/h,.08,.92);
+    const sigma=.12+Math.min(.23,Math.max(0,edad)/1550*.25),s2=sigma*sigma;
+    // Cada cuerda está fija en ambos extremos de la boca, y su deformación
+    // aumenta hacia el fondo. La onda se ensancha al disipar el impacto.
     const punto=(u,v)=>{
-      const fuerza=Math.exp(-Math.pow((v-foco)/.24,2))*Math.sin(Math.PI*v)*u*u;
-      return {x:x+signo*(d*u+onda*fuerza),y:y0+h*v+(h*(.5-v)*.07*u)};
+      const borde=Math.sin(Math.PI*v),dist=v-foco;
+      const deformacion=onda*Math.exp(-dist*dist/(2*s2))*borde*u*u;
+      const tension=onda*.11*Math.sin(dist*9)*Math.exp(-dist*dist/(3*s2))*borde*u*u;
+      let ancho=d+deformacion;
+      let yy=y0+h*v+tension;
+      if(presion){
+        // Meseta que cubre todo el disco y margen de muestreo de los hilos;
+        // transición suave hacia las zonas ancladas. La onda negativa no puede
+        // atravesar la pelota, tampoco si ésta permanece inmóvil contra la red.
+        const distancia=Math.abs(y0+h*v-presion.y);
+        const radio=presion.r+Math.max(2,h/18);
+        const caida=acotar((distancia-radio)/Math.max(presion.r*2,h*.16),0,1);
+        const peso=1-caida*caida*(3-2*caida);
+        // Compensar primero la onda del tejido y después aplicar la presión.
+        const base=d+onda*Math.exp(-dist*dist/(2*s2))*borde;
+        const extra=Math.max(0,presion.tras-base)*peso;
+        ancho+=extra*u*u;
+        const tramo=acotar((presion.d-presion.r-ret)/Math.max(1,d-ret),.08,.65);
+        const avance=acotar(u/tramo,0,1),sujecion=avance*avance*(3-2*avance);
+        yy+=sujecion*(presion.abajo*v*v-presion.arriba*(1-v)*(1-v));
+      }
+      return {x:x+sg*(ret+(d-ret)*u+ancho-d),y:yy};
     };
-    const ir=(p)=>c.moveTo(p.x,p.y), linea=(p)=>c.lineTo(p.x,p.y);
-    const contorno=()=>{c.beginPath();ir(punto(0,0));for(let i=0;i<=12;i++)linea(punto(1,i/12));linea(punto(0,1));c.closePath();};
-    c.save();
-    // Fondo sutil únicamente dentro de la red: el resto del mapa queda intocado.
-    contorno();c.fillStyle="rgba(7,12,16,.12)";c.fill();
-    const columnas=acotar(Math.round(d/5),5,9), filas=acotar(Math.round(h/10),10,24);
-    c.lineWidth=acotar(h/125,.65,1.9);c.lineJoin="round";c.lineCap="round";
-    // Hilos horizontales y verticales, con un leve brillo y una sombra propia.
+    const ir=(p)=>c.moveTo(p.x,p.y),linea=p=>c.lineTo(p.x,p.y);
+    const bordeTejido=()=>{ir(punto(0,0));for(let i=1;i<=12;i++)linea(punto(i/12,0));for(let i=1;i<=40;i++)linea(punto(1,i/40));for(let i=11;i>=0;i--)linea(punto(i/12,1));};
+    const contorno=()=>{c.beginPath();bordeTejido();c.closePath();};
+    c.save();c.lineCap="round";c.lineJoin="round";
+    // Sombra de la bolsa sobre el suelo: comienza suave junto a los postes
+    // y se concentra hacia el fondo. El contorno elástico la recorta, por
+    // lo que la sombra también acompaña el impacto sin invadir la cancha.
+    contorno();
+    let sombraInterior="rgba(10,16,23,.28)";
+    if(typeof c.createLinearGradient==="function"){
+      const fondo=x+sg*Math.max(d,presion?.tras||0,d+Math.max(0,onda)*.55);
+      const g=c.createLinearGradient(x+sg*ret,y0,fondo,y0);
+      g.addColorStop(0,"rgba(8,13,20,.07)");
+      g.addColorStop(.28,"rgba(8,13,20,.22)");
+      g.addColorStop(.73,"rgba(8,13,20,.36)");
+      g.addColorStop(1,"rgba(5,9,15,.49)");
+      sombraInterior=g;
+    }
+    c.fillStyle=sombraInterior;c.fill();
+    // Penumbra transversal de los laterales, suave y limitada a la misma malla.
+    if(typeof c.createLinearGradient==="function"){
+      const lados=c.createLinearGradient(x,y0,x,y0+h);
+      lados.addColorStop(0,"rgba(7,11,17,.23)");lados.addColorStop(.13,"rgba(7,11,17,0)");
+      lados.addColorStop(.87,"rgba(7,11,17,0)");lados.addColorStop(1,"rgba(7,11,17,.23)");
+      c.fillStyle=lados;c.fill();
+    }
+    // Dos faldones estrechos en los extremos simulan la profundidad lateral.
+    const faldon=acotar(h*.023,2.2,5);
+    for(const lado of [-1,1]){
+      const v=lado<0?0:1,p=punto(0,v),q=punto(1,v),r={x:q.x,y:q.y+lado*faldon};
+      c.beginPath();ir(p);linea(q);linea(r);c.closePath();
+      c.fillStyle="rgba(23,32,41,.32)";c.fill();
+      c.strokeStyle="rgba(215,225,232,.55)";c.lineWidth=t.finura*.62;
+      c.beginPath();ir(p);linea(r);
+      for(let i=1;i<6;i++){const u=i/6;ir(punto(u,v));linea({x:p.x+(r.x-p.x)*Math.min(1,u+.13),y:p.y+(r.y-p.y)*Math.min(1,u+.13)});}
+      c.stroke();
+    }
+    // Hilos en rombos: dos familias diagonales, sombras y reflejos agrupados.
     c.beginPath();
-    for(let i=0;i<=filas;i++){const v=i/filas;ir(punto(0,v));for(let k=1;k<=6;k++)linea(punto(k/6,v));}
-    for(let j=1;j<=columnas;j++){const u=j/columnas;ir(punto(u,0));for(let k=1;k<=filas;k++)linea(punto(u,k/filas));}
-    c.strokeStyle="rgba(12,18,24,.24)";c.lineWidth*=1.65;c.stroke();
-    c.strokeStyle="rgba(239,246,250,.65)";c.lineWidth/=1.65;c.stroke();
-    // Marco posterior y varillas laterales. La boca real queda libre.
-    c.beginPath();ir(punto(0,0));linea(punto(1,0));for(let i=1;i<=filas;i++)linea(punto(1,i/filas));linea(punto(0,1));
-    c.strokeStyle="rgba(245,249,252,.86)";c.lineWidth=acotar(h/80,1.4,3);c.stroke();
+    const bx=presion?x+sg*presion.d:0,by=presion?.y||0,radio=presion?.r||0;
+    const sobre=presion&&presion.d>radio+ret?[]:null;
+    for(const cuerda of t.cuerdas){let anterior=null;for(const [u,v] of cuerda){
+      const p=punto(u,v);
+      if(!anterior)ir(p);else{
+        linea(p);
+        // Guardar exclusivamente los tramos que pueden cruzar el balón, para
+        // dibujar la fibra encima del disco sin una segunda malla completa.
+        if(sobre&&Math.min(anterior.x,p.x)<=bx+radio&&Math.max(anterior.x,p.x)>=bx-radio&&Math.min(anterior.y,p.y)<=by+radio&&Math.max(anterior.y,p.y)>=by-radio)sobre.push([anterior.x,anterior.y,p.x,p.y]);
+      }
+      anterior=p;
+    }}
+    if(sobre?.length)tejidoEnBalon={x:bx,y:by,r:radio,tramos:sobre,finura:t.finura};
+
+    c.strokeStyle="rgba(9,17,24,.44)";c.lineWidth=t.finura*1.8;c.stroke();
+    c.strokeStyle="rgba(241,247,249,.86)";c.lineWidth=t.finura;c.stroke();
+    // Límite del tejido: cable fino flexible que acompaña la pelota.
+    c.beginPath();bordeTejido();
+    c.strokeStyle="rgba(222,232,237,.94)";c.lineWidth=acotar(h/110,1,2.5);c.stroke();
     c.restore();marcoPostes(c,a);
   }
-  const redesEstaticas=new WeakMap(),redesBitmap=new WeakMap();
-  function red(c,a,onda){
-    if(!onda&&typeof document!=="undefined"&&typeof c.drawImage==="function"){
-      // La red quieta no necesita reconstruir ni rasterizar cientos de líneas por frame.
-      // Densidad de 3 px/unidad, con límites para mapas grandes. En festejos se conserva el movimiento vectorial.
+  function red(c,a,onda,edad=0,presion=null){
+    if(!onda&&!presion&&typeof document!=="undefined"&&typeof c.drawImage==="function"){
+      // El arco quieto usa un solo bitmap HD por geometría: nada de mallas
+      // por fotograma. Sólo el arco impactado vuelve temporalmente a vectores.
       try{
         let cache=redesBitmap.get(a);
         if(!cache){
-          const x=Math.min(a.x,a.x+Math.sign(a.x)*a.prof)-8,y=a.y0-8,w=a.prof+16,h=a.y1-a.y0+16;
-          const k=Math.min(3,1200/Math.max(w,h)),l=document.createElement("canvas");
+          const margen=20,x=Math.min(a.x,a.x+Math.sign(a.x)*a.prof)-margen,y=a.y0-margen,w=a.prof+2*margen,h=a.y1-a.y0+2*margen;
+          const k=Math.min(4,1500/Math.max(w,h)),l=document.createElement("canvas");
           l.width=Math.ceil(w*k);l.height=Math.ceil(h*k);
           const g=l.getContext("2d");g.scale(k,k);g.translate(-x,-y);redOriginal(g,a,0);
           cache={l,x,y,w:l.width/k,h:l.height/k};redesBitmap.set(a,cache);
         }
         c.drawImage(cache.l,cache.x,cache.y,cache.w,cache.h);return;
-      }catch{/* mantener los trazos existentes si el canvas no está disponible */}
+      }catch{/* fallback vectorial si no hay canvas */}
     }
-    if(onda || typeof Path2D==="undefined")return redOriginal(c,a,onda);
-    let caminos=redesEstaticas.get(a);
-    if(!caminos){
-      const h=a.y1-a.y0,d=a.prof,signo=Math.sign(a.x),cols=acotar(Math.round(d/5),5,9),filas=acotar(Math.round(h/10),10,24);
-      const contorno=new Path2D(),malla=new Path2D(),marco=new Path2D();
-      const punto=(p,u,v,mover=false)=>p[mover?"moveTo":"lineTo"](a.x+signo*d*u,a.y0+h*v+h*(.5-v)*.07*u);
-      punto(contorno,0,0,true);for(let i=0;i<=12;i++)punto(contorno,1,i/12);punto(contorno,0,1);contorno.closePath();
-      for(let i=0;i<=filas;i++){const v=i/filas;punto(malla,0,v,true);for(let k=1;k<=6;k++)punto(malla,k/6,v);}
-      for(let j=1;j<=cols;j++){const u=j/cols;punto(malla,u,0,true);for(let k=1;k<=filas;k++)punto(malla,u,k/filas);}
-      punto(marco,0,0,true);punto(marco,1,0);for(let i=1;i<=filas;i++)punto(marco,1,i/filas);punto(marco,0,1);
-      caminos={contorno,malla,marco,fino:acotar(h/125,.65,1.9),borde:acotar(h/80,1.4,3)};redesEstaticas.set(a,caminos);
-    }
-    c.save();c.fillStyle="rgba(7,12,16,.12)";c.fill(caminos.contorno);
-    c.lineJoin="round";c.lineCap="round";c.strokeStyle="rgba(12,18,24,.24)";c.lineWidth=caminos.fino*1.65;c.stroke(caminos.malla);
-    c.strokeStyle="rgba(239,246,250,.65)";c.lineWidth=caminos.fino;c.stroke(caminos.malla);
-    c.strokeStyle="rgba(245,249,252,.86)";c.lineWidth=caminos.borde;c.stroke(caminos.marco);c.restore();marcoPostes(c,a);
+    redOriginal(c,a,onda,edad,presion);
   }
   let matrizVista=null;
   function visible(c,x,y,r){
@@ -556,8 +700,8 @@ function presentacionSala(N,reconocerVictoria) {
   }
   function arriba(c,s,dibujador) {
     matrizVista=c.getTransform();ultimoDibujo={ c, s, dibujador, transform:matrizVista, t:performance.now() };
-    if(desactivada||!aj.relieveFichas)return;
-    try{
+    if(desactivada)return;
+    if(aj.relieveFichas)try{
       const juego=s[N.juego], pelota=juego?.[N.fisica]?.[N.discos]?.[0];
       if(pelota?.[N.pos]&&!["3d","personalizada"].includes(aj.pelota)){const p=pelota[N.pos];relieve(c,p.x,p.y,pelota[N.radio],.8);}
       for(const j of s[N.jugadores]||[]){
@@ -565,6 +709,15 @@ function presentacionSala(N,reconocerVictoria) {
         const p=d[N.pos];relieve(c,p.x,p.y,d[N.radio],1);
       }
     }catch(e){console.warn("T3A: relieve desactivado",e);aj.relieveFichas=false;}
+    if(aj.redT3A&&tejidoEnBalon){
+      const {x,y,r,tramos,finura}=tejidoEnBalon;
+      c.save();try{
+        c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.clip();
+        c.beginPath();for(const tr of tramos){c.moveTo(tr[0],tr[1]);c.lineTo(tr[2],tr[3]);}
+        c.lineWidth=finura*1.25;c.strokeStyle="rgba(15,21,28,.38)";c.stroke();
+        c.lineWidth=finura*.78;c.strokeStyle="rgba(245,249,252,.57)";c.stroke();
+      }finally{c.restore();}
+    }
   }
   const personasCache=new Map();
   function persona(c,x,y,r,signo,camara,tono) {
@@ -583,6 +736,7 @@ function presentacionSala(N,reconocerVictoria) {
     const tam=r*96/28;c.drawImage(l,x-tam/2,y-tam/2,tam,tam);
   }
   function dibujar(c,s) {
+    tejidoEnBalon=null;
     if (desactivada || (!aj.sombraFichas && !aj.redT3A && !aj.genteT3A && !aj.pisadas)) return;
     matrizVista=c.getTransform();c.save();
     try {
@@ -591,8 +745,8 @@ function presentacionSala(N,reconocerVictoria) {
       const m=geometria(s); if(!m){sombrasJugadores(c,s);return;}
       const t=edadReplay===null?performance.now()-gol:edadReplay, entrada=acotar(t/500,0,1), salida=acotar((3500-t)/700,0,1), anim= t>=0&&t<3500 ? Math.min(entrada,salida):0;
       for(const a of m.arcos){
-        const signo=Math.sign(a.x), onda=ondaRed(a,t);
-        if(aj.redT3A&&visible(c,a.x+signo*a.prof*.5,(a.y0+a.y1)*.5,Math.max(a.prof*2,(a.y1-a.y0)*.6)))red(c,a,onda);
+        const signo=Math.sign(a.x), onda=ondaRed(a,t),presion=aj.redT3A?presionRed(a,s[N.juego]?.[N.fisica]?.[N.discos]?.[0],onda):null;
+        if(aj.redT3A&&visible(c,a.x+signo*a.prof*.5,(a.y0+a.y1)*.5,Math.max(a.prof*2,(a.y1-a.y0)*.6,presion?.tras||0)))red(c,a,onda,t,presion);
         if(!aj.genteT3A)continue;
         const r=acotar((a.y1-a.y0)*.062,5,13), ymid=(a.y0+a.y1)/2;
         for(const lado of [-1,1]) for(let i=0;i<4;i++){
@@ -651,7 +805,7 @@ function presentacionSala(N,reconocerVictoria) {
     }catch{return null;}
   }
   function marcarPrincipal(c) { principal=c.canvas; }
-  window.__TP={ ajustar(v){if(!v?.pisadas&&aj.pisadas)reiniciarPisadas();if(!!v?.cacheCompacta!==!!aj.cacheCompacta||calidadTextura()!==(v?.calidadCancha==="baja"?.5:v?.calidadCancha==="media"?.75:1)){mosaicosPasto.clear();texturasPista.clear();}aj={...v};desactivada=false;}, observar,local(s){preparar(s);if(s?.[N.juego])muestrearPisadas(s,s[N.juego],performance.now());},reiniciarPisadas,patada,golLocal,redReplay,preparar,ocultarSegmento,redes,avatar,fondo,dibujar,arriba,avisoVictoria,principal:marcarPrincipal,gol:marcarGol, estado:()=>({marcador,victoria,gol,desactivada,pisadas:marcas.length,redReplay:edadReplay===null?null:{edad:edadReplay,lado:ladoReplay,equipo:equipoGol,impactoY,ondas:(medidas?.arcos||[]).map(a=>({x:a.x,onda:ondaRed(a,edadReplay)}))}}) };
+  window.__TP={ ajustar(v){if(!v?.pisadas&&aj.pisadas)reiniciarPisadas();if(!!v?.cacheCompacta!==!!aj.cacheCompacta||calidadTextura()!==(v?.calidadCancha==="baja"?.5:v?.calidadCancha==="media"?.75:1)){mosaicosPasto.clear();texturasPista.clear();}aj={...v};desactivada=false;}, observar,local(s){preparar(s);if(s?.[N.juego])muestrearPisadas(s,s[N.juego],performance.now());},reiniciarPisadas,patada,golLocal,redReplay,preparar,ocultarSegmento,redes,avatar,fondo,dibujar,arriba,avisoVictoria,principal:marcarPrincipal,gol:marcarGol, estado:()=>({marcador,victoria,gol,desactivada,pisadas:marcas.length,redReplay:edadReplay===null?null:{edad:edadReplay,lado:ladoImpacto,equipo:equipoGol,impactoY,fuerza:fuerzaImpacto,ondas:(medidas?.arcos||[]).map(a=>({x:a.x,onda:ondaRed(a,edadReplay)}))}}) };
 }
 if(typeof module!=="undefined"&&module.exports)module.exports = { presentacionSala };
 else window.T3APresentacion=presentacionSala;

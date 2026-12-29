@@ -88,3 +88,18 @@ console.log("OK: barrio configurable y ausencia total del estadio en modo compet
 re.ajustar({arenaPersonalizada:true,arenaHormigon:"#156082",hinchaLocal:"#ff9900",ocupacionTribuna:0,banderasTribuna:false});re.dibujar(cancha.ctx,state);assert.equal(re.estado().totalHinchas,0);assert.equal(re.estado().banderas,0);assert.equal(re.estado().lanzadores,0);assert.equal(re.estado().fallas,0);
 re.ajustar({arenaPersonalizada:true,ocupacionTribuna:1,banderaEstilo:"diagonal",banderaTexto:"AGUJAS"});re.dibujar(cancha.ctx,state);assert(re.estado().totalHinchas>0);assert(re.estado().banderas>0);assert.equal(re.estado().aj.banderaTexto,"AGUJAS");assert.equal(re.estado().fallas,0);
 console.log("OK: personalización de la grada, estadio vacío y reconstrucción de la textura.");
+
+// Los cuatro modelos reciben a los equipos con cobertura de ambos fondos,
+// sin saltarse los interruptores de humo y luces ni el presupuesto de efectos.
+for(const estilo of ["concreto","arena","clasico","monumental"]){
+  re.ajustar({arenaEstilo:estilo,arenaPersonalizada:false,intensidadTribuna:"intensa"});
+  time+=10000;re.mirar({game:null},1);re.mirar(state,1);time+=2100;
+  re.dibujar(cancha.ctx,state);
+  const e=re.estado().efectos;
+  assert(e.humo>=4&&e.bengalas>=4&&e.chispas>=2&&e.luces>0,estilo);
+  assert(e.total<=48);
+  re.ajustar({arenaEstilo:estilo,humoTribuna:false,bengalasTribuna:false,lucesTribuna:false,chispasTribuna:false});
+  re.dibujar(cancha.ctx,state);assert.equal(re.estado().efectos.total,0);
+}
+assert(require("node:fs").readFileSync(require.resolve("../estadio"),"utf8").includes("a.aro=a.aro.transferToImageBitmap()"));
+console.log("OK: recibimiento de los cuatro estadios, destellos, interruptores y transferencia del aro al compositor.");

@@ -33,7 +33,7 @@ function crearPintor(API,rep,canvas,aj){
   window.__RE.mirar(rep.state);return d.render();
  }
  return {dibujar,
- gol(team,goal,ball,frame){if(team!==1&&team!==2)return;const x=goal?.p0?.x??ball?.pos?.x;impacto={equipo:team===1?"rojo":"azul",lado:Math.sign(x||0),y:ball?.pos?.y,frame};},
+ gol(team,goal,ball,frame){if(team!==1&&team!==2)return;const x=goal?.p0?.x??ball?.pos?.x;impacto={equipo:team===1?"rojo":"azul",lado:Math.sign(x||0),y:ball?.pos?.y,velocidad:ball?.speed?Math.hypot(ball.speed.x,ball.speed.y):undefined,frame};},
  limpiar(borrarGol=true){if(borrarGol)impacto=null;ultimaCamara=-1;window.__TP.redReplay(null,Infinity);window.__TP.reiniciarPisadas();window.__RE.mirar({});},
  finalizar(){impacto=null;window.__TP.redReplay(null,Infinity);d.finalize();window.__TP.reiniciarPisadas();window.__RE.mirar({});window.__RE.ajustar({arenaT3A:false,estadio:"no"});canvas.style.filter="";}};
 }
