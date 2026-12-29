@@ -34,3 +34,20 @@ let e=eventos.filter(e=>e.type==="t3a-competitivo-fin");assert.equal(e.length,1)
 const d=JSON.parse(e[0].detail);assert.equal(d.jugador.id,1);assert(d.mvp);assert(validar(d));
 te.observar({g:null},null,2300);assert.equal(eventos.filter(e=>e.type==="t3a-competitivo-fin").length,1);
 console.log("OK: perfil local, puntos, rangos, historial, persistencia, duplicados, partidos parciales y cambio de equipo.");
+const {agregar,inicial,resumir}=require("../competitivo");let rr=inicial();
+for(let i=0;i<15;i++)rr=agregar(rr,{...validar(base),id:"forma-"+i,resultado:i%3?"V":"D",mvp:false});
+const forma=resumir(rr);assert.equal(forma.forma.length,10);assert.equal(forma.reciente.partidos,10);assert.equal(forma.reciente.victorias,7);
+assert(forma.faltan>=0);assert.equal(forma.historial.length,15);
+const pre=fs.readFileSync(require.resolve("../preload-juego"),"utf8"),ui=fs.readFileSync("interfaz.html","utf8");
+assert(pre.includes("Object.assign(capa,{festejoVisual:false"));assert(pre.includes("modoCompetitivo:ajustes.modoCompetitivo!==true"));assert(ui.includes('id="compModo"'));assert(ui.includes('id="optModoCompetitivo"'));
+console.log("OK: forma reciente, puntos, progreso y modo competitivo reversible.");
+
+assert(pre.includes('arenaT3A:false,estadio:"no",redT3A:false,sombraFichas:false'));
+assert(pre.includes('graba:false,fps:5000'));assert(pre.includes('if(ajustes.modoCompetitivo===true)return cartelito("Los clips'));
+const cap=fs.readFileSync(require.resolve("../capa_sala"),"utf8"),vm=require("node:vm");
+const fragmento=cap.slice(cap.indexOf("const escalasCompetitivas="),cap.indexOf("const inicio = cuidado",cap.indexOf("const escalasCompetitivas=")));
+const contexto={N:{escala:"escala"},aj:{modoCompetitivo:true,escalaPreferida:1},dib:{escala:1}};
+vm.createContext(contexto);vm.runInContext(fragmento+";aplicarEscalaCompetitiva(dib);",contexto);assert.equal(contexto.dib.escala,.75);
+contexto.aj.escalaPreferida=.5;assert.equal(contexto.dib.escala,.5);
+contexto.aj.modoCompetitivo=false;vm.runInContext("aplicarEscalaCompetitiva(dib)",contexto);assert.equal(contexto.dib.escala,1);
+console.log("OK: escala temporal, conserva calidad inferior y restaura escala nativa.");

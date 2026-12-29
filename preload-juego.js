@@ -9,7 +9,7 @@ let ajustes = { marcarVos: true, nickManual: "", festejoGol: true, festejoVictor
                 silenciados: [], atajosChat: [], clips: true, escala: 1 };
 try { ajustes = ipcRenderer.sendSync("ajustes-ya") || ajustes; } catch { /* se piden de nuevo abajo */ }
 ipcRenderer.invoke("ajustes").then((a) => { ajustes = a; revisar(); }).catch(() => {});
-ipcRenderer.on("ajustes", (e, a) => { if(a.perfilCompetitivo===false||a.estadisticas===false||a.perfilActivo!==ajustes.perfilActivo)perfilCompetitivoPartido=null;ajustes = a; ponerCapa(); ponerEscala(); ponerTema(); ponerMarcador(); ponerChat(); setTimeout(() => pedirFotos(true), 300); limpiarVos(); mostrarSilenciados(); revisar(); });
+ipcRenderer.on("ajustes", (e, a) => { if(a.perfilCompetitivo===false||a.estadisticas===false||a.perfilActivo!==ajustes.perfilActivo)perfilCompetitivoPartido=null;ajustes = a; if(a.modoCompetitivo===true){cancelarRepeticion();cerrarFestejo();quitarGO3L();} ponerCapa(); ponerEscala(); if(a.modoCompetitivo===true)apagarClips(); sincronizarHinchada(!!enPartido); ponerTema(); ponerMarcador(); ponerChat(); setTimeout(() => pedirFotos(true), 300); limpiarVos(); mostrarSilenciados(); revisar(); });
 
 const clipSeg = () => ([15, 30, 45, 60].includes(ajustes.clipSeg) ? ajustes.clipSeg : 30);
 // ---------- la capa de T3A en la cancha (capa_sala.js): sus ajustes ----------
@@ -17,6 +17,17 @@ const clipSeg = () => ([15, 30, 45, 60].includes(ajustes.clipSeg) ? ajustes.clip
 function ponerCapa() {
   try {
     const capa = { ...(ajustes.capa || {}), estadisticas:ajustes.estadisticas!==false, pelFoto:ajustes.pelFoto||"", cacheCompacta:ajustes.cacheCompacta===true,calidadArena:ajustes.calidadArena||"alta",calidadCancha:ajustes.calidadCancha||"alta",medirDibujo:ajustes.medirDibujo===true,zoomRueda:ajustes.zoomRueda===true,pasoZoom:ajustes.pasoZoom||20, protegerLatencia:ajustes.protegerLatencia!==false, fuegosBienvenida:ajustes.fuegosBienvenida!==false, pirotecnia:ajustes.pirotecnia!==false, festejoVisual: true, golVisual: ajustes.festejoGol !== false, victoriaVisual: ajustes.festejoVictoria !== false, fps: Number(ajustes.fps) || 0, conexion: ajustes.conexion || "auto", camisetas: ajustes.kits || null, clipSeg: clipSeg(), graba: ajustes.clips !== false || ajustes.repeticionGol !== false };
+    capa.escalaPreferida=[1,.75,.5,.25].includes(Number(ajustes.escala))?Number(ajustes.escala):1;
+    capa.modoCompetitivo=ajustes.modoCompetitivo===true;
+    capa.camaraPanoramica=ajustes.camaraPanoramica!==false;
+    capa.arenaEstilo=capa.arenaEstilo||"monumental";
+    if(ajustes.modoCompetitivo===true){
+      Object.assign(capa,{festejoVisual:false,golVisual:false,victoriaVisual:false,fuegosBienvenida:false,pirotecnia:false,
+        movimientoTribuna:false,lucesTribuna:false,bengalasTribuna:false,humoTribuna:false,chispasTribuna:false,
+        arenaT3A:false,estadio:"no",redT3A:false,sombraFichas:false,relieveFichas:false,pastoRealista:false,pisoFutsal:"no",
+        pisadas:false,genteT3A:false,estela:false,halo:false,mini:false,toque:"no",falseo:false,pelota:"no",pelFoto:"",
+        camisetas:null,calidadCancha:"baja",protegerLatencia:true,medirDibujo:false,sonPalo:false,sonGol:false,sonSilbato:false,sonTiros:false,graba:false,fps:5000});
+    }
     webFrame.executeJavaScript(`window.__riverCapa=${JSON.stringify(capa)};window.__RC&&window.__RC.ajustar(window.__riverCapa);0`).catch(() => {});
   } catch { /* el marco se está cerrando */ }
 }
@@ -927,6 +938,7 @@ html.rv-auto [data-hook=popups]{opacity:0!important}
 .rv-barra-sala button{position:relative;width:38px;height:34px;padding:0!important;margin:0!important;border:0!important;border-radius:8px;display:grid;place-items:center;
   background:transparent!important;color:var(--rv-gris)!important;box-shadow:none!important;min-width:0!important}
 .rv-barra-sala button:hover,.rv-barra-sala button.on{background:var(--rv-tarjeta2)!important;color:var(--rv-blanco)!important}
+.rv-barra-sala button[data-id="competitivo"].on{color:#e7b95e!important;box-shadow:inset 0 -2px #e7b95e}
 .rv-barra-sala button.grabando{color:#d9525a!important}
 .rv-barra-sala svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .rv-barra-sala button::after{content:attr(data-t);position:absolute;top:40px;right:0;white-space:nowrap;padding:4px 8px;border-radius:6px;
@@ -1032,7 +1044,7 @@ function mejorarStats() {
     const diagnostico=ajustes.medirDibujo===true,ms=document.documentElement.dataset.t3aDibujo;
     dibLabel.hidden=dibValor.hidden=!diagnostico;
     if(diagnostico){const texto=ms||"–";if(dibValor.textContent!==texto)dibValor.textContent=texto;}
-    const interno=Number(ajustes.fps)===5000?document.documentElement.dataset.t3aFpsReal:null;
+    const interno=(Number(ajustes.fps)===5000||ajustes.modoCompetitivo===true)?document.documentElement.dataset.t3aFpsReal:null;
     const f=interno||fps?.textContent.match(/\d+/)?.[0];
     const [p,max]=ping?.textContent.match(/\d+/g)||[],pico=maxNativo?.textContent.match(/\d+/)?.[0]||max;
     const extra=pico?"ms · máx "+pico:"ms";
@@ -1391,7 +1403,7 @@ function ponerMarcador() {
     const color=Array.isArray(colores)?colores.at(-1):null;
     poner("kit-tinta-"+lado,Number.isInteger(color)&&color>=0&&color<=0xffffff?"#"+color.toString(16).padStart(6,"0"):"");
   }
-  raiz.dataset.rvMarEstilo=["compacto","television","esencial","elite","doble","metal"].includes(c.marEstilo)?c.marEstilo:"compacto";
+  raiz.dataset.rvMarEstilo=ajustes.modoCompetitivo===true?"esencial":["compacto","television","esencial","elite","doble","metal"].includes(c.marEstilo)?c.marEstilo:"compacto";
   raiz.dataset.rvMarcador = ["izq", "der"].includes(c.marPos) ? c.marPos : "centro";
   raiz.dataset.rvPara = k ? k.para : "no";  // con «mi equipo», el nombre rojo es el tuyo juegues de lo que juegues
   raiz.dataset.rvKits = k && c.marColores !== false ? k.para : "no";
@@ -1536,7 +1548,7 @@ function sincronizarHinchada(partido){
   hinchadaActiva=!!partido;
   let volumen=0;
   try{
-    if(ajustes.parchesJuego!==false&&ajustes.capa?.hinchadaT3A!==false&&localStorage.getItem("sound_crowd")!=="0"&&localStorage.getItem("sound_main")!=="0"){
+    if(ajustes.modoCompetitivo!==true&&ajustes.parchesJuego!==false&&ajustes.capa?.hinchadaT3A!==false&&localStorage.getItem("sound_crowd")!=="0"&&localStorage.getItem("sound_main")!=="0"){
       const global=parseFloat(localStorage.getItem("sound_volume"));
       const propio=Number(ajustes.capa?.hinchadaVol??.28);
       volumen=Math.max(0,Math.min(1,Number.isFinite(propio)?propio:.28))*(Number.isFinite(global)?Math.max(0,Math.min(1,global)):1);
@@ -1926,6 +1938,7 @@ window.addEventListener("t3a-competitivo-fin",e=>{
 
 // la barra de la sala, arriba a la derecha (sirve sobre todo en pantalla completa, donde la barra de T3A se esconde)
 const ICONOS_BARRA = {
+  competitivo: '<path d="M8 3h8v5a4 4 0 01-8 0V3zM8 5H4v2a4 4 0 004 4M16 5h4v2a4 4 0 01-4 4M12 12v5m-4 4h8m-7-4h6"/>',
   estadisticas: '<path d="M3 20h18M6 17V9m6 8V4m6 13V12"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   rec: '<circle cx="12" cy="12" r="6"/>',
@@ -1947,6 +1960,7 @@ function barraSala() {
       ["entrenar", "Entrenar contra la IA", () => ipcRenderer.invoke("entrenar").catch(() => {})],
       ["perfiles", "Perfiles", () => ipcRenderer.send("abrir-panel-juego", "perfiles")],
       ["estadisticas", "Estadísticas del partido", abrirEstadisticas],
+      ["competitivo","Modo competitivo",()=>{ipcRenderer.invoke("guardar-ajustes",{modoCompetitivo:ajustes.modoCompetitivo!==true}).catch(()=>{});}],
       ["ajustes", "Ajustes", () => ipcRenderer.send("abrir-panel-juego", "ajustes")],
     ];
     for (const [id, titulo, hacer] of botones) {
@@ -1962,6 +1976,8 @@ function barraSala() {
   const bClip = barra.querySelector('[data-id="clip"]'), tClip = `Clip de los últimos ${clipSeg()} s` + (teclaDe("clip") ? ` (${teclaDe("clip")})` : "");
   if (bClip.dataset.t !== tClip) { bClip.dataset.t = tClip; bClip.setAttribute("aria-label", tClip); }
   barra.querySelector('[data-id="estadisticas"]').style.display=ajustes.estadisticas===false?"none":"";
+  const modo=barra.querySelector('[data-id="competitivo"]'),on=ajustes.modoCompetitivo===true;
+  modo.classList.toggle("on",on);modo.setAttribute("aria-pressed",String(on));modo.dataset.t=on?"Competitivo activo · desactivar":"Modo competitivo · activar";
   barra.hidden = ajustes.barraSala === false;
   lugar.classList.toggle("rv-con-barra", !barra.hidden);
   const rec = document.querySelector('.room-view [data-hook="rec-btn"]');
@@ -1976,7 +1992,7 @@ function cancelarRepeticion(){
   REPE.caja?.remove();REPE.caja=null;REPE.jugando=false;REPE.lleno=0;
 }
 function tomarCuadroRepe(){
-  if(REPE.jugando||capaRepite||ajustes.repeticionGol===false)return;
+  if(REPE.jugando||capaRepite||ajustes.repeticionGol===false||ajustes.modoCompetitivo===true)return;
   const cancha=canchaDelJuego();
   if(!cancha||!cancha.width||!document.querySelector(".game-view")||!cancha.height){REPE.lleno=0;return;}
   const w=400,h=Math.round(400*cancha.height/cancha.width)||225;
@@ -2000,10 +2016,10 @@ function cerrarRepeDespues(token){
   REPE.espera=setTimeout(()=>{if(token===REPE.token)cancelarRepeticion();},320);
 }
 function repeticionGol(eq,m){
-  if(ajustes.repeticionGol===false||REPE.jugando||REPE.espera)return;
+  if(ajustes.repeticionGol===false||ajustes.modoCompetitivo===true||REPE.jugando||REPE.espera)return;
   const token=++REPE.token;
   REPE.espera=setTimeout(async()=>{
-    REPE.espera=null;if(token!==REPE.token||ajustes.repeticionGol===false||!document.querySelector(".game-view"))return;
+    REPE.espera=null;if(token!==REPE.token||ajustes.repeticionGol===false||ajustes.modoCompetitivo===true||!document.querySelector(".game-view"))return;
     REPE.jugando=true;
     const estilo=ajustes.repeticionCine!==false&&!matchMedia("(prefers-reduced-motion: reduce)").matches;
     if(capaRepite){
@@ -2147,7 +2163,7 @@ try {
     Object.defineProperty(P, "fillStyle", { configurable: true, enumerable: relleno.enumerable,
       get() { return relleno.get.call(this); },
       set(v) {
-        if (v && typeof v === "object") {
+        if (fotos.size && window.__riverCapa?.modoCompetitivo!==true && v && typeof v === "object") {
           const dato = patrones.get(v);
           if (dato) { const otro = conFoto(dato, v); if (otro) v = otro; }
         }
@@ -2157,12 +2173,14 @@ try {
 } catch { /* sin fotos: Haxball pinta como siempre */ }
 let fotosJugadores = {}, fotosPedidas = 0;
 function pedirFotos(ya) {
+  if(ajustes.modoCompetitivo===true){webFrame.executeJavaScript('window.__riverFotos&&window.__riverFotos({},"")').catch(()=>{});return;}
   if (!ya && Date.now() - fotosPedidas < 10 * 60 * 1000) return;
   fotosPedidas = Date.now();
   ipcRenderer.invoke("fotos-cancha").then((f) => {
     const mapa = { ...(f?.club || {}) };
     const yo = miNick();
     if (f?.mia && yo) mapa[yo] = f.mia;
+    if(ajustes.modoCompetitivo===true)return;
     fotosJugadores = mapa;
     webFrame.executeJavaScript(`window.__riverFotos && window.__riverFotos(${JSON.stringify(mapa)}, ${JSON.stringify(yo || "")})`).catch(() => {});
   }).catch(() => {});
@@ -2244,7 +2262,7 @@ function marcarGO3L(eq){
 }
 window.addEventListener("resize",quitarGO3L);
 function festejar(tipo, prueba = false, datos = {}) {
-  if (!["gol","victoria","bienvenida"].includes(tipo)) return;
+  if (!["gol","victoria","bienvenida"].includes(tipo)||ajustes.modoCompetitivo===true) return;
   if (!prueba && ((tipo === "gol" && ajustes.festejoGol === false) ||
     (tipo === "victoria" && ajustes.festejoVictoria === false) || (tipo === "bienvenida" && !ajustes.fuegosBienvenida))) return;
   if (!document.body || !document.querySelector(".game-view")) return;
@@ -2627,7 +2645,7 @@ function prenderClips(cancha) {
   } catch (e) { apagarClips(); }
 }
 async function leerCuadros(l) {
-  while (clipActivo && lector === l) {
+  while (clipActivo && lector === l && ajustes.modoCompetitivo!==true) {
     let r;
     try { r = await l.read(); } catch (e) { break; }
     if (r.done) break;
@@ -2678,8 +2696,9 @@ function apagarClips() {
 }
 let revisandoClips=false;
 async function revisarClips() {
+  if(ajustes.modoCompetitivo===true){if(clipActivo||codificador)apagarClips();return;}
   if(revisandoClips)return;revisandoClips=true;try{await mirarCapa();}finally{revisandoClips=false;}
-  if (capaGraba) { if (clipActivo) apagarClips(); return; }
+  if (ajustes.modoCompetitivo===true||capaGraba) { if (clipActivo) apagarClips(); return; }
   const cancha = ajustes.clips !== false && enSala ? canchaDelJuego() : null;
   if (cancha && clipActivo && cancha !== canchaClip) apagarClips();  // Haxball cambió la cancha: se graba la nueva
   if (cancha && !clipActivo) prenderClips(cancha);
@@ -2786,9 +2805,10 @@ const armarClip = (seg, antes = 0) => pedirCapa(`window.__RC.clip(${seg},${ajust
 // el clip automático de cada gol: de 8 segundos antes a 3 después. Se arma cuando terminó la repetición, que usa el mismo dibujo
 let golesEnClip = 0;
 function clipDelGol(nuestro) {
-  if (!capaGraba || ajustes.clips === false || !(ajustes.clipGol === "todos" || (ajustes.clipGol === "nuestros" && nuestro)) || golesEnClip > 2) return;
+  if (ajustes.modoCompetitivo===true||!capaGraba || ajustes.clips === false || !(ajustes.clipGol === "todos" || (ajustes.clipGol === "nuestros" && nuestro)) || golesEnClip > 2) return;
   const cuando = performance.now(); golesEnClip++;
   const probar = async () => {
+    if(ajustes.modoCompetitivo===true){golesEnClip--;return;}
     const pasaron = (performance.now() - cuando) / 1000;
     if (REPE.jugando && pasaron < 12) return setTimeout(probar, 500);
     golesEnClip--;
@@ -2799,6 +2819,7 @@ function clipDelGol(nuestro) {
   setTimeout(probar, 6500);
 }
 ipcRenderer.on("clip", async () => {
+  if(ajustes.modoCompetitivo===true)return cartelito("Los clips están pausados en modo competitivo");
   if (capaGraba && ajustes.clips !== false) {
     if (!document.querySelector(".game-view")) return;
     cartelito("🎬 Armando el clip… podés seguir jugando");

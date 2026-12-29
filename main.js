@@ -23,7 +23,7 @@ const AJUSTES_BASE = {
   prioridadVideo:"normal",pantallaActiva:false,medirDibujo:false,menuLigero:false,cacheCompacta:false,zoomRueda:false,pasoZoom:20,calidadCancha:"alta",calidadArena:"alta",protegerLatencia:true, fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 0,
   nickManual: "", marcarVos: true, salasRecientes: [], sinAnuncios: true,
   salasFavoritas: [], favoritasLista: [], perfiles: [], perfilActivo: "", limitesSala: "clasico", discordCuenta: null, fotosCancha: true, avisosPartido: true, clips: true, arrancarConWindows: false, tema: "noche", silenciados: [],
-  estadisticas:true,mvpPartido:true,repeticionCine:true,repeticionLenta:true,perfilCompetitivo:true,
+  estadisticas:true,mvpPartido:true,repeticionCine:true,repeticionLenta:true,perfilCompetitivo:true,modoCompetitivo:false,camaraPanoramica:true,
   bienvenidaVista: false, novedadesVistas:"", panelGrande: false,
   atajosChat: [{ atajo: "/e", texto: "/extrapolation" }, { atajo: ";vt", texto: "VAMOS AGUJAS" }],
 };
@@ -42,6 +42,8 @@ const FILTRO_ANUNCIOS = { urls: REDES_DE_ANUNCIOS.map((d) => `*://*.${d}/*`) };
 const RUTA_AJUSTES = path.join(app.getPath("userData"), "ajustes.json");
 let ajustes = { ...AJUSTES_BASE };
 try { ajustes = { ...AJUSTES_BASE, ...JSON.parse(fs.readFileSync(RUTA_AJUSTES, "utf8")) }; } catch { /* primera vez */ }
+// Nuevo estadio de T3A de fábrica, respetando el diseño que se hubiera elegido.
+ajustes.capa={arenaEstilo:"monumental",...(ajustes.capa||{})};
 // Ya no hay límite de FPS: Chromium sin tope de cuadros (disable-frame-rate-limit + disable-gpu-vsync) hacía que las
 // teclas llegaran con segundos de delay. La cancha se dibuja siempre a la par del monitor.
 ajustes.atajosChat = (ajustes.atajosChat || []).map((a) => (a.atajo === ";vr" ? { atajo: ";vt", texto: "VAMOS AGUJAS" } : a));  // T3A

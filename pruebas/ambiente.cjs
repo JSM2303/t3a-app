@@ -65,3 +65,22 @@ const av=window.__TP.avatar('JSM','rojo');assert.equal(av.id,42);assert.equal(ca
 avatar.__t3aFotoHD={foto:{naturalWidth:400,naturalHeight:300},base};
 const photo=window.__TP.avatar('JSM','rojo');assert.equal(photo.id,42);assert.equal(canvases.at(-1).ctx.images[1][0],avatar.__t3aFotoHD.foto);
 console.log('OK: '+datos.totalHinchas+' hinchas en tres capas, '+datos.lanzadores+' lanzadores, exterior, recibimiento, 8 fotogramas precalculados inmutables, configuración y avatar HD');
+// Cuarto estadio: dos niveles, efectos independientes y caché a ritmo de ambiente.
+reduced=false;time=17000;re.ajustar({arenaEstilo:"monumental",intensidadTribuna:"intensa"});
+re.mirar({game:null},1);re.mirar(state,1);
+time=19000;re.dibujar(cancha.ctx,state);
+assert.equal(re.estado().estilo,"monumental");assert.equal(re.estado().arquitectura,"monumental");assert.equal(re.estado().niveles,2);
+assert(re.estado().totalHinchas>1000);const fxMon=re.estado().efectos;
+assert(fxMon.bengalas>0&&fxMon.chispas>0&&fxMon.humo>0&&fxMon.luces>0);assert(fxMon.total<=48);
+const cantidadMon=canvases.length,superficie=canvases.findLast(c=>c.width<=1101&&c.width>500&&c.ctx.clears>0);
+assert(superficie);const clears=superficie.ctx.clears;
+time=19001;re.dibujar(cancha.ctx,state);assert.equal(superficie.ctx.clears,clears);
+time=19040;re.dibujar(cancha.ctx,state);assert(superficie.ctx.clears>clears);assert.equal(canvases.length,cantidadMon);
+re.ajustar({arenaEstilo:"monumental",movimientoTribuna:false,bengalasTribuna:false,lucesTribuna:false,humoTribuna:false,chispasTribuna:false,fuegosBienvenida:false,pirotecnia:false});
+re.dibujar(cancha.ctx,state);assert.equal(re.estado().efectos.total,0);assert.equal(re.estado().fallas,0);
+console.log("OK: Monumental, efectos de recibimiento con presupuesto, caché de composición y modo sin efectos.");
+
+re.ajustar({arenaEstilo:"monumental",ciudadT3A:false});re.dibujar(cancha.ctx,state);assert.equal(re.estado().ciudad,false);
+re.ajustar({arenaEstilo:"monumental",ciudadT3A:true});re.dibujar(cancha.ctx,state);assert.equal(re.estado().ciudad,true);
+re.ajustar({arenaT3A:false,estadio:"no"});cancha.ctx.images=[];re.dibujar(cancha.ctx,state);assert.equal(cancha.ctx.images.length,0);assert.equal(re.estado().efectos.total,0);
+console.log("OK: barrio configurable y ausencia total del estadio en modo competitivo.");

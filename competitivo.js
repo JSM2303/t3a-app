@@ -18,7 +18,9 @@ function validar(d){
 const inicial=()=>({puntos:0,partidos:0,victorias:0,derrotas:0,goles:0,asistencias:0,autogoles:0,atajadas:0,partidosAtajadas:0,pases:0,aciertos:0,notaTotal:0,mvps:0,segundos:0,racha:0,mejorRacha:0,historial:[]});
 function resumir(p=inicial()){
   const rango=rangos.findLastIndex(x=>p.puntos>=x[1]),sig=rangos[rango+1];
-  return {...p,historial:p.historial.slice(0,30),rango:rangos[rango][0],siguiente:sig?.[0]||null,desde:rangos[rango][1],meta:sig?.[1]||null,
+  const ultimos=p.historial.slice(0,10),forma=ultimos.map(m=>({resultado:m.resultado,delta:m.delta})).reverse();
+  const reciente={partidos:ultimos.length,victorias:ultimos.filter(m=>m.resultado==="V").length,puntos:ultimos.reduce((a,m)=>a+(m.delta||0),0),nota:ultimos.length?Math.round(ultimos.reduce((a,m)=>a+m.nota,0)/ultimos.length*10)/10:null};
+  return {...p,forma,reciente,faltan:sig?Math.max(0,sig[1]-p.puntos):0,historial:p.historial.slice(0,30),rango:rangos[rango][0],siguiente:sig?.[0]||null,desde:rangos[rango][1],meta:sig?.[1]||null,
     victoriasPct:p.partidos?Math.round(100*p.victorias/p.partidos):0,pasesPct:p.pases?Math.round(100*p.aciertos/p.pases):null,notaMedia:p.partidos?Math.round(p.notaTotal/p.partidos*10)/10:null};
 }
 function agregar(p,m){

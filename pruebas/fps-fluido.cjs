@@ -22,3 +22,12 @@ inputPending=false;const previo=p.estado().extras;p.entrada();p.entrada();assert
 active=false;p.actualizar();const w=p.estado().extras;run(9000);assert.equal(p.estado().extras,w);
 done=true;run(9100);assert.equal(p.estado().pendientes,0);assert.equal(tasks.size,0);
 console.log("144 Hz, coste 0.6 ms",a,"\nCoste 2.4 ms: extras/seg",b.extras-a.extras,"\nSobrecarga, recuperación, teclado, canvas, cambio a 60 Hz, cancelación: OK");
+
+// Modo competitivo: más cuadros con margen y prioridad permanente a las entradas.
+clock=0;tasks.clear();active=true;done=false;common=true;cost=.32;refresh=1000/144;last=-1;
+const turbo=crearPlanificadorFluido(env,()=>true,()=>true,()=>true);
+function d(t){clock+=cost;if(!done)turbo.pedir(d);}
+turbo.pedir(d);run(1000);const q=turbo.estado();assert(q.extras>q.nativos*2);assert(q.extras<=q.nativos*6);
+inputPending=true;run(1200);assert.equal(turbo.estado().extras,q.extras);
+inputPending=false;done=true;run(1250);assert.equal(tasks.size,0);
+console.log("OK: modo competitivo, tareas cooperativas adicionales y prioridad de entrada.");

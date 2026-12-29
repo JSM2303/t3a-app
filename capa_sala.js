@@ -62,7 +62,7 @@ function crearPlanificador(env, rapido, fps, alDibujar) {
 
 // Modo 5000: ancla la presentación al monitor, pero intercala trabajo en tareas independientes.
  // MessageChannel evita el mínimo de 4 ms de los timers encadenados en Chromium/Windows.
-function crearPlanificadorFluido(env, activo, canvasComun) {
+function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false) {
   const pendientes=new Map(), canal=new env.MessageChannel();
   let id=-1000000000,raf=null,extra=null,epoca=0,ultimo=null,periodo=16.67,muestras=[],lentos=[],
       coste=.6,pico=.6,estable=0,frioHasta=0,fallos=0,nativos=0,extras=0,intermedios=0,ancla=0,mensaje=false,ultimaEntrada=-Infinity,cedidos=0,mediciones=0;
@@ -79,7 +79,7 @@ function crearPlanificadorFluido(env, activo, canvasComun) {
   // Reserva tiempo para el compositor, el teclado y la próxima actualización.
   function margen(){return Math.max(.8,coste*1.22,pico*1.06)+Math.max(.65,periodo*.13);}
   function hayMargen(){return activo()&&canvasComun()&&estable>=8&&ahora()>=frioHasta&&
-    pendientes.size&&intermedios<2&&ahora()+margen()<ancla+periodo;}
+    pendientes.size&&intermedios<(turbo()?6:2)&&ahora()+margen()<ancla+periodo;}
   // isInputPending es una pista del navegador, nunca sustituye los manejadores del juego.
   function entradaPendiente(){
     try{return env.navigator?.scheduling?.isInputPending?.()===true;}catch{return false;}
@@ -91,6 +91,8 @@ function crearPlanificadorFluido(env, activo, canvasComun) {
   function pedirExtra(urgente=false){
     if(!hayMargen()||mensaje||extra!==null)return;
     const token=epoca,resto=ancla+periodo-ahora()-margen();
+    // Competitivo: tareas cortas y cooperativas, sin espera artificial si sobra margen.
+    if(turbo()&&coste<periodo*.30&&pico<periodo*.40){enviarExtra();return;}
     // Si hay tiempo, separar el extra del cuadro nativo aproximadamente medio refresco.
     // Al llegar una tecla se adelanta la tarea, no se ejecuta dentro de su manejador.
     const espera=intermedios===0?periodo*.44-(ahora()-ancla):1;
@@ -185,10 +187,20 @@ function resumirRuta(datos){
     tipo:suyo.candidateType||null,ms:Number.isFinite(par.currentRoundTripTime)?Math.round(par.currentRoundTripTime*1000):null};
 }
 
-function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuardianLatencia, resumirRuta, tiempoCine, encuadreCine, muestraCine, puntoCine, resolucionReplay) {
+// Encuadre panorámico: usa los límites del mapa y la misma unidad de la arena.
+function encuadrePanoramico(w,h,X,Y,arena=true,extX=X,extY=Y,ciudad=false){
+  if(![w,h,X,Y].every(n=>Number.isFinite(n)&&n>0))return null;
+  const u=Math.max(12,Math.min(X,Y)*.12),margen=arena?u*(ciudad?14.1:12.8):Math.max(20,u*.7);
+  const bx=Math.max(X+margen,Number.isFinite(extX)?extX+u*.5:0);
+  const by=Math.max(Y+margen,Number.isFinite(extY)?extY+u*.5:0);
+  const k=Math.min(w*.94/(2*bx),h*.86/(2*by));
+  return {k,x:w/2,y:h*.48,bx,by};
+}
+
+function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuardianLatencia, resumirRuta, tiempoCine, encuadreCine, muestraCine, puntoCine, resolucionReplay, encuadrePanoramico) {
   "use strict";
   if (window.__RC) return;
-  let aj = { ...BASE }, fallas = 0;
+  let aj = { ...BASE }, fallas = 0, panorama=false, panoramaDibujo=false;
   // La presentación de baja latencia puede mostrar un frame a medio dibujar
   // (cancha sin discos). Pedir un contexto compuesto cuando se usa la arena.
   // No cambia VSync del sistema ni el reloj adaptativo.
@@ -274,11 +286,30 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     dibujoSuma+=ms;dibujoMax=Math.max(dibujoMax,ms);dibujoN++;
     if(t-dibujoDesde>=1000){document.documentElement.dataset.t3aDibujo=(dibujoSuma/dibujoN).toFixed(1)+" / "+dibujoMax.toFixed(1)+" ms";dibujoSuma=dibujoMax=dibujoN=0;}
   }
+  const escalasCompetitivas=new WeakMap();
+  function aplicarEscalaCompetitiva(dib){
+    if(!dib||!N.escala)return;
+    const n=N.escala;let control=escalasCompetitivas.get(dib);
+    if(aj.modoCompetitivo===true){
+      if(!control){
+        const desc=Object.getOwnPropertyDescriptor(dib,n);
+        if(!desc||!desc.configurable||!desc.writable||!Number.isFinite(desc.value))return;
+        control={desc,valor:desc.value};
+        Object.defineProperty(dib,n,{configurable:true,enumerable:desc.enumerable,
+          get:()=>aj.modoCompetitivo===true?Math.min(control.valor,Math.min(.75,aj.escalaPreferida||1)):control.valor,set:v=>{control.valor=v;}});
+        escalasCompetitivas.set(dib,control);
+      }
+    }else if(control){
+      Object.defineProperty(dib,n,{...control.desc,value:control.valor});
+      escalasCompetitivas.delete(dib);
+    }
+  }
   const inicio = cuidado((s, miId, dibujador) => {
     if (dibujador !== aparte || !aparte) ultimaSala = s;
-    if (dibujador) marcarMio(dibujador, miId);
+    if (dibujador && aj.modoCompetitivo!==true) marcarMio(dibujador, miId);
     if (dibujador === aparte) { window.__TP?.preparar(s); return; }  // sólo geometría, no el estado del partido
-    enPantalla = dibujador;
+    enPantalla = dibujador; panoramaDibujo=false;
+    aplicarEscalaCompetitiva(dibujador);
     if(aj.medirDibujo===true&&s[N.juego])dibujoInicio=performance.now();else if(dibujoN||dibujoInicio!==null||document.documentElement.dataset.t3aDibujo)limpiarMedicion();
     if (yo !== miId) { yo = miId; window.__TE?.identidad(miId);document.documentElement.dataset.rvYo = miId; }  // para el VOS de la lista: hay quien juega con tu mismo nick
     if (aj.graba) guardarCuadro(s, dibujador);
@@ -652,6 +683,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   }
   // op: alto (720 o 1080), marcador (sí/no), antes (que termine hace tantos segundos)
   async function clip(seg, fps, op = {}) {
+    if(aj.modoCompetitivo===true)return null;
     if (armando) return { ocupado: true };
     const lista = elegir(seg, fps, op.antes || 0);
     if (lista.length < fps) return null;
@@ -673,15 +705,16 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
         },
         error: (e) => { error = e; } });
       codificador.configure({ codec, width: w, height: h, bitrate: grande ? (fps > 30 ? 14e6 : 9e6) : 5e6, framerate: fps, avc: { format: "avc" } });
-      for (let i = 0; i < lista.length && !error; i++) {
+      for (let i = 0; i < lista.length && !error && aj.modoCompetitivo!==true; i++) {
         let dibujo = dibujarCuadro(lista[i], w, h);
         if (mezcla) { const g = mezcla.getContext("2d"); g.drawImage(dibujo, 0, 0); pintarMarcador(g, w, lista[i].d); dibujo = mezcla; }
         const cuadro = new VideoFrame(dibujo, { timestamp: Math.round((i * 1e6) / fps) });
         codificador.encode(cuadro, { keyFrame: i % fps === 0 });
         cuadro.close();
         await esperar(aj.fps ? 12 : 8); // ceder tiempo al partido sin perder cuadros del clip
-        while (codificador.encodeQueueSize > 2 && !error) await esperar(8);
+        while (codificador.encodeQueueSize > 2 && !error && aj.modoCompetitivo!==true) await esperar(8);
       }
+      if(aj.modoCompetitivo===true)return null;
       if (error) throw error;
       await codificador.flush();
       return descripcion && pedazos.length ? { ancho: w, alto: h, codec, descripcion, pedazos } : null;
@@ -694,7 +727,16 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   // la repetición del gol: los últimos segundos, dibujados en el lienzo que puso la app
   // En el replay se dibuja el fondo nativo UNA vez, sin cambiar la cámara del partido.
   function fondoReplay(c,est){
-    if(!dibujandoAparte||!cineActivo)return;
+    if(!dibujandoAparte){
+      if(!panorama||aj.camaraPanoramica===false)return;
+      try{
+        const X=Number(est?.[N.limiteX]),Y=Number(est?.[N.limiteY]);
+        const lim=window.__RE?.limites?.(est),p=encuadrePanoramico(c.canvas.width,c.canvas.height,X,Y,aj.arenaT3A!==false,lim?.mx,lim?.my,aj.ciudadT3A!==false);
+        if(p){c.setTransform(dadoVuelta?-p.k:p.k,0,0,p.k,p.x,p.y);panoramaDibujo=true;}
+      }catch{ /* conservar la vista nativa */ }
+      return;
+    }
+    if(!cineActivo)return;
     const X=Number(est?.[N.limiteX]),Y=Number(est?.[N.limiteY]);
     if(!(X>0&&Y>0))return;
     const w=c.canvas.width,h=c.canvas.height,k=Math.min(w/(2*X+12),h/(2*Y+12));
@@ -844,7 +886,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     }
     return infoCanvas.get(ctx);
   }
-  const fluido=crearPlanificadorFluido(window,esFluido,frena);
+  const fluido=crearPlanificadorFluido(window,esFluido,frena,()=>aj.modoCompetitivo===true);
   const rapido=()=>aj.arenaT3A!==false || !!aj.fps;
   const plan=crearPlanificador(window,()=>manualRapido()&&frena(),()=>aj.fps,()=>{dibujados++;});
   const guardia=crearGuardianLatencia(window,ms=>{
@@ -869,9 +911,19 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   }
   window.addEventListener("keydown",observarEntrada,true);
   window.addEventListener("keyup",observarEntrada,true);
+  // Las teclas nativas siguen funcionando. Sólo el 1 activa nuestro encuadre,
+  // las otras cámaras y la rueda restauran el cálculo original. Nunca al escribir.
+  window.addEventListener("keydown",e=>{
+    if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.defaultPrevented||!document.querySelector(".game-view")||!ultimaSala?.[N.juego])return;
+    const el=e.target,activo=document.activeElement;
+    if([el,activo].some(n=>n?.isContentEditable||n?.closest?.("input,textarea,select,[contenteditable=true],button")))return;
+    if(!/^[0-9]$/.test(e.key))return;
+    panorama=e.key==="1"&&aj.camaraPanoramica!==false;
+  },true);
   // Sólo la cámara del canvas principal, sin sintetizar teclas de juego.
   window.addEventListener("wheel",e=>{
     if(!aj.zoomRueda||!e.isTrusted||e.ctrlKey||e.altKey||e.metaKey||!e.deltaY||e.target!==contextoReal?.canvas||!enPantalla||!N.zoom)return;
+    panorama=false;
     const z=Number(enPantalla[N.zoom]);if(!Number.isFinite(z)||z<=0)return;
     const factor=1+([10,20,30].includes(aj.pasoZoom)?aj.pasoZoom:20)/100;
     const nuevo=Math.min(3,Math.max(.75,e.deltaY<0?z*factor:z/factor));
@@ -909,13 +961,14 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     repite:()=>aj.graba&&fallas<3,
     graba: () => aj.graba && fallas < 3 && typeof VideoEncoder !== "undefined",
     sinHalo: () => aj.halo && fallas < 3 && !dibujandoAparte,
-    lineas: () => aj.lineas, borde: () => aj.borde, flechas: () => aj.flechas,
+    lineas: () => aj.lineas, borde: () => aj.borde, flechas: () => panoramaDibujo&&!dibujandoAparte?0:aj.flechas,
     ajustar(n) {
       const v = { ...BASE, ...(n || {}) };
       if (window.__RE) window.__RE.ajustar(n);
+      if(v.camaraPanoramica===false)panorama=false;
       window.__TP?.ajustar(v);
       window.__TE?.ajustar(v);
-      const cambiaFPS=v.fps!==aj.fps;
+      const cambiaFPS=v.fps!==aj.fps||v.modoCompetitivo!==aj.modoCompetitivo;
       if(v.medirDibujo!==true&&aj.medirDibujo===true)limpiarMedicion();
       const pelotaAnterior=[aj.pelota,aj.pelColor,aj.pelColor2,aj.pelFoto].join("|");
       if(cambiaFPS){frenado=false;tarde=[];pausaHasta=0;fpsDesde=0;fpsReal=0;delete document.documentElement.dataset.t3aFpsReal;}
@@ -931,6 +984,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
         pelFoto:typeof v.pelFoto==="string"&&v.pelFoto.length<500000&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(v.pelFoto)?v.pelFoto:"",
         fps: v.fps ? num(v.fps, 60, 5000, 0) : 0, graba: v.graba === true, conexion: v.conexion === "ipv4" ? "ipv4" : "auto",
         lineas: num(v.lineas, 1, 8, 3), borde: num(v.borde, 0.5, 6, 2), flechas: num(v.flechas, 0.5, 3, 1) };
+      if(enPantalla)aplicarEscalaCompetitiva(enPantalla);
       if(cambiaFPS){plan.actualizar();fluido.actualizar();}
       SEGUNDOS = num(v.clipSeg, 10, 60, 30) + 8;
       kits = armarKits(v.camisetas);
@@ -938,7 +992,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
       if(pelotaAnterior!==[aj.pelota,aj.pelColor,aj.pelColor2,aj.pelFoto].join("|")){dibujoPelota=null;prepararEsfera();}
       fallas = 0;
     },
-    estado: () => ({ fallas, toque, rastro: rastro.length, yo, aj, kits, miEquipo, dadoVuelta, falseos: aviso, cuadros: cuadros.length, frenado, enPausa: performance.now() < pausaHasta, planificador:plan.estado(),fluido:fluido.estado(),fpsReal,latenciaLocal:guardia.estado(),relojEnganchado:N.relojEnganchado }),
+    estado: () => ({ fallas, toque, rastro: rastro.length, yo, aj, kits, miEquipo, dadoVuelta, falseos: aviso, cuadros: cuadros.length, frenado, enPausa: performance.now() < pausaHasta, planificador:plan.estado(),fluido:fluido.estado(),fpsReal,latenciaLocal:guardia.estado(),relojEnganchado:N.relojEnganchado, panorama }),
   };
   window.__RC.ajustar(window.__riverCapa);
 }
@@ -976,4 +1030,4 @@ function encontrarNombres(js) {
   return N;
 }
 
-module.exports = { capaSala, encontrarNombres, CAPA_BASE, crearPlanificador, crearPlanificadorFluido,crearGuardianLatencia,resumirRuta };
+module.exports = { capaSala, encontrarNombres, CAPA_BASE, crearPlanificador, crearPlanificadorFluido,crearGuardianLatencia,resumirRuta,encuadrePanoramico };

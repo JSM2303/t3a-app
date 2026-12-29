@@ -171,3 +171,10 @@ contra la IA actual y, si ganan, arma el cerebro nuevo y publica la app: les lle
 ### T3A 0.1.9
 - **Replay cinematográfico:** Ajustes → Cancha. Seguimiento virtual del balón y cámara lenta en la ventanita del gol. Puede cerrarse sin interrumpir el partido.
 - **Perfil competitivo local:** Perfiles → Perfil competitivo. Importa o crea un perfil, úsalo y juega encuentros completos; los puntos e historial se guardan en este equipo. Requiere las estadísticas locales activadas. No es una clasificación oficial ni online.
+
+### T3A 0.2.0 — Monumental
+Pulsa 1 durante un partido para ver la cancha y el estadio completos. 0 o 2–9 restauran las cámaras nativas. En Ajustes → Estadio puedes elegir Monumental T3A o uno de los tres diseños anteriores. En Ajustes → Cancha o con el trofeo de la sala puedes activar el modo competitivo, que reduce los efectos y las repeticiones automáticas sin cambiar tus preferencias. Perfil competitivo conserva el progreso local y muestra la forma reciente. Las cinemáticas HD se conservan fuera del modo competitivo. Consulta CAMBIOS-0.2.0.md.
+
+### Revisión 0.2.0 r2
+En Ajustes → Estadio se puede apagar la ciudad y elegir la intensidad del recibimiento. Cámara 1 muestra el recinto completo con una porción del barrio.
+El trofeo de la sala activa el modo competitivo. Este usa FPS adaptativos con prioridad al teclado, desactiva el estadio, efectos, cosméticos y los clips automáticos, y limita la escala del dibujo al 75 % (o menos si ya estaba configurada más baja). Al salir se recuperan las preferencias. El registro competitivo y las estadísticas siguen funcionando; no cambia la física ni la red.
