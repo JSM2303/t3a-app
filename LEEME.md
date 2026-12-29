@@ -137,7 +137,7 @@ Cancelar no descarga nada y permite seguir con la versión actual. La versión i
 
 1. Hace falta **Node.js** (ya lo tenés por el analizador de recs).
 2. Doble clic en **`armar_app.bat`**. La primera vez baja Electron y tarda unos minutos.
-3. En `dist` queda **`T3A-app-Setup-0.2.1.exe`**: instalalo y te deja el acceso directo en el escritorio.
+3. En `dist` queda **`T3A-app-Setup-0.2.2.exe`**: instalalo y te deja el acceso directo en el escritorio.
    Windows puede decir "protegió su PC" porque no está firmada: «Más información» → «Ejecutar de todas formas».
 
 Para probar cambios sin instalar: `probar_app.bat`.
@@ -183,3 +183,6 @@ GPU dedicada preferida desde el arranque: en Video se puede revisar qué adaptad
 
 ### Diagnóstico 0.2.1
 En un partido, pulsa FPS/PING para abrir el panel en vivo; en Ajustes → Rendimiento puedes iniciar y detener el monitor, y pedir una medición manual de GPU (preferiblemente fuera del partido). No se envían pings de prueba ni se toca la extrapolación. Los valores no expuestos aparecen como N/D.
+
+### Centro de entrenamiento 0.2.2
+En Entrenar puedes elegir Arquero, Definición, Pases de precisión, Conducción, Práctica libre o el partido contra IA anterior. Selecciona dificultad e intentos. Completar una sesión guarda el resultado localmente en el perfil activo. Los ejercicios usan una cancha de entrenamiento propia con física del sandbox, no una sala pública. La práctica libre no puntúa.

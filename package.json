@@ -1,7 +1,7 @@
 {
   "name": "t3a-app",
   "productName": "T3A app",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "T3A app",
   "main": "main.js",
   "author": "T3A",
@@ -63,7 +63,10 @@
       "entrenador_ia.js",
       "ia/**",
       "actualizaciones.js",
-      "monitor.js"
+      "monitor.js",
+      "centro_motor.js",
+      "centro_entrenamiento.js",
+      "centro_entrenamiento.css"
     ],
     "asarUnpack": [
       "ia/**",

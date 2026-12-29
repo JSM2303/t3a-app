@@ -313,13 +313,22 @@ ipcMain.handle("version", () => app.getVersion());
 ipcMain.handle("novedades",e=>e.sender===interfaz?.webContents?require("./novedades").obtenerNovedades(app.getVersion()):null);
 // modo Entrenar: partido contra la IA de T3A en una ventana aparte, con el nick y el avatar del perfil activo
 entrenar.registrar({
+  visual: () => {
+    const {CAPA_BASE}=require("./capa_sala"),{ESTADIO_BASE}=require("./estadio");
+    const v={...CAPA_BASE,...ESTADIO_BASE,...ajustes.capa,calidadCancha:ajustes.calidadCancha,calidadArena:ajustes.calidadArena,
+      cacheCompacta:ajustes.cacheCompacta===true, escala:ajustes.escala, modoCompetitivo:ajustes.modoCompetitivo===true,
+      fuegosBienvenida:ajustes.fuegosBienvenida!==false,pirotecnia:ajustes.pirotecnia!==false,marcarVos:ajustes.marcarVos!==false,camisetasEntreno:camisetas.limpiar(ajustes.camisetas)};
+    // Only visual options are used in the offline exercise. No profile credentials are sent.
+    if(v.modoCompetitivo)Object.assign(v,{arenaT3A:false,estadio:"no",redT3A:false,sombraFichas:false,relieveFichas:false,pisadas:false,genteT3A:false,pastoRealista:false,pisoFutsal:"no",fuegosBienvenida:false,pirotecnia:false,camisetasEntreno:null,escala:Math.min(.75,Number(v.escala)||1)});
+    return v;
+  },
   mapas: () => misMapas,
   atajo: (tecla) => atajo(tecla),
   ventana: () => ventana,
   alCambiar: () => { acomodar(); },  // al abrir o cerrar la cancha de Entrenar, Haxball se esconde o vuelve
   perfil: () => {
     const p = (ajustes.perfiles || []).find((x) => x.id === ajustes.perfilActivo);
-    return p ? { nombre: p.nombre, avatar: p.avatar } : {};
+    return p ? { id: p.id, nombre: p.nombre, avatar: p.avatar } : {};
   },
   // las teclas, la extrapolación y los sonidos que tenés en Haxball (si Haxball no cargó todavía, los de siempre)
   haxball: async () => {

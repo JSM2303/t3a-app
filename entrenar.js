@@ -156,7 +156,7 @@ function registrar(opciones) {
     if (!deLaVista(e)) return null;
     const { modelo, cerebro, canchas, canchaTexto, estilo } = cargar();
     let combinado = cerebro; try { combinado = entrenador.cerebroCombinado(cerebro); } catch {}
-    return { modelo, cerebro: combinado, canchas, cancha: canchaTexto, estilo, perfil: ctx.perfil() || {} };
+    return { modelo, cerebro: combinado, canchas, cancha: canchaTexto, estilo, perfil: ctx.perfil() || {}, visual: ctx.visual?.() || {} };
   });
   // tus mapas guardados (los que tienen dos arcos)
   ipcMain.handle("entrenar-mapas", (e, archivo) => {

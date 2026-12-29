@@ -882,4 +882,5 @@ function estadioSala(N, BASE) {
   window.__RE.ajustar(window.__riverCapa);
 }
 
-module.exports = { estadioSala, ESTADIO_BASE };
+if(typeof module!=="undefined"&&module.exports)module.exports = { estadioSala, ESTADIO_BASE };
+else window.T3AEstadio={estadioSala,ESTADIO_BASE};

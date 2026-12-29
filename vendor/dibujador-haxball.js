@@ -1,4 +1,4 @@
-// Dibujador de Haxball (port de node-haxball 2.3.1, examples/renderers/defaultRenderer.js), sin cambios. Licencia MIT, ver LICENSE-node-haxball.
+// Dibujador de Haxball (port de node-haxball 2.3.1, examples/renderers/defaultRenderer.js), con hooks opcionales de T3A para Entrenar. Licencia MIT, ver LICENSE-node-haxball.
 (function (module) {
 module.exports = function(API, params){
   const { OperationType, VariableType, ConnectionState, AllowFlags, Direction, CollisionFlags, CameraFollow, BackgroundType, GamePlayState, BanEntryType, Callback, Utils, Room, Replay, Query, Library, RoomConfig, Plugin, Renderer, Errors, Language, EventFactory, Impl } = API;
@@ -454,10 +454,17 @@ module.exports = function(API, params){
     this.origin = new Point(0, 0); // Ya
     this.gamePaused = false; // Dk
     this.textRenderer = new CanvasTextRenderer(); // td
-    this.canvas = params.canvas; // sa
+    this.displayCanvas = params.canvas;
+    // Entrenar: sólo presentar un fotograma terminado. El compositor nunca ve las
+    // fases intermedias (borrado, superficie, tribuna, fichas). Se conserva un
+    // único búfer reutilizable; no se crea una imagen nueva por cuadro.
+    this.stable = params.presentacionEstable === true;
+    this.canvas = this.stable ? window.document.createElement("canvas") : this.displayCanvas;
     this.canvas.mozOpaque = true;
-    this.canvas.style.filter = "";
-    this.ctx = this.canvas.getContext("2d", { alpha: false, desynchronized: thisRenderer.lowLatency });
+    this.displayCanvas.style.filter = "";
+    const opciones = { alpha: false, desynchronized: !this.stable && thisRenderer.lowLatency };
+    this.ctx = this.canvas.getContext("2d", opciones);
+    this.displayCtx = this.stable ? this.displayCanvas.getContext("2d", { alpha: false, desynchronized: false }) : null;
     this.grassPattern = this.ctx.createPattern(/*n.Ko*/params.images?.grass, null); // Lo
     this.concretePattern = this.ctx.createPattern(/*n.Vn*/params.images?.concrete, null); // Wn
     this.concrete2Pattern = this.ctx.createPattern(/*n.Tn*/params.images?.concrete2, null); // Un
@@ -473,14 +480,30 @@ module.exports = function(API, params){
         decorator.chatIndicatorActive = value;
     },
     resizeCanvas: function(){ // Pr
-      if (!this.canvas.parentElement)
-        return;
-      var coeff = window.devicePixelRatio*thisRenderer.resolutionScale, rect = this.canvas.getBoundingClientRect();
-      var w = Math.round(coeff*rect.width), h = Math.round(coeff*rect.height);
-      if (this.canvas.width!=w || this.canvas.height!=h) {
-        this.canvas.width = w;
-        this.canvas.height = h;
+      const display = this.displayCanvas;
+      let w=display.width,h=display.height;
+      if(display.parentElement){
+        const coeff=window.devicePixelRatio*thisRenderer.resolutionScale, rect=display.getBoundingClientRect();
+        w=Math.round(coeff*rect.width);h=Math.round(coeff*rect.height);
       }
+      // Oculta/minimizada: mantener el último cuadro y no recrear una superficie de 0px.
+      if(!(w>0&&h>0))return false;
+      if(this.canvas.width!==w)this.canvas.width=w;
+      if(this.canvas.height!==h)this.canvas.height=h;
+      return true;
+    },
+    present: function(){
+      if(!this.stable)return;
+      const d=this.displayCanvas,c=this.displayCtx,b=this.canvas;
+      // Cambiar tamaño sólo después de terminar el dibujo, nunca borrar antes de renderizar.
+      if(d.width!==b.width)d.width=b.width;
+      if(d.height!==b.height)d.height=b.height;
+      c.resetTransform();
+      c.globalAlpha=1;c.globalCompositeOperation="copy";
+      c.drawImage(b,0,0);
+      c.globalCompositeOperation="source-over";
+      const filter=this.gamePaused?"grayscale(70%)":"";
+      if(d.style.filter!==filter)d.style.filter=filter;
     },
     transformPixelCoordToMapCoord: function(x, y){
       return {
@@ -505,14 +528,14 @@ module.exports = function(API, params){
       this.spf = deltaTime;
       this.lastRenderTime = time;
       this.decoratorsByObject.clear();
-      this.resizeCanvas();
+      if(!this.resizeCanvas())return false;
       HaxballRenderer.setSmoothingEnabled(this.ctx, true);
       this.ctx.resetTransform();
       if (!roomState.gameState)
         return;
       var gameState = roomState.gameState, mapObjects = gameState.physicsState, followPlayer = roomState.getPlayer(thisRenderer.followPlayerId), followDisc = followPlayer?.disc;
       var zoomCoeff = thisRenderer.zoomCoeff*window.devicePixelRatio*thisRenderer.resolutionScale;
-      var maxViewWidth = gameState.stadium.maxViewWidth, viewWidth = this.canvas.width/zoomCoeff;
+      var maxViewWidth = params.t3aVisual ? 0 : gameState.stadium.maxViewWidth, viewWidth = this.canvas.width/zoomCoeff;
       if (maxViewWidth>0 && maxViewWidth<viewWidth){
         viewWidth = maxViewWidth;
         zoomCoeff = this.canvas.width/maxViewWidth;
@@ -533,15 +556,18 @@ module.exports = function(API, params){
         this.decoratorsByObject.set(playerObject.disc, playerDecorator);
       }
       this.actualZoomCoeff = zoomCoeff;
-      this.ctx.translate(this.canvas.width/2, this.canvas.height/2);
+      this.ctx.translate(this.canvas.width/2, params.t3aVisual?.centroY?.(this.canvas.height) ?? this.canvas.height/2);
       this.ctx.scale(zoomCoeff, zoomCoeff);
       this.ctx.translate(-this.origin.x, -this.origin.y);
       this.ctx.lineWidth = thisRenderer.generalLineWidth;
-      this.drawBackground(gameState.stadium);
+      if(params.t3aVisual)params.t3aVisual.fondo(this.ctx,this,this.drawBackground,gameState.stadium);
+      else this.drawBackground(gameState.stadium);
+      params.t3aVisual?.preparar(roomState);
       this.drawAllSegments(gameState.stadium);
       var discs = mapObjects.discs, joints = mapObjects.joints;
       for (i=0;i<joints.length;i++)
         this.drawJoint(joints[i], discs);
+      params.t3aVisual?.debajo(this.ctx,roomState);
       this.indicateAllLocations(roomState, viewWidth, viewHeight);
       this.drawPlayerDecoratorsAndChatIndicators(roomState, followPlayer);
       if (thisRenderer.currentPlayerDistinction && followDisc)
@@ -560,6 +586,7 @@ module.exports = function(API, params){
           continue;
         this.drawDisc(disc, null);
       }
+      params.t3aVisual?.encima(this.ctx,roomState);
       roomLibrariesMap?.aimbot?.calculateAndDraw(followDisc, gameState, this.ctx);
       this.ctx.lineWidth = thisRenderer.textLineWidth;
       this.ctx.resetTransform();
@@ -571,6 +598,8 @@ module.exports = function(API, params){
       }
       this.decoratorsByObject.clear();
       this.cleanUpDecoratorsById(roomState);
+      this.present();
+      return true;
     },
     cleanUpDecoratorsById: function(roomState){ // Kq
       var players = roomState.players;
@@ -670,7 +699,7 @@ module.exports = function(API, params){
     setGamePaused: function(gamePaused){ // lr
       if (gamePaused==this.gamePaused)
         return;
-      this.canvas.style.filter = (gamePaused ? "grayscale(70%)" : "");
+      if(!this.stable)this.displayCanvas.style.filter = (gamePaused ? "grayscale(70%)" : "");
       this.gamePaused = gamePaused;
     },
     drawRoundedRect: function(ctx, x, y, width, height, cornerRadius){
@@ -832,6 +861,7 @@ module.exports = function(API, params){
       this.ctx.stroke();
     },
     drawSegment: function(segment){ // Qq
+      if (params.t3aVisual?.ocultarSegmento(segment))return;
       if (!thisRenderer.showInvisibleSegments && !segment.vis)
         return;
       this.ctx.beginPath();
@@ -914,6 +944,8 @@ module.exports = function(API, params){
 
   this.finalize = function(){
     roomLibrariesMap = null;
+    // Soltar únicamente el búfer interno; dejar el último cuadro visible.
+    if(rendererObj?.stable){rendererObj.canvas.width=1;rendererObj.canvas.height=1;}
     rendererObj = null;
   };
 
@@ -921,8 +953,9 @@ module.exports = function(API, params){
     var extrapolatedRoomState = thisRenderer.room.extrapolate(thisRenderer.extrapolation, true);
     if (!params.paintGame || !extrapolatedRoomState.gameState)
       return;
-    rendererObj.render(extrapolatedRoomState);
+    if(!rendererObj?.render(extrapolatedRoomState))return false;
     params.onRequestAnimationFrame?.(extrapolatedRoomState);
+    return true;
   };
 
   this.fps = function(){

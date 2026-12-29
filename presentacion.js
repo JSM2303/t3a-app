@@ -154,8 +154,8 @@ function presentacionSala(N,reconocerVictoria) {
     const X = Number(e[N.limiteX]), Y = Number(e[N.limiteY]);
     if (!(X > 0 && Y > 0)) return null;
     let arcos = [], ancho = X, alto = Y;
-    if (N.exportar) try {
-      const mapa = JSON.parse(e[N.exportar]());
+    if (N.exportar || N.mapaLocal) try {
+      const mapa = N.mapaLocal ? N.mapaLocal(e) : JSON.parse(e[N.exportar]());
       if (mapa.bg?.width > 0 && mapa.bg?.height > 0) { ancho = Math.min(X, mapa.bg.width); alto = Math.min(Y, mapa.bg.height); }
       arcos = (mapa.goals || []).filter(g => Array.isArray(g.p0) && Array.isArray(g.p1) && Math.abs(g.p0[0]-g.p1[0]) < 3 && Math.abs(g.p0[0]) > X*.55 && Math.abs(g.p0[1]-g.p1[1]) > 12)
         .map(g => ({ x:(g.p0[0]+g.p1[0])/2, y0:Math.min(g.p0[1],g.p1[1]), y1:Math.max(g.p0[1],g.p1[1]) }));
@@ -338,8 +338,8 @@ function presentacionSala(N,reconocerVictoria) {
     if(!est || typeof est!=="object")return {};
     if(tiposPasto.has(est))return tiposPasto.get(est);
     const info={ancho:Number(est[N.limiteX])*.9,alto:Number(est[N.limiteY])};
-    if(N.exportar)try{
-      const bg=JSON.parse(est[N.exportar]()).bg;
+    if(N.exportar||N.mapaLocal)try{
+      const bg=(N.mapaLocal?N.mapaLocal(est):JSON.parse(est[N.exportar]())).bg;
       if(bg){info.tipo=bg.type; if(bg.width>0)info.ancho=bg.width;if(bg.height>0)info.alto=bg.height;}
     }catch{/* mapa protegido: la pista de pasto del pintor sigue disponible */}
     tiposPasto.set(est,info);return info;
@@ -639,6 +639,7 @@ function presentacionSala(N,reconocerVictoria) {
     }catch{return null;}
   }
   function marcarPrincipal(c) { principal=c.canvas; }
-  window.__TP={ ajustar(v){if(!v?.pisadas&&aj.pisadas)reiniciarPisadas();if(!!v?.cacheCompacta!==!!aj.cacheCompacta||calidadTextura()!==(v?.calidadCancha==="baja"?.5:v?.calidadCancha==="media"?.75:1)){mosaicosPasto.clear();texturasPista.clear();}aj={...v};desactivada=false;}, observar,patada,golLocal,preparar,ocultarSegmento,redes,avatar,fondo,dibujar,arriba,avisoVictoria,principal:marcarPrincipal,gol:marcarGol, estado:()=>({marcador,victoria,gol,desactivada,pisadas:marcas.length}) };
+  window.__TP={ ajustar(v){if(!v?.pisadas&&aj.pisadas)reiniciarPisadas();if(!!v?.cacheCompacta!==!!aj.cacheCompacta||calidadTextura()!==(v?.calidadCancha==="baja"?.5:v?.calidadCancha==="media"?.75:1)){mosaicosPasto.clear();texturasPista.clear();}aj={...v};desactivada=false;}, observar,local(s){preparar(s);if(s?.[N.juego])muestrearPisadas(s,s[N.juego],performance.now());},reiniciarPisadas,patada,golLocal,preparar,ocultarSegmento,redes,avatar,fondo,dibujar,arriba,avisoVictoria,principal:marcarPrincipal,gol:marcarGol, estado:()=>({marcador,victoria,gol,desactivada,pisadas:marcas.length}) };
 }
-module.exports = { presentacionSala };
+if(typeof module!=="undefined"&&module.exports)module.exports = { presentacionSala };
+else window.T3APresentacion=presentacionSala;
