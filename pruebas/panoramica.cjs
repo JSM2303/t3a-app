@@ -10,7 +10,7 @@ for(const [X,Y] of [[420,200],[600,270],[1000,650],[240,400],[2000,200],[80,40]]
 }
 assert.equal(encuadrePanoramico(0,720,420,200),null);
 const s=fs.readFileSync(require.resolve("../capa_sala"),"utf8"),p=fs.readFileSync(require.resolve("../parches_juego"),"utf8"),pre=fs.readFileSync(require.resolve("../preload-juego"),"utf8");
-assert(s.includes('panorama=e.key==="1"'));assert(s.includes('n?.isContentEditable'));assert(s.includes('panorama=false;\n    const z'));
+assert(s.includes('panorama=e.key==="1"'));assert(s.includes('n?.isContentEditable'));assert(/panorama=false;\s+const z/.test(s), 'La rueda debe salir de la panoramica antes de cambiar el zoom');
 assert(s.includes('setTransform(dadoVuelta?-p.k:p.k'));assert(p.includes("(${encuadrePanoramico})"));assert(pre.includes("camaraPanoramica"));
 console.log("OK: encuadre de cancha y tribunas para seis proporciones de mapa y cinco tamaños de pantalla; teclado y salida al zoom nativo.");
 
