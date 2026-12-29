@@ -84,3 +84,7 @@ re.ajustar({arenaEstilo:"monumental",ciudadT3A:false});re.dibujar(cancha.ctx,sta
 re.ajustar({arenaEstilo:"monumental",ciudadT3A:true});re.dibujar(cancha.ctx,state);assert.equal(re.estado().ciudad,true);
 re.ajustar({arenaT3A:false,estadio:"no"});cancha.ctx.images=[];re.dibujar(cancha.ctx,state);assert.equal(cancha.ctx.images.length,0);assert.equal(re.estado().efectos.total,0);
 console.log("OK: barrio configurable y ausencia total del estadio en modo competitivo.");
+
+re.ajustar({arenaPersonalizada:true,arenaHormigon:"#156082",hinchaLocal:"#ff9900",ocupacionTribuna:0,banderasTribuna:false});re.dibujar(cancha.ctx,state);assert.equal(re.estado().totalHinchas,0);assert.equal(re.estado().banderas,0);assert.equal(re.estado().lanzadores,0);assert.equal(re.estado().fallas,0);
+re.ajustar({arenaPersonalizada:true,ocupacionTribuna:1,banderaEstilo:"diagonal",banderaTexto:"AGUJAS"});re.dibujar(cancha.ctx,state);assert(re.estado().totalHinchas>0);assert(re.estado().banderas>0);assert.equal(re.estado().aj.banderaTexto,"AGUJAS");assert.equal(re.estado().fallas,0);
+console.log("OK: personalización de la grada, estadio vacío y reconstrucción de la textura.");

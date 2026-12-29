@@ -263,7 +263,7 @@ function aplicarAjustes() {
 // La IA le manda sus teclas en cada cuadro de la física. Arriba se dibujan los extras (estela, último toque, minimapa).
 let cancha = null, sala = null, dib = null, API = null, recursos = null, jugando = false, pausa = false, terminado = false, ultimoToque = 0;
 const YO = 1, estela = [], ias = new Map(), nombres = {};
-let zoom = leer("zoom2", 4);
+let zoom = leer("zoom2", 4), zoomIA=1;
 const ZOOMS = { 1: 0.55, 2: 0.7, 3: 0.85, 4: 1, 5: 1.15, 6: 1.3, 7: 1.5, 8: 1.75, 9: 2.05 }; // 0 = la cancha entera
 
 // ---------- teclado ----------
@@ -388,7 +388,8 @@ addEventListener("keydown", (e) => {
   if (e.key === "Enter" && jugando && !pausa && !terminado) { e.preventDefault(); abrirCharla(); return; }
   if (e.key === "F11") { e.preventDefault(); if (!e.repeat) puente?.atajo?.("F11"); return; }
   if (e.code === "Escape" && jugando && !terminado) { e.preventDefault(); pausa ? seguir() : pausar(); return; }
-  if (jugando && !pausa && /^(Digit|Numpad)[0-9]$/.test(e.code)) { zoom = Number(e.code.slice(-1)); guardar("zoom2", zoom); ponerZoom(); return; }
+  if(jugando&&!pausa&&e.ctrlKey&&!e.altKey&&!e.metaKey){const mas=e.key==="+"||e.key==="="||e.code==="Equal"||e.code==="NumpadAdd"||e.keyCode===107||e.keyCode===187,menos=e.key==="-"||e.key==="−"||e.code==="Minus"||e.code==="NumpadSubtract"||e.keyCode===109||e.keyCode===189;if(mas||menos){e.preventDefault();zoomIA=Math.min(3,Math.max(.5,zoomIA*(mas?1.2:1/1.2)));ponerZoom();return;}}
+  if (jugando && !pausa && !e.ctrlKey && !e.altKey && !e.metaKey && /^(Digit|Numpad)[0-9]$/.test(e.code)) { zoom = Number(e.code.slice(-1)); zoomIA=1; guardar("zoom2", zoom); ponerZoom(); return; }
   const k = TECLAS[e.code]; if (!k || !jugando || pausa) return;
   e.preventDefault(); if (!(apretadas & k)) { apretadas |= k; mandarTeclas(); }
 });
@@ -534,11 +535,11 @@ function apiHaxball() {
 }
 function ponerZoom() {
   if (!dib) return;
-  if (zoom === 0 && sala?.state?.stadium) { const st = sala.state.stadium, r = devicePixelRatio || 1; // 0: que entre toda la cancha
-    dib.zoomCoeff = Math.min(innerWidth / (st.width * 2 + 40), innerHeight / (st.height * 2 + 40)) * 0.98; return; }
-  dib.zoomCoeff = ZOOMS[zoom] || 1;
+  if ((zoom === 0 || zoom === 9) && sala?.state?.stadium) { const st = sala.state.stadium, r = devicePixelRatio || 1; // 0: que entre toda la cancha
+    dib.zoomCoeff = Math.min(innerWidth / (st.width * 2 + 40), innerHeight / (st.height * 2 + 40)) * 0.98*zoomIA; return; }
+  dib.zoomCoeff = (ZOOMS[zoom] || 1)*zoomIA;
 }
-addEventListener("resize", () => { if (zoom === 0) ponerZoom(); });
+addEventListener("resize", () => { if (zoom === 0 || zoom === 9) ponerZoom(); });
 function cuadroIA() {
   // lo que necesita la IA: la pelota y los jugadores (igual que cuadroDe de jugador_ia.js)
   return JugadorIA.cuadroDe(sala);
@@ -745,7 +746,7 @@ if (!puente) $("subMenu").textContent = "Abrí esta pantalla desde T3A app.";
   </div>
   <div id="cePartida" hidden>
     <canvas id="ceLienzo"></canvas>
-    <header class="ce-hud"><div><span id="ceModo"></span><b id="ceIndicacion"></b></div><div class="ce-metrica"><small>ACIERTOS</small><b id="ceMarcador">0 / 0</b></div><div class="ce-metrica"><small>RACHA</small><b id="ceRacha">0</b></div><div class="ce-metrica"><small>TIEMPO</small><b id="ceTiempo">—</b></div><button class="ce-btn secundaria" id="ceCamara" title="1: estadio completo · 2: cancha · 3: seguimiento">Cámara 1</button><button class="ce-btn secundaria" id="cePausa">Pausa</button><button class="ce-btn secundaria" id="ceVolver">Salir</button></header>
+    <header class="ce-hud"><div><span id="ceModo"></span><b id="ceIndicacion"></b></div><div class="ce-metrica"><small>ACIERTOS</small><b id="ceMarcador">0 / 0</b></div><div class="ce-metrica"><small>RACHA</small><b id="ceRacha">0</b></div><div class="ce-metrica"><small>TIEMPO</small><b id="ceTiempo">—</b></div><button class="ce-btn secundaria" id="ceCamara" title="1: normal · 2: cerca · 3: seguimiento · 9: estadio · Ctrl +/-: zoom">Cámara 1</button><button class="ce-btn secundaria" id="cePausa">Pausa</button><button class="ce-btn secundaria" id="ceVolver">Salir</button></header>
     <div id="ceAviso" role="status" aria-live="polite"></div>
     <footer class="ce-controles"><span>Controles de Haxball · 1–3 cámara · ESC pausa · R reinicia práctica libre</span><span id="ceNivelActivo"></span></footer>
     <div class="ce-dialogo-fondo" id="ceModal" hidden><section class="ce-dialogo"><h2 id="ceModalTitulo"></h2><p id="ceModalSub"></p><div id="ceModalDatos"></div><div id="ceModalBotones" class="ce-acciones"></div></section></div>

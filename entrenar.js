@@ -119,6 +119,7 @@ function abrir() {
   if (!vista) {
     vista = new WebContentsView({ webPreferences: { preload: path.join(__dirname, "preload-entrenar.js"), contextIsolation: true,
       sandbox: true, backgroundThrottling: false } });
+    vista.webContents.setIgnoreMenuShortcuts?.(true);
     vista.setBackgroundColor("#120304");
     vista.webContents.loadFile(path.join(__dirname, "entrenar.html"));
     v.contentView.addChildView(vista, 1);

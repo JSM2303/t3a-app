@@ -200,7 +200,7 @@ function encuadrePanoramico(w,h,X,Y,arena=true,extX=X,extY=Y,ciudad=false){
 function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuardianLatencia, resumirRuta, tiempoCine, encuadreCine, muestraCine, puntoCine, resolucionReplay, encuadrePanoramico) {
   "use strict";
   if (window.__RC) return;
-  let aj = { ...BASE }, fallas = 0, panorama=false, panoramaDibujo=false;
+  let aj = { ...BASE }, fallas = 0, panorama=false, panoramaZoom=1, zoomManual=1, panoramaDibujo=false;
   // La presentación de baja latencia puede mostrar un frame a medio dibujar
   // (cancha sin discos). Pedir un contexto compuesto cuando se usa la arena.
   // No cambia VSync del sistema ni el reloj adaptativo.
@@ -309,6 +309,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     if (dibujador !== aparte || !aparte) ultimaSala = s;
     if (dibujador && aj.modoCompetitivo!==true) marcarMio(dibujador, miId);
     if (dibujador === aparte) { window.__TP?.preparar(s); return; }  // sólo geometría, no el estado del partido
+    if(enPantalla!==dibujador){zoomManual=1;panoramaZoom=1;panorama=false;}
     enPantalla = dibujador; panoramaDibujo=false;
     aplicarEscalaCompetitiva(dibujador);
     if((aj.medirDibujo===true||(diagnosticoHasta&&diagnosticoHasta>performance.now()))&&s[N.juego])dibujoInicio=performance.now();else {diagnosticoHasta=0;if(dibujoN||dibujoInicio!==null||document.documentElement.dataset.t3aDibujo)limpiarMedicion();}
@@ -729,11 +730,20 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   // En el replay se dibuja el fondo nativo UNA vez, sin cambiar la cámara del partido.
   function fondoReplay(c,est){
     if(!dibujandoAparte){
-      if(!panorama||aj.camaraPanoramica===false)return;
+      if(!panorama||aj.camaraPanoramica===false){
+        // Aumentar la matriz nativa alrededor del centro de la vista, sin depender
+        // del campo zoom de Haxball (que puede recalcular o limitar su valor).
+        if(zoomManual!==1){
+          const m=c.getTransform(),x=c.canvas.width/2,y=c.canvas.height/2,z=zoomManual;
+          c.setTransform(m.a*z,m.b*z,m.c*z,m.d*z,x+(m.e-x)*z,y+(m.f-y)*z);
+          panoramaDibujo=true;
+        }
+        return;
+      }
       try{
         const X=Number(est?.[N.limiteX]),Y=Number(est?.[N.limiteY]);
         const lim=window.__RE?.limites?.(est),p=encuadrePanoramico(c.canvas.width,c.canvas.height,X,Y,aj.arenaT3A!==false,lim?.mx,lim?.my,aj.ciudadT3A!==false);
-        if(p){c.setTransform(dadoVuelta?-p.k:p.k,0,0,p.k,p.x,p.y);panoramaDibujo=true;}
+        if(p){const k=p.k*panoramaZoom;c.setTransform(dadoVuelta?-k:k,0,0,k,p.x,p.y);panoramaDibujo=true;}
       }catch{ /* conservar la vista nativa */ }
       return;
     }
@@ -926,24 +936,38 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   }
   window.addEventListener("keydown",observarEntrada,true);
   window.addEventListener("keyup",observarEntrada,true);
-  // Las teclas nativas siguen funcionando. Sólo el 1 activa nuestro encuadre,
-  // las otras cámaras y la rueda restauran el cálculo original. Nunca al escribir.
-  window.addEventListener("keydown",e=>{
-    if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.defaultPrevented||!document.querySelector(".game-view")||!ultimaSala?.[N.juego])return;
-    const el=e.target,activo=document.activeElement;
-    if([el,activo].some(n=>n?.isContentEditable||n?.closest?.("input,textarea,select,[contenteditable=true],button")))return;
-    if(!/^[0-9]$/.test(e.key))return;
-    panorama=e.key==="1"&&aj.camaraPanoramica!==false;
-  },true);
-  // Sólo la cámara del canvas principal, sin sintetizar teclas de juego.
-  window.addEventListener("wheel",e=>{
-    if(!aj.zoomRueda||!e.isTrusted||e.ctrlKey||e.altKey||e.metaKey||!e.deltaY||e.target!==contextoReal?.canvas||!enPantalla||!N.zoom)return;
-    panorama=false;
-    const z=Number(enPantalla[N.zoom]);if(!Number.isFinite(z)||z<=0)return;
+  // La vista se modifica sólo localmente; Ctrl +/- no cambian la física ni el zoom de la página.
+  function direccionZoom(e){
+    if(!e.ctrlKey||e.altKey||e.metaKey||e.isComposing)return 0;
+    if(e.key==="+"||e.key==="="||e.code==="Equal"||e.code==="NumpadAdd"||e.keyCode===107||e.keyCode===187)return 1;
+    if(e.key==="-"||e.key==="−"||e.code==="Minus"||e.code==="NumpadSubtract"||e.keyCode===109||e.keyCode===189)return -1;
+    return 0;
+  }
+  function aplicarZoom(direccion){
+    if(!enPantalla||!ultimaSala?.[N.juego]||!document.querySelector(".game-view"))return false;
     const factor=1+([10,20,30].includes(aj.pasoZoom)?aj.pasoZoom:20)/100;
-    const nuevo=Math.min(3,Math.max(.75,e.deltaY<0?z*factor:z/factor));
-    if(nuevo===z)return;
-    enPantalla[N.zoom]=nuevo;e.preventDefault();
+    const cambiar=z=>Math.min(4,Math.max(.25,z*(direccion>0?factor:1/factor)));
+    if(panorama)panoramaZoom=cambiar(panoramaZoom);else zoomManual=cambiar(zoomManual);
+    return true;
+  }
+  // El preload recibe el teclado antes de Haxball y pide el cambio mediante un
+  // evento DOM cancelable: la cancelación confirma que la capa lo recibió.
+  document.addEventListener("t3a-zoom-mas",e=>{if(aplicarZoom(1))e.preventDefault();});
+  document.addEventListener("t3a-zoom-menos",e=>{if(aplicarZoom(-1))e.preventDefault();});
+  window.addEventListener("keydown",e=>{
+    const direccion=direccionZoom(e);
+    if(direccion){if(aplicarZoom(direccion)){e.preventDefault();e.stopImmediatePropagation();}return;}
+    if(e.altKey||e.metaKey||e.ctrlKey||e.defaultPrevented||e.repeat||e.shiftKey||!document.querySelector(".game-view")||!ultimaSala?.[N.juego])return;
+    const el=e.target,activo=document.activeElement;
+    // Un botón enfocado no es un campo de escritura.
+    if([el,activo].some(n=>n?.isContentEditable||n?.closest?.("textarea,select,input:not([type=button]):not([type=checkbox]):not([type=radio]),[contenteditable=true]")))return;
+    if(!/^[0-9]$/.test(e.key))return;
+    panorama=e.key==="9"&&aj.camaraPanoramica!==false;panoramaZoom=1;zoomManual=1;
+  },true);
+  window.addEventListener("wheel",e=>{
+    if(!aj.zoomRueda||!e.isTrusted||e.ctrlKey||e.altKey||e.metaKey||!e.deltaY||e.target!==contextoReal?.canvas)return;
+    panorama=false;panoramaZoom=1;
+    if(aplicarZoom(e.deltaY<0?1:-1))e.preventDefault();
   },{passive:false,capture:true});
 
   // ---------- la conexión con el host ----------
@@ -1007,7 +1031,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
       if(pelotaAnterior!==[aj.pelota,aj.pelColor,aj.pelColor2,aj.pelFoto].join("|")){dibujoPelota=null;prepararEsfera();}
       fallas = 0;
     },
-    estado: () => ({ fallas, toque, rastro: rastro.length, yo, aj, kits, miEquipo, dadoVuelta, falseos: aviso, cuadros: cuadros.length, frenado, enPausa: performance.now() < pausaHasta, planificador:plan.estado(),fluido:fluido.estado(),fpsReal,latenciaLocal:guardia.estado(),relojEnganchado:N.relojEnganchado, panorama }),
+    estado: () => ({ fallas, toque, rastro: rastro.length, yo, aj, kits, miEquipo, dadoVuelta, falseos: aviso, cuadros: cuadros.length, frenado, enPausa: performance.now() < pausaHasta, planificador:plan.estado(),fluido:fluido.estado(),fpsReal,latenciaLocal:guardia.estado(),relojEnganchado:N.relojEnganchado, panorama, zoomManual, panoramaZoom }),
   };
   window.__RC.ajustar(window.__riverCapa);
 }

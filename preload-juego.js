@@ -2,6 +2,18 @@
 // solo suma el "VOS" al lado de tu nick (sin tapar el clic de la SS), avisa cuando hay gol,
 // agranda tus atajos del chat y esconde los mensajes de quien silenciaste (sólo para vos).
 const { ipcRenderer, webFrame } = require("electron");
+// Registrar antes de los atajos de juego/macros. Sin IPC por tecla:
+// el evento DOM comparte la cancelación entre el preload y el mundo de Haxball.
+window.addEventListener("keydown",e=>{
+  if(!e.ctrlKey||e.altKey||e.metaKey||e.isComposing)return;
+  const mas=e.key==="+"||e.key==="="||e.code==="Equal"||e.code==="NumpadAdd"||e.keyCode===107||e.keyCode===187;
+  const menos=e.key==="-"||e.key==="−"||e.code==="Minus"||e.code==="NumpadSubtract"||e.keyCode===109||e.keyCode===189;
+  if(!mas&&!menos)return;
+  if(!document.querySelector(".game-view"))return;
+  const recibido=!document.dispatchEvent(new Event(mas?"t3a-zoom-mas":"t3a-zoom-menos",{cancelable:true}));
+  if(recibido){e.preventDefault();e.stopImmediatePropagation();}
+},true);
+
 
 let vistaMarcador=null, relojFuente=null, relojDestino=null, observadorReloj=null;
 const DURACION_GO3L=3000;

@@ -227,6 +227,7 @@ function crearVentana() {
   interfaz.setBackgroundColor("#00000000");
   juego = new WebContentsView({ webPreferences: { preload: path.join(__dirname, "preload-juego.js"), contextIsolation: true, sandbox: true,
                                                   nodeIntegrationInSubFrames: true, backgroundThrottling: false } });
+  juego.webContents.setIgnoreMenuShortcuts?.(true); // Ctrl +/- son atajos de cancha, no del menú Chromium.
   ponerConexion();
   juego.setBackgroundColor("#120304");  // mientras carga Haxball se ve el negro de T3A, no un blanco
   ventana.contentView.addChildView(juego);

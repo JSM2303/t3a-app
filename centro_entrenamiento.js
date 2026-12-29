@@ -3,7 +3,7 @@
 "use strict";
 const C=window.CentroMotor,el=id=>document.getElementById(id),centro=el("centro"),inicio=el("centroInicio"),partida=el("cePartida"),canvas=el("ceLienzo");
 let motor=null,frame=0,ultimo=0,acum=0,pausado=false,guardado=false,cargando=false,perfil={},clave="invitado",config=null,mascara=0,tab="ejercicios",marcaHUD="",perfilListo=false;
-let pintor=null,camara=1,mapaDibujo=null,ajVisual={},texturasCE=null;const vistas=new Map();
+let pintor=null,camara=1,zoomManual=1,mapaDibujo=null,ajVisual={},texturasCE=null;const vistas=new Map();
 const teclasPulsadas=new Set();
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const crear=(tag,clase,texto)=>{const n=document.createElement(tag);if(clase)n.className=clase;if(texto!=null)n.textContent=texto;return n;};
@@ -71,10 +71,11 @@ function encuadrar(d,e,c,previa=false){
   const st=e.sala.state.stadium,ratio=window.devicePixelRatio||1;
   const w=previa?c.width/ratio:c.clientWidth,h=previa?c.height/ratio:c.clientHeight;
   const u=Math.max(12,Math.min(st.width,st.height)*.12);
-  const margen=previa?12:camara===1&&ajVisual.arenaT3A?u*(ajVisual.ciudadT3A?14.1:12.8):16;
+  const margen=previa?12:camara===9&&ajVisual.arenaT3A?u*(ajVisual.ciudadT3A?14.1:12.8):16;
   d.followMode=!previa&&camara===3;d.restrictCameraOrigin=d.followMode;
   d.zoomCoeff=Math.max(.01,Math.min(w*.94/(2*(st.width+margen)),h*(previa ? .94 : .79)/(2*(st.height+margen))));
   if(d.followMode)d.zoomCoeff=Math.max(d.zoomCoeff,Math.min(1.25,w/820,h/450));else d.setOrigin?.({x:0,y:0});
+  if(!previa)d.zoomCoeff*=zoomManual*(camara===2?1.25:1);
 }
 function ilustrar(c,modo){
   c.width=520;c.height=168;const g=c.getContext("2d");g.fillStyle="#20282d";g.fillRect(0,0,c.width,c.height);
@@ -166,7 +167,7 @@ async function arrancar(modo,previa=null){
     await cargarPerfil();
     config=previa||{...C.configuracion(modo,el("ceNivel").value,el("ceIntentos").value),mapaId:el("ceMapa").value};
     prepararVisual();motor=C.crearEjercicio({API:apiHaxball(),...config,perfil,mapa:mapaTexto(config.mapaId)});
-    mapaDibujo=motor.mapa.original;camara=1;el("ceCamara").textContent="Cámara 1";guardado=false;pausado=false;
+    mapaDibujo=motor.mapa.original;camara=1;zoomManual=1;el("ceCamara").textContent="Cámara 1";guardado=false;pausado=false;
     inicio.hidden=true;partida.hidden=false;el("velo").hidden=true;
     el("ceModo").textContent=C.MODOS[modo].nombre;el("ceIndicacion").textContent=C.MODOS[modo].accion;
     el("ceNivelActivo").textContent=modo==="libre"?"Práctica libre":C.NIVELES[config.nivel]+" · "+config.intentos+" intentos";
@@ -184,7 +185,7 @@ function dibujar(s){
   mapaDibujo=motor.mapa.original;pintor.render();
 }
 function cambiarCamara(){
-  if(!motor)return;camara=camara%3+1;el("ceCamara").textContent="Cámara "+camara;ajustarCanvas();
+  if(!motor)return;camara=[1,2,3,9][([1,2,3,9].indexOf(camara)+1)%4];zoomManual=1;el("ceCamara").textContent="Cámara "+camara;ajustarCanvas();
 }
 function hud(s){
   const aviso=s.fase==="preparando"?(config.modo==="arquero"?"Prepárate · balón a punto de salir":"Prepárate"):s.fase==="resultado"?(s.resultado.ok?"✓ ":"✕ ")+s.resultado.motivo:"";
@@ -206,7 +207,9 @@ function recalcular(){mascara=0;for(const code of teclasPulsadas)mascara|=TECLAS
 addEventListener("keydown",e=>{
   if(centro.hidden||partida.hidden||!motor)return;
   if(e.code==="F11")return;
-  if(e.code==="Digit1"||e.code==="Digit2"||e.code==="Digit3"){e.preventDefault();e.stopImmediatePropagation();camara=Number(e.code.slice(-1));el("ceCamara").textContent="Cámara "+camara;ajustarCanvas();return;}
+  if(e.ctrlKey&&!e.altKey&&!e.metaKey){const mas=e.key==="+"||e.key==="="||e.code==="Equal"||e.code==="NumpadAdd"||e.keyCode===107||e.keyCode===187,menos=e.key==="-"||e.key==="−"||e.code==="Minus"||e.code==="NumpadSubtract"||e.keyCode===109||e.keyCode===189;if(mas||menos){e.preventDefault();e.stopImmediatePropagation();zoomManual=Math.min(3,Math.max(.5,zoomManual*(mas?1.2:1/1.2)));ajustarCanvas();return;}}
+  if(e.target?.closest?.("input,textarea,select,[contenteditable=true]"))return;
+  if(!e.ctrlKey&&!e.altKey&&!e.metaKey&&/^(Digit|Numpad)[1239]$/.test(e.code)){e.preventDefault();e.stopImmediatePropagation();camara=Number(e.code.slice(-1));zoomManual=1;el("ceCamara").textContent="Cámara "+camara;ajustarCanvas();return;}
   if(e.code==="Escape"){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)pausaCE();return;}
   if(e.code==="KeyR"&&config.modo==="libre"&&!pausado){e.preventDefault();e.stopImmediatePropagation();motor.reiniciarLibre();return;}
   if(TECLAS[e.code]&&!pausado){e.preventDefault();e.stopImmediatePropagation();teclasPulsadas.add(e.code);recalcular();}

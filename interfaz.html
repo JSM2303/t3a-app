@@ -779,7 +779,7 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
           <span class="switch"><input type="checkbox" id="optEstadisticas"><span></span></span></label>
         <label class="opcion"><span class="txt"><b>MVP del partido</b><small>Tarjeta del jugador destacado al terminar un partido con ganador. Requiere estadísticas.</small></span>
           <span class="switch"><input type="checkbox" id="optMvp"><span></span></span></label>
-        <label class="opcion"><span class="txt"><b>Cámara 1 panorámica</b><small>Pulsa 1 en un partido para encuadrar la cancha y el estadio completos. Las otras cámaras vuelven al zoom normal.</small></span>
+        <label class="opcion"><span class="txt"><b>Cámara 9 panorámica</b><small>9: estadio completo. 1: cámara normal. Ctrl + / Ctrl −: ajustar zoom sin cambiar la interfaz.</small></span>
           <span class="switch"><input type="checkbox" id="optPanorama"><span></span></span></label>
         <label class="opcion"><span class="txt"><b>Modo competitivo</b><small>FPS adaptativos, resolución al 75 % o menos, sin estadio, texturas, efectos, sonido de hinchada ni clips automáticos. Conserva estadísticas y MVP. Disponible desde el trofeo de la sala.</small></span>
           <span class="switch"><input type="checkbox" id="optModoCompetitivo"><span></span></span></label>
@@ -817,6 +817,13 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
       <div class="cat" data-cat="estadio" data-sub="Personalizá la arena, la hinchada y sus efectos.">
         <h3>Estadio y ambiente</h3>
         <div class="tarjeta" style="padding:0 16px" id="estadioOpciones"></div>
+        <h3>Diseño y colores</h3>
+        <div class="tarjeta" style="padding:0 16px" id="estadioDiseno"></div>
+        <h3>Hinchada y banderas</h3>
+        <div class="tarjeta" style="padding:0 16px" id="estadioHinchada"></div>
+        <h3>Identidad y carteles</h3>
+        <div class="tarjeta" style="padding:0 16px" id="estadioIdentidad"></div>
+        <div class="fila-btns" style="margin-top:14px"><button class="btn" id="restaurarArena">Restaurar estadio de fábrica</button></div>
         <div class="fila-btns" style="margin-top:14px"><button class="btn" data-festejo="bienvenida">Probar recibimiento</button></div>
         <p class="nota">Los efectos se ven al entrar a una sala; el estilo y la intensidad se guardan.</p>
       </div>
@@ -1288,6 +1295,24 @@ const CAPA = [
   { k: "pelColor2", def: "#111111", t: "Color del dibujo", color: true, si: (c) => !["no", "lisa"].includes(c.pelota) },
   { k: "lineas", def: 3, t: "Grosor de las líneas de la cancha", min: 1, max: 8, paso: 0.5 },
   { k: "borde", def: 2, t: "Grosor del borde de los jugadores", min: 0.5, max: 6, paso: 0.5 },
+  { k: "estacionamientosTribuna", en: "estadioDiseno", def: true, t: "Estacionamientos y vehículos", si:c=>c.arenaT3A },
+  { k: "arbolesTribuna", en: "estadioDiseno", def: true, t: "Árboles del exterior", si:c=>c.arenaT3A },
+  { k: "arenaPersonalizada", en: "estadioDiseno", def: false, t: "Colores personalizados", d: "Activa tu propia combinación de estructura e hinchadas.", si:c=>c.arenaT3A },
+  { k: "arenaHormigon", en: "estadioDiseno", def: "#41484b", t: "Color de las gradas", color:true, si:c=>c.arenaT3A&&c.arenaPersonalizada },
+  { k: "arenaAcento", en: "estadioDiseno", def: "#a62436", t: "Detalles de la estructura", color:true, si:c=>c.arenaT3A&&c.arenaPersonalizada },
+  { k: "hinchaLocal", en: "estadioHinchada", def: "#bd3442", t: "Color hinchada local", color:true, si:c=>c.arenaT3A&&c.arenaPersonalizada },
+  { k: "hinchaVisitante", en: "estadioHinchada", def: "#386eab", t: "Color hinchada visitante", color:true, si:c=>c.arenaT3A&&c.arenaPersonalizada },
+  { k: "hinchaNeutro", en: "estadioHinchada", def: "#e2e1d9", t: "Color neutro y franjas de banderas", color:true, si:c=>c.arenaT3A&&c.arenaPersonalizada },
+  { k: "distribucionTribuna", en: "estadioHinchada", def: "dividida", t: "Distribución de hinchadas", ops:[["dividida","Por mitades"],["local","Solo local"],["mixta","Mezcladas"]], si:c=>c.arenaT3A&&c.arenaPersonalizada },
+  { k: "ocupacionTribuna", en: "estadioHinchada", def: 1, t: "Ocupación de las gradas", d:"Desde vacío hasta lleno.", min:0,max:1,paso:.1,pct:true, si:c=>c.arenaT3A },
+  { k: "velocidadTribuna", en: "estadioHinchada", def: 1, t: "Velocidad de la hinchada", min:.5,max:1.5,paso:.25,pct:true, si:c=>c.arenaT3A&&c.movimientoTribuna },
+  { k: "banderasTribuna", en: "estadioHinchada", def: true, t: "Banderas en las gradas", si:c=>c.arenaT3A },
+  { k: "banderaEstilo", en: "estadioHinchada", def: "horizontal", t: "Diseño de banderas", ops:[["horizontal","Horizontal"],["vertical","Vertical"],["diagonal","Diagonal"]], si:c=>c.arenaT3A&&c.banderasTribuna },
+  { k: "banderaTexto", en: "estadioHinchada", def: "T3A", t: "Texto en banderas", texto:"T3A", si:c=>c.arenaT3A&&c.banderasTribuna },
+  { k: "papelTribuna", en: "estadioHinchada", def: true, t: "Papel picado en las gradas", si:c=>c.arenaT3A },
+  { k: "publicidadTribuna", en: "estadioIdentidad", def: true, t: "Carteles alrededor de la cancha", si:c=>c.arenaT3A },
+  { k: "estadioNombre", en: "estadioIdentidad", def: "T3A", t: "Nombre del estadio o club", texto:"T3A", largo:18, si:c=>c.arenaT3A&&c.publicidadTribuna },
+  { k: "publicidadColor", en: "estadioIdentidad", def: "#a62436", t: "Color de carteles", color:true, si:c=>c.arenaT3A&&c.publicidadTribuna },
   { k: "arenaT3A", en: "estadioOpciones", def: true, t: "Arena T3A", d: "Tribunas llenas, banderas del club, y calles y estacionamientos al alejar la cámara." },
   { k: "arenaEstilo", en: "estadioOpciones", def: "monumental", t: "Diseño del estadio", d: "Cuatro estructuras distintas. Se mantiene la cancha y la arena anterior mientras carga el diseño nuevo.", ops: [["monumental", "Monumental T3A"], ["concreto", "Pabellón cubierto"], ["arena", "Arena 360°"], ["clasico", "Clásico (4 tribunas)"]], si: c => c.arenaT3A },
   { k: "ciudadT3A", en: "estadioOpciones", def: true, t: "Ciudad exterior", d: "Barrio con edificios, calles, plazas y aparcamientos alrededor del recinto.", si: c => c.arenaT3A },
@@ -1336,7 +1361,7 @@ const filaCapa = (o) => {
   if (o.texto) return `<label class="opcion" data-capa="${o.k}">${txt}<input class="entrada" maxlength="${o.largo || 14}" placeholder="${o.texto}" spellcheck="false" style="width:${o.largo ? 230 : 150}px"></label>`;
   return `<label class="opcion" data-capa="${o.k}">${txt}<span class="switch"><input type="checkbox"><span></span></span></label>`;
 };
-for (const id of ["capaOpciones", "estadioOpciones", "sonidoOpciones", "marcadorOpciones", "chatOpciones"]) $(id).innerHTML = CAPA.filter((o) => (o.en || "capaOpciones") === id).map(filaCapa).join("");
+for (const id of ["capaOpciones", "estadioOpciones", "estadioDiseno", "estadioHinchada", "estadioIdentidad", "sonidoOpciones", "marcadorOpciones", "chatOpciones"]) $(id).innerHTML = CAPA.filter((o) => (o.en || "capaOpciones") === id).map(filaCapa).join("");
 for (const o of CAPA) {
   const fila = document.querySelector(`[data-capa="${o.k}"]`), campo = fila.querySelector("input");
   if (o.ops) fila.querySelectorAll(".chip").forEach((b) => (b.onclick = () => guardarCapa(o.k, b.dataset.v)));
@@ -1344,6 +1369,11 @@ for (const o of CAPA) {
   else if (o.texto) campo.onchange = () => guardarCapa(o.k, campo.value.replace(o.largo ? /[<>]/g : /[^\p{L}\p{N} .\-]/gu, "").trim().slice(0, o.largo || 14));
   else campo.onchange = () => guardarCapa(o.k, o.color ? campo.value : campo.checked);
 }
+$("restaurarArena").onclick=()=>{
+  const claves=new Set(CAPA.filter(o=>o.en?.startsWith("estadio")).map(o=>o.k));
+  const capa=Object.fromEntries(Object.entries(aj.capa||{}).filter(([k])=>!claves.has(k)));
+  capa.arenaEstilo="monumental";aj.capa=capa;guardar({capa});
+};
 $("pelFotoElegir").onclick=async()=>{
   const r=await river.elegirFoto();
   if(!r)return;
@@ -2345,7 +2375,7 @@ river.ajustesFabrica().then((f) => {
     const z = document.createElement("div"); z.className = "fila-btns de-fabrica";
     const b = document.createElement("button"); b.className = "btn chico"; b.textContent = `Restablecer ${NOMBRE_CAT(k)}`; b.title = "Vuelve esta sección a como viene de fábrica";
     // las opciones del chat se guardan junto con las de la cancha: cada sección vuelve las suyas
-    const conCapa = () => { const destino = { chat:"chatOpciones", cancha:"capaOpciones", estadio:"estadioOpciones", sonido:"sonidoOpciones", marcador:"marcadorOpciones" }[k], claves = new Set(CAPA.filter(o=>(o.en||"capaOpciones")===destino).map(o=>o.k)); return { ...s.app, capa: Object.fromEntries(Object.entries(aj.capa||{}).filter(([x])=>!claves.has(x))) }; };
+    const conCapa = () => { const destino = { chat:"chatOpciones", cancha:"capaOpciones", estadio:"estadioOpciones", sonido:"sonidoOpciones", marcador:"marcadorOpciones" }[k], claves = new Set(CAPA.filter(o=>((o.en||"capaOpciones")===destino||(k==="estadio"&&o.en?.startsWith("estadio")))).map(o=>o.k)); return { ...s.app, capa: Object.fromEntries(Object.entries(aj.capa||{}).filter(([x])=>!claves.has(x))) }; };
     b.onclick = () => ponerAjustes(["chat","cancha","estadio","sonido","marcador"].includes(k) ? conCapa() : s.app.macros ? { teclas: s.app.teclas } : s.app.camisetas ? { camisetas: { ...s.app.camisetas, mias: kitsAj().mias } } : s.app, s.haxball, `${NOMBRE_CAT(k)} quedó como viene de fábrica.`);
     z.append(b); const ap = cat.querySelector(":scope > .hx-aplicar:last-child"); if (ap) ap.before(z); else cat.append(z);
   }
