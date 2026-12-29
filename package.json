@@ -1,7 +1,7 @@
 {
   "name": "t3a-app",
   "productName": "T3A app",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "T3A app",
   "main": "main.js",
   "author": "T3A",
@@ -61,7 +61,9 @@
       "video.js",
       "color_tema.js",
       "entrenador_ia.js",
-      "ia/**"
+      "ia/**",
+      "actualizaciones.js",
+      "monitor.js"
     ],
     "asarUnpack": [
       "ia/**",
@@ -81,11 +83,20 @@
       "shortcutName": "T3A app",
       "installerIcon": "recursos/icono.ico",
       "uninstallerIcon": "recursos/icono.ico"
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "JSM2303",
+        "repo": "t3a-app",
+        "private": false
+      }
+    ]
   },
   "dependencies": {
     "mp4-muxer": "^5.2.2",
-    "electron-updater": "^6.6.2"
+    "electron-updater": "^6.6.2",
+    "builder-util-runtime": "9.7.0"
   },
   "repository": "https://github.com/JSM2303/t3a-app"
 }

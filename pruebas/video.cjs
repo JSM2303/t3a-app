@@ -21,3 +21,16 @@ const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]).filter(x=>!x.includ
 for(const id of ['fpsModo','escala','calidadCancha','calidadArena','optCacheCompacta','optMedirDibujo','prioridadVideo','pasoZoom','optZoomRueda','limpiarCacheVideo'])assert.equal(ids.filter(x=>x===id).length,1);
 assert(html.includes('data-cat="video"')&&html.includes('data-ir="video"'));
 console.log('OK: prioridad limitada y reversible, limpieza acotada, guardado y restablecimiento de Video.');
+const {prepararGpu,alArrancar,probar,anduvo,resumirGpu}=require('../video');
+const conf={placaPotente:false,grafica:"auto"};assert(prepararGpu(conf));assert(conf.placaPotente);conf.placaPotente=false;assert(!prepararGpu(conf));assert(!conf.placaPotente);
+const marca=path.join(os.tmpdir(),"t3a-gpu-"+process.pid);
+try{
+ conf.placaPotente=true;assert.deepEqual(alArrancar(conf,marca).interruptores,[["force_high_performance_gpu"]]);
+ probar(marca);assert(alArrancar(conf,marca,()=>false).volvio);assert(!fs.existsSync(marca));anduvo(marca);
+}finally{fs.rmSync(marca,{force:true});}
+const info={gpuDevice:[{vendorId:32902,active:true},{vendorId:4318,active:false}],auxAttributes:{glRenderer:"ANGLE (Intel UHD)"}};
+assert(!resumirGpu(info).nvidiaActiva);assert(resumirGpu(info).nvidia);
+info.auxAttributes.glRenderer="ANGLE (NVIDIA GeForce RTX 3050 Direct3D11)";assert(resumirGpu(info).nvidiaActiva);
+info.auxAttributes.softwareRendering=true;assert(!resumirGpu(info).nvidiaActiva);
+assert.equal(perfil.fabrica().video.app.placaPotente,true);
+console.log("OK: GPU dedicada por defecto, migración única, fallback seguro y diagnóstico sin confundir presencia y uso.");

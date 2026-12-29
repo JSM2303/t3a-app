@@ -20,7 +20,7 @@ const HEADLESS = process.env.RIVERHAX_HEADLESS || "https://www.haxball.com/headl
 // ---------- ajustes ----------
 const AJUSTES_BASE = {
   discordPresencia: true, discordAppId: "", discordMostrarSala: false, discordUnirse: false,
-  prioridadVideo:"normal",pantallaActiva:false,medirDibujo:false,menuLigero:false,cacheCompacta:false,zoomRueda:false,pasoZoom:20,calidadCancha:"alta",calidadArena:"alta",protegerLatencia:true, fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 0,
+  placaPotente:true,actualizacionesAutomaticas:true,prioridadVideo:"normal",pantallaActiva:false,medirDibujo:false,menuLigero:false,cacheCompacta:false,zoomRueda:false,pasoZoom:20,calidadCancha:"alta",calidadArena:"alta",protegerLatencia:true, fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 0,
   nickManual: "", marcarVos: true, salasRecientes: [], sinAnuncios: true,
   salasFavoritas: [], favoritasLista: [], perfiles: [], perfilActivo: "", limitesSala: "clasico", discordCuenta: null, fotosCancha: true, avisosPartido: true, clips: true, arrancarConWindows: false, tema: "noche", silenciados: [],
   estadisticas:true,mvpPartido:true,repeticionCine:true,repeticionLenta:true,perfilCompetitivo:true,modoCompetitivo:false,camaraPanoramica:true,
@@ -58,6 +58,7 @@ if (!ajustes.t3aBaja) { ajustes.fps = 0; ajustes.t3aBaja = true; }  // T3A: FPS 
 // Lo recomienda la wiki del headless de Haxball: sin esto a algunos jugadores les cuesta conectarse a la sala que hostea la PC
 app.commandLine.appendSwitch("disable-features", "WebRtcHideLocalIpsWithMdns");
 const video = require("./video"), MARCA_CACHE=path.join(app.getPath("userData"),"limpiar-cache-grafica"), MARCA_VIDEO = path.join(app.getPath("userData"), "probando-video");
+const gpuMigrada=video.prepararGpu(ajustes);
 const arranqueVideo = video.alArrancar({ ...ajustes, grafica: ajustes.grafica || "auto" }, MARCA_VIDEO);
 if (arranqueVideo.volvio) { ajustes.grafica = "auto"; ajustes.placaPotente = false; }
 for (const i of arranqueVideo.interruptores) app.commandLine.appendSwitch(...i);
@@ -231,6 +232,7 @@ function crearVentana() {
   ventana.contentView.addChildView(juego);
   ventana.contentView.addChildView(interfaz);
   interfaz.webContents.loadFile(path.join(__dirname, "interfaz.html"));
+  interfaz.webContents.once("did-finish-load",()=>{ofrecerActualizacion();});
   vigilarDescargas(juego.webContents.session);
   // las mejoras de T3A adentro del juego (parches_juego.js): sólo toca game-min.js; todo lo demás pasa igual
   try { parchesJuego.instalar(juego.webContents.session, { activo: () => ajustes.parchesJuego !== false, suave: () => ajustes.capa?.patadaSuave !== false }); }
@@ -283,7 +285,22 @@ ipcMain.handle("competitivo-fin",(e,d)=>{
   return r;
 });
 ipcMain.handle("ajustes", (e) => (esDelJuego(e) ? ajustesParaJuego() : { ...ajustes }));
-ipcMain.handle("video-ahora", () => ({ ...videoAhora, volvio: arranqueVideo.volvio, resultadoCache }));
+const monitor = require("./monitor");
+const consultarMonitor = monitor.crearMonitor(app,()=>video.detectarGpu(app));
+ipcMain.handle("monitor-t3a",async(e,medirGpu)=>{
+  const desdeJuego=esDelJuego(e)&&esHaxball(e.senderFrame?.url||"");
+  if(!desdeJuego&&e.sender!==interfaz?.webContents)return null;
+  let d=null;
+  try{
+    const marco=desdeJuego?e.senderFrame:marcosHaxball().find(f=>/\/game\.html/i.test(f.url));
+    if(marco)d=await marco.executeJavaScript("window.__RC?.diagnostico()||null");
+  }catch{}
+  const s=await consultarMonitor(medirGpu===true&&!desdeJuego);
+  return monitor.presentar(d,s);
+});
+ipcMain.handle("video-ahora", async (e) => ({ ...videoAhora, volvio: arranqueVideo.volvio, resultadoCache,
+  gpu: e.sender===interfaz?.webContents ? await video.detectarGpu(app) : null, windows:process.platform==="win32" }));
+ipcMain.handle("abrir-graficos-windows",e=>e.sender===interfaz?.webContents&&process.platform==="win32"?shell.openExternal("ms-settings:display-advancedgraphics").then(()=>true).catch(()=>false):false);
 ipcMain.handle("limpiar-cache-video",async(e)=>{
   if(e.sender!==interfaz?.webContents)return {ok:false};
   const r=await dialog.showMessageBox({type:"warning",title:"Limpiar caché gráfica de T3A",message:"T3A se reiniciará y saldrás de la sala actual.",detail:"Sólo se borrarán las cachés gráficas propias de T3A. Tus perfiles, configuración y grabaciones se conservan.",buttons:["Cancelar","Limpiar y reiniciar"],defaultId:0,cancelId:0});
@@ -321,6 +338,7 @@ ipcMain.on("en-cancha", (e, si) => {
   si = !!si;
   if (si === enCancha) return;
   enCancha = si;
+  actualizadorT3A?.tick();
   if (ventana && interfaz) acomodar();
 });
 let logoRiver = null;  // el logo de T3A app para la pantalla de inicio de Haxball
@@ -341,6 +359,7 @@ ipcMain.on("fuentes-river", (e) => {
 ipcMain.handle("guardar-ajustes", (e, cambios) => {
   Object.assign(ajustes, cambios);
   if("prioridadVideo" in cambios || "pantallaActiva" in cambios)ponerRendimientoPC();
+  if("actualizacionesAutomaticas" in cambios){actualizadorT3A?.tick();if(ajustes.actualizacionesAutomaticas!==false)buscarActualizaciones();}
   guardarAjustes();
   if (["discordPresencia", "discordAppId", "discordMostrarSala", "discordUnirse"].some((k) => k in cambios)) configurarDiscord();
   if ("arrancarConWindows" in cambios) ponerArranque();
@@ -524,10 +543,10 @@ ipcMain.on("juego", (e, evento) => {
     else if (ajustes.alEmpezar === "frente") { if (ventana.isMinimized()) ventana.restore(); ventana.show(); ventana.focus(); juego.webContents.focus(); }
     return;
   }
-  if (evento.tipo === "sala") partido = { enSala: true, codigo: null, nombre: evento.nombre || "", desde: Date.now(), rojo: 0, azul: 0, equipo: partido.equipo };
+  if (evento.tipo === "sala") {partido = { enSala: true, codigo: null, nombre: evento.nombre || "", desde: Date.now(), rojo: 0, azul: 0, equipo: partido.equipo };actualizadorT3A?.tick();}
   else if (evento.tipo === "salir") {
     partido = { enSala: false, nombre: "", desde: null, rojo: 0, azul: 0, equipo: null };
-    if (cartelPendiente) setTimeout(ofrecerActualizacion, 1500);  // la versión nueva se ofrece al salir de la sala, no en el medio
+    setTimeout(()=>{actualizadorT3A?.tick();buscarActualizaciones();},1500);
   }
   else if (evento.tipo === "marcador") Object.assign(partido, { rojo: evento.rojo, azul: evento.azul, equipo: evento.equipo || partido.equipo });
   else if (evento.tipo === "equipo") partido.equipo = evento.equipo;
@@ -839,85 +858,51 @@ ipcMain.handle("sala-actual", () => sala);
 ipcMain.handle("copiar", (e, texto) => { clipboard.writeText(String(texto || "").slice(0, 500)); return true; });
 
 // ---------- actualización automática ----------
-// Sólo en la app instalada: busca en GitHub Releases (repo público t3a-app). Cuando hay una versión nueva aparece
-// el cartel «Se detectó una nueva versión… ¿Actualizar ahora?» (nunca en el medio de una sala: espera a que salgas).
-// «Actualizar ahora» la baja, la instala y vuelve a abrir la app; «Más tarde» la baja igual y se instala al cerrar.
-let estadoActualizacion = { estado: app.isPackaged ? "desconocido" : "sin-instalar" }, actualizador = null;
-let cartelAbierto = false, cartelPendiente = false, instalarAlBajar = false, bajando = false;
-const yaOfrecidas = new Set();
-let buscadaAMano = false;  // si la búsqueda la pidió la persona (Buscar ahora), el cartel sale aunque ya lo haya visto
-function avisarActualizacion(e) {
-  estadoActualizacion = { ...e, version: app.getVersion() };
-  interfaz?.webContents.send("actualizacion", estadoActualizacion);
-}
-function ofrecerActualizacion(aMano = false) {
-  if (!["disponible", "lista"].includes(estadoActualizacion.estado) || !interfaz) return;
-  if (partido.enSala && aMano !== true) { cartelPendiente = true; return; }
-  cartelPendiente = false;
-  yaOfrecidas.add(estadoActualizacion.nueva);
-  cartelAbierto = true;
-  acomodar();
-  interfaz.webContents.send("cartel-actualizacion", estadoActualizacion);
-  interfaz.webContents.focus();
-}
-function cerrarCartel() {
-  if (!cartelAbierto) return;
-  cartelAbierto = false;
-  acomodar();
-  juego?.webContents.focus();
-}
-function bajarActualizacion() {
-  if (estadoActualizacion.estado === "lista") {
-    if (instalarAlBajar) setTimeout(() => actualizador.quitAndInstall(true, true), 600);
-    return;
+let cartelAbierto=false, actualizadorT3A=null, avisoManual=false, avisoPuertaAbierto=false;
+const versionesAvisadas=new Set();
+let estadoActualizacion={estado:app.isPackaged?"desconocido":"sin-instalar",version:app.getVersion()};
+function libreParaActualizar(){return !partido.enSala&&!enCancha&&!ventanaSala&&!entrenar.activo()&&!visorAbierto;}
+function ofrecerActualizacion(){
+  const a=estadoActualizacion;
+  if(!["disponible","lista"].includes(a.estado)||!libreParaActualizar()||cartelAbierto||avisoPuertaAbierto)return;
+  if(!avisoManual&&(ajustes.actualizacionesAutomaticas===false||versionesAvisadas.has(a.nueva)))return;
+  if(interfaz&&!interfaz.webContents.isDestroyed()&&!interfaz.webContents.isLoading()){
+    avisoManual=false;versionesAvisadas.add(a.nueva);cartelAbierto=true;acomodar();
+    interfaz.webContents.send("cartel-actualizacion",a);interfaz.webContents.focus();
+  }else if(!interfaz&&puerta&&!puerta.isDestroyed()&&!puerta.webContents.isLoading()){
+    avisoManual=false;versionesAvisadas.add(a.nueva);avisoPuertaAbierto=true;
+    dialog.showMessageBox(puerta,{type:"info",title:"Nueva actualización",message:"Hay una nueva actualización de T3A app",detail:"Versión "+a.nueva+". Se descargará e instalará sólo si eliges Actualizar.",buttons:["Actualizar","Cancelar"],defaultId:0,cancelId:1,noLink:true})
+      .then(r=>{if(r.response===0)actualizadorT3A?.instalar();else actualizadorT3A?.cancelar();}).catch(()=>{}).finally(()=>{avisoPuertaAbierto=false;});
   }
-  if (bajando || !actualizador) return;
-  bajando = true;
-  actualizador.downloadUpdate().catch(() => { bajando = false; });
 }
-function buscarActualizaciones(aMano = false) {
-  if (!app.isPackaged) return avisarActualizacion({ estado: "sin-instalar" });
-  if (!actualizador) {
-    try { actualizador = require("electron-updater").autoUpdater; } catch { return; }
-    actualizador.autoDownload = false;          // primero se pregunta (el cartel)
-    actualizador.autoInstallOnAppQuit = true;   // con «Más tarde», se instala al cerrar
-    actualizador.on("checking-for-update", () => { if (!bajando) avisarActualizacion({ estado: "buscando" }); });
-    actualizador.on("update-not-available", () => avisarActualizacion({ estado: "al-dia" }));
-    actualizador.on("update-available", (i) => {
-      if (bajando || estadoActualizacion.estado === "lista") return;
-      avisarActualizacion({ estado: "disponible", nueva: i.version });
-      if (!interfaz) return bajarActualizacion();  // en la puerta: se baja sola y se instala al cerrar
-      if (buscadaAMano || !yaOfrecidas.has(i.version)) ofrecerActualizacion(buscadaAMano);
-    });
-    actualizador.on("download-progress", (p) => {
-      ventana?.setProgressBar(p.percent / 100);
-      avisarActualizacion({ estado: "bajando", nueva: estadoActualizacion.nueva, porcentaje: Math.round(p.percent) });
-    });
-    actualizador.on("update-downloaded", (i) => {
-      bajando = false;
-      ventana?.setProgressBar(-1);
-      avisarActualizacion({ estado: "lista", nueva: i.version });
-      if (instalarAlBajar) setTimeout(() => actualizador.quitAndInstall(true, true), 600);  // se instala y vuelve a abrir sola
-    });
-    actualizador.on("error", (err) => {
-      bajando = false; instalarAlBajar = false;
-      ventana?.setProgressBar(-1);
-      avisarActualizacion({ estado: "error", mensaje: String((err && err.message) || err).slice(0, 160) });
-    });
+function avisarActualizacion(e){
+  estadoActualizacion={...e,version:app.getVersion()};
+  if(e.estado==="al-dia"||e.estado==="error")avisoManual=false;
+  try{ventana?.setProgressBar(e.estado==="bajando"?(e.porcentaje||0)/100:-1);}catch{}
+  interfaz?.webContents.send("actualizacion",estadoActualizacion);
+  ofrecerActualizacion();
+}
+function buscarActualizaciones(aMano=false){
+  if(!app.isPackaged)return;
+  if(!actualizadorT3A){
+    try{
+      const {autoUpdater}=require("electron-updater"),{CancellationToken}=require("builder-util-runtime");
+      actualizadorT3A=require("./actualizaciones").crearActualizador({updater:autoUpdater,Token:CancellationToken,
+        version:app.getVersion(),seguro:libreParaActualizar,automatico:()=>ajustes.actualizacionesAutomaticas!==false,publicar:avisarActualizacion});
+    }catch(e){avisarActualizacion({estado:"error",mensaje:"Actualizador no disponible."});return;}
   }
-  buscadaAMano = aMano === true;
-  if (buscadaAMano && ["disponible", "lista"].includes(estadoActualizacion.estado)) return ofrecerActualizacion(true);
-  if (bajando) return;
-  actualizador.checkForUpdates().catch(() => { /* el evento "error" ya avisó */ });
+  if(aMano===true)avisoManual=true;
+  actualizadorT3A.buscar(aMano===true);
+  ofrecerActualizacion();
 }
-ipcMain.handle("actualizacion", () => ({ ...estadoActualizacion, version: app.getVersion() }));
-ipcMain.handle("buscar-actualizacion", () => { buscarActualizaciones(true); return true; });
-ipcMain.handle("instalar-actualizacion", () => { instalarAlBajar = true; bajarActualizacion(); });
-ipcMain.handle("responder-actualizacion", (e, respuesta) => {
-  if (respuesta === "ahora") { instalarAlBajar = true; bajarActualizacion(); return true; }  // el cartel queda con la barra
-  cerrarCartel();
-  if (respuesta === "despues") bajarActualizacion();  // se baja igual y se instala al cerrar la app
-  return true;
+ipcMain.handle("actualizacion",()=>({...estadoActualizacion}));
+ipcMain.handle("buscar-actualizacion",(e)=>{if(e.sender!==interfaz?.webContents)return false;buscarActualizaciones(true);return libreParaActualizar();});
+ipcMain.handle("instalar-actualizacion",(e)=>{if(e.sender!==interfaz?.webContents)return false;avisoManual=true;ofrecerActualizacion();return libreParaActualizar();});
+// Compatibilidad con el antiguo cartel de actualización.
+ipcMain.handle("responder-actualizacion",(e,respuesta)=>{
+  if(e.sender!==interfaz?.webContents)return false;
+  if(respuesta==="ahora")return actualizadorT3A?.instalar()??false;
+  actualizadorT3A?.cancelar();avisoManual=false;cartelAbierto=false;acomodar();if(panelAbierto)interfaz?.webContents.focus();else juego?.webContents.focus();return true;
 });
 
 // ---------- tu clave de Haxball (auth): verla, copiarla, guardarla y restaurarla ----------
@@ -1417,6 +1402,8 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   // otra vez abierto (doble clic, o una tarea del clic derecho en la barra de tareas): se usa la que ya está
   app.on("second-instance", (e, argv) => { if (process.env.RIVERHAX_DEBUG) console.log("[segunda]", argv.join(" ")); if (tareaDe(argv)) hacerTarea(argv); else mostrarVentana(); });
+  if(gpuMigrada||arranqueVideo.volvio)guardarAjustes();
+  if(arranqueVideo.interruptores.length)video.probar(MARCA_VIDEO);
   app.whenReady().then(async () => {
     if(fs.existsSync(MARCA_CACHE)){
       try{fs.unlinkSync(MARCA_CACHE);resultadoCache=video.limpiarCaches(app.getPath("userData"));}catch{resultadoCache={borrados:[],fallos:["caché"]};}
@@ -1441,11 +1428,12 @@ if (!app.requestSingleInstanceLock()) {
     traerProximos().then(revisarAvisos);
     setInterval(traerProximos, 5 * 60 * 1000);
     setInterval(revisarAvisos, 30 * 1000);
-    if (arranqueVideo.volvio) guardarAjustes();
-    if (arranqueVideo.interruptores.length) { video.probar(MARCA_VIDEO); setTimeout(() => video.anduvo(MARCA_VIDEO), 20000); }
-    setTimeout(buscarActualizaciones, 15 * 1000);  // al rato de abrir, y después cada 6 horas
-    if (process.env.RIVERHAX_CARTEL) setTimeout(() => { avisarActualizacion({ estado: "disponible", nueva: process.env.RIVERHAX_CARTEL }); ofrecerActualizacion(true); }, 6000);  // sólo para probar
-    setInterval(buscarActualizaciones, 6 * 3600 * 1000);
+    if (arranqueVideo.volvio||gpuMigrada) guardarAjustes();
+    if (arranqueVideo.interruptores.length) setTimeout(() => video.anduvo(MARCA_VIDEO), 20000);
+    setTimeout(buscarActualizaciones, 10 * 1000);
+    // Sondeo ligero: no descarga ni reinicia si se está jugando. Comprobación de Releases cada hora.
+    setInterval(()=>{actualizadorT3A?.tick();ofrecerActualizacion();if(ajustes.actualizacionesAutomaticas!==false&&libreParaActualizar()&&estadoActualizacion.estado==="desconocido")buscarActualizaciones();},2000).unref?.();
+    setInterval(buscarActualizaciones,60*60*1000).unref?.();
   });
   let saliendo = false;
   app.on("before-quit", (e) => {

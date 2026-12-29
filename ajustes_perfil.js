@@ -14,7 +14,7 @@ const objeto = (def, claves) => ({ def, limpiar: (v) => {
 const SECCIONES = {
   general: { app: { tema: uno("noche", "noche", "carbon", "claro", "rojo"), colorTema: { def: "", vale: (v) => v === "" || /^#[0-9a-f]{6}$/i.test(v) }, fuente: uno("condensada", "condensada", "rivercamp", "barlow", "sistema", "propia"),
     fuenteEn: objeto({ menu: true, titulos: true, cancha: true }, ["menu", "titulos", "cancha"]), sinAnuncios: si(true), avisosPartido: si(true),
-    arrancarConWindows: si(false), abrirEnInicio: si(true), parchesJuego: si(true), salirSinConfirmar: si(false) } },
+    arrancarConWindows: si(false), actualizacionesAutomaticas:si(true), abrirEnInicio: si(true), parchesJuego: si(true), salirSinConfirmar: si(false) } },
   cancha: { app: { fotosCancha: si(true), fuegosBienvenida: si(true), festejoGol: si(true), pirotecnia: si(true), repeticionGol: si(true), barraSala: si(true), estadisticas:si(true),mvpPartido:si(true),repeticionCine:si(true),repeticionLenta:si(true),perfilCompetitivo:si(true),
     capa: objeto({}), limitesSala: uno("clasico", "clasico", "tarjetas") } },
   estadio: { app: {} },
@@ -23,7 +23,7 @@ const SECCIONES = {
   camisetas: { app: { camisetas: { def: camisetas.limpiar({}), limpiar: (v) => (v && typeof v === "object" ? camisetas.limpiar(v) : undefined) } } },
   rendimiento: { app: { conexion: uno("auto", "auto", "ipv4", "principal") } },
   video: { app: { protegerLatencia:si(true),escala:uno(1,1,0.75,0.5,0.25),fps:uno(0,0,120,144,165,240,360,480,5000),
-    grafica:uno("auto","auto","d3d11","gl"),placaPotente:si(false),abrirCompleta:si(false),alEmpezar:uno("no","no","parpadea","frente"),
+    grafica:uno("auto","auto","d3d11","gl"),placaPotente:si(true),abrirCompleta:si(false),alEmpezar:uno("no","no","parpadea","frente"),
     prioridadVideo:uno("normal","normal","superior"),pantallaActiva:si(false),medirDibujo:si(false),menuLigero:si(false),cacheCompacta:si(false),zoomRueda:si(false),pasoZoom:uno(20,10,20,30),calidadCancha:uno("alta","alta","media","baja"),calidadArena:uno("alta","alta","media","baja") },
     haxball:["view_mode","show_indicators","team_colors","show_avatars","low_latency_canvas","chat_opacity","chat_bg_mode"] },
   juego: { app: {}, haxball:["extrapolation"] },

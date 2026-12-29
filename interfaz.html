@@ -310,7 +310,7 @@ body[data-tema=rojo] .nav.activo{background:rgba(0,0,0,.24)}
   background:#26262b;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.5);transform:translateY(12px);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:5}
 .aviso.visible{opacity:1;transform:none}
 /* ---------- el cartel de versión nueva ---------- */
-.cartel-act{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:rgba(0,0,0,.62)}
+.cartel-act{position:fixed;inset:0;z-index:25;display:grid;place-items:center;background:rgba(0,0,0,.62)}
 /* visor de clips */
 .visor{position:fixed;inset:0;z-index:15;display:grid;place-items:center;background:rgba(0,0,0,.66);backdrop-filter:blur(3px)}
 .visor[hidden]{display:none}
@@ -480,8 +480,8 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
     <small id="cartelActDetalle"></small>
     <div class="barra-act" id="cartelActBarra" hidden><span></span></div>
     <div class="fila-btns" id="cartelActBotones">
-      <button class="btn rojo" id="cartelActAhora">Actualizar ahora</button>
-      <button class="btn" id="cartelActDespues">Más tarde</button>
+      <button class="btn rojo" id="cartelActAhora">Actualizar</button>
+      <button class="btn" id="cartelActDespues">Cancelar</button>
     </div>
   </div>
 </div>
@@ -742,6 +742,7 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
       </div>
         <h3>Versión</h3>
       <div class="tarjeta">
+        <label class="opcion"><span class="txt"><b>Buscar actualizaciones al iniciar</b><small>Busca versiones oficiales de GitHub al iniciar y muestra un aviso. Solo descarga e instala si eliges Actualizar.</small></span><span class="switch"><input type="checkbox" id="optAutoActualizar"><span></span></span></label>
         <div class="estado-bot"><span class="grande" id="actPunto"></span><span><b id="actTitulo">T3A app</b><small id="actDetalle"></small></span></div>
         <div class="fila-btns" style="margin-top:12px">
           <button class="btn" id="actBuscar">Buscar ahora</button>
@@ -871,8 +872,10 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
 </div>
 <div class="tarjeta video-tarjeta"><h3>Equipo y gráficos</h3>        <div class="opcion-col"><span class="txt"><b>Motor gráfico</b><small>Con qué dibuja la app. Cambialo sólo si ves parpadeos, pantalla negra o tirones. Si con el nuevo la app no abre bien, la próxima vez vuelve sola a Automático.</small></span>
           <div class="elegir" id="grafica" role="group" aria-label="Motor gráfico"><button class="chip" data-v="auto">Automático</button><button class="chip" data-v="d3d11">DirectX 11</button><button class="chip" data-v="gl">OpenGL</button></div></div>
-        <label class="opcion"><span class="txt"><b>Usar la placa más potente</b><small>Para notebooks con dos placas de video. Gasta más batería.</small></span>
+        <label class="opcion"><span class="txt"><b>Preferir GPU dedicada (NVIDIA / AMD)</b><small>Activa por defecto al iniciar. Windows puede aplicar su propia selección; puede consumir más batería.</small></span>
           <span class="switch"><input type="checkbox" id="optPlaca"><span></span></span></label>
+        <div class="opcion-col"><span class="txt"><b>GPU detectada</b><small id="gpuEstado" role="status">Consultando el motor gráfico…</small><small id="gpuRender"></small></span>
+        <div class="fila-btns"><button class="btn chico" id="gpuVerificar">Verificar GPU</button><button class="btn chico" id="gpuWindows" hidden>Gráficos de Windows</button></div></div>
         <div class="reiniciar" id="reiniciarVideo"><span>Se aplica al reiniciar la app.</span><button class="btn chico rojo">Reiniciar ahora</button></div>
 <div class="opcion-col"><span class="txt"><b>Prioridad en Windows</b><small>Normal o por encima de lo normal. No usa prioridad alta ni tiempo real.</small></span><div class="elegir" id="prioridadVideo" role="group" aria-label="Prioridad en Windows"><button class="chip" data-v="normal">Normal</button><button class="chip" data-v="superior">Por encima de normal</button></div></div>
 <label class="opcion"><span class="txt"><b>Mantener la pantalla encendida</b><small>Evita suspensión y apagado automático mientras T3A está abierta. Consume más batería.</small></span><span class="switch"><input type="checkbox" id="optPantallaActiva"><span></span></span></label>
@@ -898,12 +901,17 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
       <div class="hx-aplicar"></div>
       </div>
       <div class="cat" data-cat="rendimiento" data-sub="Conexión y opciones de estabilidad de red.">
-      <h3>Conexión</h3><div class="tarjeta" style="padding:0 16px">        <div class="opcion-col"><span class="txt"><b>Conexión con las salas</b><small>Si en algunos hosts te va mal y no es por el ping ni por ellos, probá las otras dos. «Sólo IPv4» evita el camino IPv6; «Red principal» no usa los adaptadores de VPN, Hamachi, Radmin o máquinas virtuales. Vale desde la próxima sala a la que entres. Tocá el cuadro FPS/ping para ver el RTT WebRTC y la espera de tareas locales por separado.</small></span>
+      <div class="tarjeta" style="padding:16px;margin-bottom:16px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h3 style="margin:0">Diagnóstico en vivo</h3><div class="fila-btns"><button id="monitorIniciar" class="btn chico rojo">Iniciar monitor</button><button id="monitorGPU" class="btn chico" disabled>Medir uso GPU</button></div></div>
+        <p class="nota" id="monitorEstado">Consulta FPS, CPU, GPU, RAM y conexión. Inicia el monitor durante un partido para comparar los datos. Mide GPU preferentemente fuera de un partido.</p>
+        <div id="monitorDatos" class="video-grid"></div><p id="monitorConsejo" class="nota"></p><p id="monitorNota" class="nota"></p>
+      </div>
+      <h3>Conexión</h3><div class="tarjeta" style="padding:0 16px">        <div class="opcion-col"><span class="txt"><b>Conexión con las salas</b><small>Si en algunos hosts te va mal y no es por el ping ni por ellos, probá las otras dos. «Sólo IPv4» evita el camino IPv6; «Red principal» no usa los adaptadores de VPN, Hamachi, Radmin o máquinas virtuales. Vale desde la próxima sala a la que entres. Tocá el cuadro FPS/ping para abrir el diagnóstico de rendimiento y conexión en vivo.</small></span>
           <div class="elegir" id="conexionModo" role="group" aria-label="Conexión con las salas">
             <button class="chip" data-conexion="auto">Automática</button><button class="chip" data-conexion="ipv4">Sólo IPv4</button><button class="chip" data-conexion="principal">Red principal</button></div></div>
 </div></div>
       <div class="cat" data-cat="juego" data-sub="Ajustes de la jugabilidad y compensación del ping.">
-      <h3>Juego</h3><div class="tarjeta" style="padding:0 16px">        <div class="opcion-col"><span class="txt"><b>Extrapolación <span class="hx-valor" data-hx-ver="extrapolation"></span></b><small>Adelanta lo que ves para compensar el ping. Con ping alto subila de a poco (50-150 ms); si ves que los jugadores «saltan», bajala. También se cambia por perfil.</small></span>
+      <h3>Juego</h3><div class="tarjeta" style="padding:0 16px">        <div class="opcion-col"><span class="txt"><b>Extrapolación <span class="hx-valor" data-hx-ver="extrapolation"></span></b><small>Adelanta lo que ves para compensar el ping. Compara cambios pequeños de 5–10 ms si el ping es estable; si ves que los jugadores «saltan», vuelve atrás. También se cambia por perfil.</small></span>
           <input type="range" class="hx-rango" data-hx="extrapolation" min="-200" max="1000" step="5" aria-label="Extrapolación"></div>
 </div><div class="hx-aplicar"></div></div>
       <div class="cat" data-cat="sonido" data-sub="Los sonidos de Haxball.">
@@ -1149,10 +1157,12 @@ function abrir(nombre, lado) {
 }
 // los temas de Ajustes (General, Cancha, Rendimiento…)
 let catAjustes = "general";
+let relojMonitorT3A=null,monitorOcupado=false,monitorSesion=0;
 function irCat(k) {
   if (!document.querySelector(`.cat[data-cat="${k}"]`)) k = "general";
   if (tkEspera !== null) esperarTecla(null);
   if ($("buscarAj").value) { $("buscarAj").value = ""; buscarAj(); }
+  if(k!=="rendimiento"&&relojMonitorT3A)pararMonitorT3A();
   catAjustes = k;
   document.querySelectorAll(".cats [data-ir]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.ir === k)));
   document.querySelectorAll(".cat").forEach((c) => c.classList.toggle("activa", c.dataset.cat === k));
@@ -1162,6 +1172,7 @@ function irCat(k) {
 document.querySelectorAll(".cats [data-ir]").forEach((b) => (b.onclick = () => irCat(b.dataset.ir)));
 document.querySelectorAll("[data-ir-panel]").forEach((b) => (b.onclick = () => abrir(b.dataset.irPanel)));
 function cerrar() {
+  if(relojMonitorT3A)pararMonitorT3A();
   try { esperarTecla(null); } catch {}
   try { hxEsperaTecla = null; } catch {} // si estaba esperando una tecla para Controles y cerraste, no se come la próxima
   if (document.activeElement && document.activeElement !== document.body && $("panel").contains(document.activeElement)) document.activeElement.blur();
@@ -1372,6 +1383,7 @@ const CALIDADES = {  // como la «calidad gráfica» de otros clientes: Media sa
   baja: { fuegosBienvenida: false, festejoGol: false, festejoVictoria: false, pirotecnia: false },
 };
 function pintarAjustes() {
+  $("optAutoActualizar").checked=aj.actualizacionesAutomaticas!==false;
   $("optProtegerLatencia").checked=aj.protegerLatencia!==false;
   $("optVos").checked = aj.marcarVos; $("optAnuncios").checked = aj.sinAnuncios !== false;
   $("optDiscord").checked = aj.discordPresencia; $("optSalaDiscord").checked = aj.discordMostrarSala; $("optUnirseDiscord").checked = aj.discordUnirse === true; $("optUnirseDiscord").disabled = $("optSalaDiscord").disabled = !aj.discordPresencia; $("unirseNota").hidden = !(aj.discordUnirse && aj.parchesJuego === false);
@@ -1456,6 +1468,7 @@ async function pintarProximo() {
     <div class="cuando"><span>${esc(dia.charAt(0).toUpperCase() + dia.slice(1))}, ${esc(hora)}</span>${falta ? `<span class="falta">${esc(falta)}</span>` : ""}</div>`;
   caja.hidden = false;
 }
+$("optAutoActualizar").onchange=e=>guardar({actualizacionesAutomaticas:e.target.checked});
 $("optVos").onchange = (e) => guardar({ marcarVos: e.target.checked });
 $("optAnuncios").onchange = (e) => guardar({ sinAnuncios: e.target.checked });
 document.querySelectorAll("#escala .chip").forEach((b) => (b.onclick = () => guardar({ escala: Number(b.dataset.escala) })));
@@ -1584,8 +1597,8 @@ $("cerrarSala").onclick = async () => { $("cerrarSala").disabled = true; await r
 
 /* ---------- versión y actualización automática ---------- */
 const ACT = {
-  "sin-instalar": ["Versión de prueba", "Se actualiza sola cuando está instalada.", ""],
-  desconocido: ["", "Se fija sola si hay versión nueva.", ""],
+  "sin-instalar": ["Versión de prueba", "El aviso de actualización funciona en la app instalada.", ""],
+  desconocido: ["", "Busca una versión nueva al iniciar.", ""],
   buscando: ["", "Buscando si hay versión nueva…", "prendiendo"],
   "al-dia": ["", "Estás al día.", "conectado"],
   disponible: ["", "", "prendiendo"],
@@ -1597,12 +1610,13 @@ function pintarActualizacion(a) {
   if (!a) return;
   const [titulo, detalle, clase] = ACT[a.estado] || ACT.desconocido;
   $("actTitulo").textContent = titulo || `T3A app ${a.version}`;
-  $("actDetalle").textContent = a.estado === "disponible" ? `Hay una versión nueva: la ${a.nueva}.`
+  $("actDetalle").textContent = a.estado === "disponible" ? (a.pendienteSala ? `La ${a.nueva} espera a que salgas de la sala.` : `Nueva versión ${a.nueva} disponible.`)
     : a.estado === "bajando" ? `Bajando la ${a.nueva}… ${a.porcentaje || 0}%`
-    : a.estado === "lista" ? `La ${a.nueva} está lista: se instala sola al cerrar T3A app.`
+    : a.estado === "lista" ? `La ${a.nueva} está lista para instalar.`
     : a.estado === "error" ? `No pude buscar actualizaciones (${a.mensaje || "sin internet"}).` : detalle;
   $("actPunto").className = "grande " + clase;
-  $("actInstalar").hidden = !["disponible", "lista"].includes(a.estado);
+  $("actInstalar").hidden = !["disponible", "lista","bajando"].includes(a.estado);
+  $("actInstalar").textContent=a.estado==="lista"?"Instalar y reiniciar":"Actualizar ahora";
   $("actBuscar").hidden = a.estado === "sin-instalar";
   $("versionRiel").textContent = a.version ? "v" + a.version : "";
   pintarCartel(a);
@@ -1617,9 +1631,12 @@ function pintarCartel(a) {
   if (cartelInstalando && a.estado === "bajando") {
     $("cartelActDetalle").textContent = `Bajando… ${a.porcentaje || 0}%`;
     barra.hidden = false; barra.firstElementChild.style.width = (a.porcentaje || 0) + "%";
+  } else if(cartelInstalando && a.estado==="disponible"){
+    $("cartelActDetalle").textContent="La descarga continuará cuando salgas de la sala.";
   } else if (cartelInstalando && a.estado === "lista") {
     $("cartelActDetalle").textContent = "Instalando: T3A app se cierra y vuelve a abrir sola.";
     barra.hidden = false; barra.firstElementChild.style.width = "100%";
+    $("cartelActBotones").hidden=true;
   } else if (a.estado === "error") {
     cartelInstalando = false;
     $("cartelActDetalle").textContent = `No se pudo actualizar (${a.mensaje || "sin internet"}). Probá más tarde.`;
@@ -1629,10 +1646,10 @@ function pintarCartel(a) {
 }
 river.alCartelActualizacion((a) => {
   cartelVisible = true; cartelInstalando = false;
-  $("cartelActTexto").textContent = `Se detectó una nueva versión de T3A app (v${a.nueva}). ¿Actualizar ahora?`;
-  $("cartelActDetalle").textContent = `Tenés la v${a.version}. Se instala sola y la app vuelve a abrir en menos de un minuto.`;
+  $("cartelActTexto").textContent = `Hay una nueva actualización de T3A app (v${a.nueva}).`;
+  $("cartelActDetalle").textContent = `Tienes la v${a.version}. Si eliges Actualizar, T3A descargará la nueva versión, la instalará y se abrirá nuevamente.`;
   $("cartelActBarra").hidden = true; $("cartelActBotones").hidden = false;
-  $("cartelActAhora").hidden = false; $("cartelActDespues").textContent = "Más tarde";
+  $("cartelActAhora").hidden = false; $("cartelActDespues").textContent = "Cancelar";
   $("cartelAct").hidden = false;
   $("cartelActAhora").focus();
 });
@@ -1644,18 +1661,19 @@ function cerrarCartelAct(respuesta) {
 }
 $("cartelActAhora").onclick = () => {
   cartelInstalando = true;
-  $("cartelActBotones").hidden = true;
-  $("cartelActDetalle").textContent = "Bajando…";
+  $("cartelActAhora").hidden = true;
+  $("cartelActBotones").hidden = false;
+  $("cartelActDetalle").textContent = "Descargando actualización…";
   $("cartelActBarra").hidden = false;
   river.responderActualizacion("ahora");
 };
-$("cartelActDespues").onclick = () => cerrarCartelAct($("cartelActAhora").hidden ? "cerrar" : "despues");
+$("cartelActDespues").onclick = () => cerrarCartelAct("cancelar");
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && cartelVisible && !cartelInstalando) { e.stopImmediatePropagation(); cerrarCartelAct($("cartelActAhora").hidden ? "cerrar" : "despues"); }
+  if (e.key === "Escape" && cartelVisible && !cartelInstalando) { e.stopImmediatePropagation(); cerrarCartelAct("cancelar"); }
 }, true);
 river.actualizacion().then(pintarActualizacion);
-$("actBuscar").onclick = () => river.buscarActualizacion();
-$("actInstalar").onclick = () => river.buscarActualizacion();  // vuelve a mostrar el cartel
+$("actBuscar").onclick = async () => {if(!await river.buscarActualizacion())avisar("Sal de la sala o del entrenamiento para buscar actualizaciones.");};
+$("actInstalar").onclick = async () => {if(!await river.instalarActualizacion())avisar("La actualización se ofrecerá cuando salgas de la sala.");};
 
 /* ---------- la rec que bajó Haxball ---------- */
 let recActual = null;
@@ -2199,7 +2217,7 @@ function pintarVideo() {
   for(const [id,key,def] of [["prioridadVideo","prioridadVideo","normal"],["calidadCancha","calidadCancha","alta"],["calidadArena","calidadArena","alta"],["pasoZoom","pasoZoom","20"]]) $(id).querySelectorAll(".chip").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===String(aj[key]||def))));
   for(const [id,key] of [["optPantallaActiva","pantallaActiva"],["optMedirDibujo","medirDibujo"],["optMenuLigero","menuLigero"],["optZoomRueda","zoomRueda"],["optCacheCompacta","cacheCompacta"]]) $(id).checked=aj[key]===true;
   document.body.dataset.menuLigero=aj.menuLigero===true?"1":"0";
-  $("optPlaca").checked = aj.placaPotente === true; $("optCompleta").checked = aj.abrirCompleta === true;
+  $("optPlaca").checked = aj.placaPotente !== false; $("optCompleta").checked = aj.abrirCompleta === true;
   $("reiniciarVideo").classList.toggle("visible", !!videoAhora && (videoAhora.escala !== Number(aj.escala||1) || videoAhora.grafica !== v.grafica || videoAhora.placaPotente !== (aj.placaPotente === true)));
 }
 for (const k of ["grafica", "alEmpezar","prioridadVideo","calidadCancha","calidadArena","pasoZoom"]) $(k).querySelectorAll(".chip").forEach((b) => (b.onclick = () => guardar({ [k]: k==="pasoZoom"?Number(b.dataset.v):b.dataset.v })));
@@ -2208,7 +2226,22 @@ $("optPlaca").onchange = (e) => guardar({ placaPotente: e.target.checked });
 $("optCompleta").onchange = (e) => guardar({ abrirCompleta: e.target.checked });
 $("reiniciarVideo").querySelector("button").onclick = () => river.reiniciarApp();
 $("limpiarCacheVideo").onclick=async()=>{const r=await river.limpiarCacheVideo();if(r?.mensaje)avisar(r.mensaje);};
-river.videoAhora().then((v) => { videoAhora = v; pintarVideo(); if (v.volvio) avisar("El motor gráfico que elegiste no anduvo: volví a Automático."); else if(v.resultadoCache)avisar(v.resultadoCache.fallos.length?"No se pudieron limpiar todas las cachés gráficas.":"Caché gráfica de T3A revisada."); }).catch(() => {});
+function pintarGpu(v){
+  const g=v?.gpu;
+  $("gpuWindows").hidden=!v?.windows;
+  $("gpuEstado").textContent=!g?"No se pudo confirmar la GPU.":g.software?"Renderizado por software. Revisa los controladores.":g.nvidiaActiva?"NVIDIA activa en Chromium":g.nvidia?"NVIDIA detectada, pero su uso no está confirmado":g.activa.length?"GPU activa: "+g.activa.map(x=>x.nombre||x.fabricante).join(", "):"No se pudo confirmar qué adaptador está activo.";
+  $("gpuRender").textContent=g?[g.renderer||(g.lista.map(x=>x.nombre||x.fabricante).join(" / ")),g.composicion?"Composición: "+g.composicion:""].filter(Boolean).join(" · "):"";
+}
+async function consultarVideo(avisos=false){
+  $("gpuVerificar").disabled=true;
+  try{const v=await river.videoAhora();videoAhora=v;pintarVideo();pintarGpu(v);
+    if(avisos&&v.volvio)avisar("Arranque gráfico inestable: se restauró la selección automática.");
+    else if(avisos&&v.resultadoCache)avisar(v.resultadoCache.fallos.length?"No se pudieron limpiar todas las cachés gráficas.":"Caché gráfica de T3A revisada.");
+  }catch{$("gpuEstado").textContent="No se pudo consultar la GPU.";}finally{$("gpuVerificar").disabled=false;}
+}
+$("gpuVerificar").onclick=()=>consultarVideo();
+$("gpuWindows").onclick=()=>river.abrirGraficosWindows();
+consultarVideo(true);
 
 /* ---------- el color de la app (color_tema.js) ---------- */
 const COLORES_APP = [["", "Rojo T3A"], ["#ff7a1a", "Naranja"], ["#f5c400", "Amarillo"], ["#22a65a", "Verde"], ["#18a9c4", "Turquesa"], ["#3b7bff", "Azul"], ["#8b5cf6", "Violeta"], ["#ec4899", "Rosa"], ["#a1a1aa", "Gris"]];
@@ -2359,5 +2392,34 @@ $("cargarFuente").onclick = async () => {
 river.ajustes().then(aplicarFuentes).catch(() => aplicarFuentes({}));
 </script>
 <script src="inicio.js"></script>
+<script>// Monitor explícito: no se consulta hardware ni red si el usuario no lo abre.
+function pararMonitorT3A(){
+  clearInterval(relojMonitorT3A);relojMonitorT3A=null;monitorSesion++;
+  $("monitorIniciar").textContent="Iniciar monitor";$("monitorGPU").disabled=true;
+  $("monitorEstado").textContent="Monitor detenido. Se conservan las últimas cifras.";
+}
+async function consultarMonitorT3A(gpu=false){
+  if(!relojMonitorT3A||monitorOcupado)return;
+  if(abierta!=="ajustes"||catAjustes!=="rendimiento"||document.hidden){pararMonitorT3A();return;}
+  monitorOcupado=true;const id=monitorSesion;
+  $("monitorGPU").disabled=true;
+  try{
+    const d=await river.monitorT3A(gpu);
+    if(id!==monitorSesion||!relojMonitorT3A)return;
+    if(!d)throw Error("sin datos");
+    const grupo=(titulo,filas)=>'<div class="tarjeta video-tarjeta"><h3>'+esc(titulo)+'</h3>'+filas.map(([k,v])=>'<div class="opcion" style="gap:12px"><span class="txt"><small>'+esc(k)+'</small></span><b style="text-align:right;max-width:56%;overflow-wrap:anywhere;font-size:13px">'+esc(v)+'</b></div>').join("")+'</div>';
+    $("monitorDatos").innerHTML=grupo("Rendimiento",d.rendimiento)+grupo("Conexión",d.conexion);
+    $("monitorConsejo").textContent="Recomendación: "+d.consejo;$("monitorNota").textContent=d.nota;
+    $("monitorEstado").textContent="En vivo · cada 2 segundos. La consulta GPU es manual y puede tardar unos segundos.";
+  }catch{if(id===monitorSesion)$("monitorEstado").textContent="Diagnóstico no disponible; vuelve a intentar.";}
+  finally{monitorOcupado=false;if(relojMonitorT3A)$("monitorGPU").disabled=false;}
+}
+$("monitorIniciar").onclick=()=>{
+  if(relojMonitorT3A){pararMonitorT3A();return;}
+  $("monitorIniciar").textContent="Detener monitor";$("monitorEstado").textContent="Midiendo…";
+  relojMonitorT3A=setInterval(consultarMonitorT3A,2000);consultarMonitorT3A();
+};
+$("monitorGPU").onclick=()=>consultarMonitorT3A(true);
+</script>
 </body>
 </html>

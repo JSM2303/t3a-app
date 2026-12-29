@@ -1026,14 +1026,41 @@ function decirConexion() {
     cartelito(camino+" · RTT "+(r.ms==null?"no disponible":r.ms+" ms")+local);
   }).catch(()=>cartelito("No pude ver la conexión"));
 }
+let panelMonitor=null,relojMonitor=null,leyendoMonitor=false;
+function cerrarMonitor(){
+  clearInterval(relojMonitor);relojMonitor=null;panelMonitor?.remove();panelMonitor=null;
+}
+async function refrescarMonitor(){
+  if(!panelMonitor||leyendoMonitor)return;
+  if(!document.querySelector(".stats-view")){cerrarMonitor();return;}
+  const p=panelMonitor;leyendoMonitor=true;
+  try{
+    const d=await ipcRenderer.invoke("monitor-t3a",false);
+    if(panelMonitor!==p)return;
+    if(!d){p.querySelector("[data-monitor]").textContent="Diagnóstico no disponible.";return;}
+    const grupo=(titulo,filas)=>'<div><h3>'+escapar(titulo)+'</h3>'+filas.map(([k,v])=>'<div class="t3a-monitor-fila"><span>'+escapar(k)+'</span><b>'+escapar(v)+'</b></div>').join("")+'</div>';
+    p.querySelector("[data-monitor]").innerHTML='<div class="t3a-monitor-grid">'+grupo("Rendimiento",d.rendimiento)+grupo("Conexión",d.conexion)+'</div><p><b>Recomendación</b> · '+escapar(d.consejo)+'</p><small>'+escapar(d.nota)+' Para medir GPU, abre Ajustes → Rendimiento.</small>';
+  }catch{if(panelMonitor===p)p.querySelector("[data-monitor]").textContent="No se pudo consultar el diagnóstico.";}
+  finally{leyendoMonitor=false;}
+}
+function abrirMonitor(){
+  if(panelMonitor){cerrarMonitor();return;}
+  estilosEstadisticas();
+  const p=document.createElement("section");p.className="t3a-stats t3a-monitor";
+  p.setAttribute("role","dialog");p.setAttribute("aria-label","Diagnóstico de rendimiento y conexión");
+  p.innerHTML='<header><div><h2>Diagnóstico T3A</h2><small>En vivo · actualización cada 2 segundos</small></div><button type="button" data-cerrar>Cerrar ×</button></header><div data-monitor>Midiendo…</div>';
+  p.querySelector("[data-cerrar]").onclick=cerrarMonitor;
+  document.body.appendChild(p);panelMonitor=p;refrescarMonitor();relojMonitor=setInterval(refrescarMonitor,2000);
+}
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&panelMonitor){e.stopImmediatePropagation();e.preventDefault();cerrarMonitor();}},true);
 function mejorarStats() {
   const vista=document.querySelector(".stats-view");
   if(!vista||vista.querySelector(".rv-stats"))return;
   const caja=document.createElement("div");
   caja.className="rv-stats";
-  caja.title="Clic: RTT WebRTC y espera local · Doble clic: cifras nativas al chat";
+  caja.title="Clic: diagnóstico de rendimiento y conexión · Doble clic: cifras nativas al chat";
   caja.style.cursor="pointer";
-  caja.addEventListener("click",e=>{if(e.detail===1)decirConexion();});
+  let clicMonitor=null; caja.addEventListener("click",e=>{clearTimeout(clicMonitor);if(e.detail===1)clicMonitor=setTimeout(()=>{if(caja.isConnected)abrirMonitor();},250);});
   caja.innerHTML='<span>FPS</span><b class="rv-fps">–</b><span>PING</span><b class="rv-ping"><i>–</i><small>ms</small></b><span class="rv-dibujo-label" hidden>DIBUJO</span><b class="rv-dibujo" hidden>–</b>';
   vista.insertBefore(caja,vista.firstChild);
   const fps=vista.querySelector('[data-hook="fps"]'),ping=vista.querySelector('[data-hook="ping"]'),maxNativo=vista.querySelector('[data-hook="max-ping"]');
@@ -1873,6 +1900,7 @@ function estilosEstadisticas(){
   e.textContent=`
 .t3a-stats{position:fixed;z-index:2147483100;left:50%;top:50%;transform:translate(-50%,-50%);width:min(1060px,94vw);max-height:87vh;overflow:auto;box-sizing:border-box;background:#12171f;color:#f5f1e9;border:1px solid #4b3238;border-top:4px solid #b91f36;border-radius:15px;padding:22px 25px;font:14px system-ui,sans-serif;box-shadow:0 16px 52px #000a;pointer-events:auto}
 .t3a-stats *{box-sizing:border-box}.t3a-stats h2{margin:0;font-size:24px;letter-spacing:-.6px}.t3a-stats small{color:#aaaeb9;font-size:12px}.t3a-stats header{display:flex;align-items:center;gap:12px;justify-content:space-between;margin-bottom:15px}.t3a-stats button{color:#f5f1e9;background:#282e39;border:1px solid #414957;border-radius:7px;padding:8px 13px;cursor:pointer;font:inherit}.t3a-stats button:hover,.t3a-stats button:focus-visible{background:#62313d}.t3a-stats .t3a-stats-result{font-size:27px;font-weight:800;letter-spacing:2px;font-variant-numeric:tabular-nums}.t3a-stats .t3a-pos{height:9px;background:#4f5560;border-radius:9px;display:flex;overflow:hidden;margin:7px 0}.t3a-pos span{height:100%}.t3a-stats-table{overflow-x:auto;margin:17px 0}.t3a-stats table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;white-space:nowrap}.t3a-stats th{text-align:right;color:#a8aebc;font-size:11px;text-transform:uppercase;letter-spacing:.2px;padding:10px 7px;border-bottom:1px solid #444953}.t3a-stats td{text-align:right;border-bottom:1px solid #ffffff12;padding:7px;font-size:13px}.t3a-stats th:first-child,.t3a-stats td:first-child{text-align:left}.t3a-stats td button{border:0;background:transparent;text-align:left;padding:5px 4px;max-width:210px;overflow:hidden;text-overflow:ellipsis}.t3a-stats td button[aria-pressed=true]{background:#343b48}.t3a-stats .t3a-nota{font-weight:800;color:#e6bf71}.t3a-stats .t3a-calor{display:grid;grid-template-columns:repeat(12,1fr);aspect-ratio:2.35;position:relative;overflow:hidden;border:2px solid #e5e9df;border-radius:4px;background:#244637;max-width:400px;margin-top:9px}.t3a-calor:before{content:"";position:absolute;left:50%;top:0;bottom:0;border-left:1px solid #fff9}.t3a-calor:after{content:"";position:absolute;left:50%;top:50%;width:24%;aspect-ratio:1;transform:translate(-50%,-50%);border:1px solid #fff9;border-radius:50%}.t3a-stats .t3a-stats-foot{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}.t3a-stats .t3a-stats-foot>div{flex:1;min-width:200px}
+.t3a-monitor{width:min(870px,94vw)}.t3a-monitor-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}.t3a-monitor-grid>div{background:#1d222b;border:1px solid #343b48;border-radius:10px;padding:12px}.t3a-monitor h3{margin:0 0 10px;font-size:16px;color:#f3d9b1}.t3a-monitor-fila{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #ffffff12;padding:7px 0;font-size:12px}.t3a-monitor-fila span{color:#b6bbc6}.t3a-monitor-fila b{text-align:right;max-width:54%;overflow-wrap:anywhere;color:#f7f4e9}.t3a-monitor p{line-height:1.5}
 .t3a-mvp{position:fixed;z-index:2147483050;left:50%;bottom:19%;transform:translateX(-50%);width:min(490px,86vw);background:#131923;color:#fff5e4;border:1px solid #b69250;border-radius:16px;box-shadow:0 10px 36px #0009;padding:17px 21px;display:flex;align-items:center;gap:18px;pointer-events:none;font:14px system-ui,sans-serif;animation:t3a-mvp-in .32s ease-out both}.t3a-mvp img,.t3a-mvp .avatar{width:90px;height:90px;flex:none;border:3px solid #dfbd74;border-radius:50%;object-fit:cover;display:grid;place-items:center;font-size:29px;font-weight:800}.t3a-mvp .label{color:#e7c581;font-size:12px;font-weight:800;letter-spacing:2px}.t3a-mvp .nombre{font-size:25px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}.t3a-mvp .nota{margin-left:auto;text-align:center;color:#ead18f;font-size:35px;font-weight:900}.t3a-mvp small{display:block;color:#b6beca;font-size:11px}.t3a-mvp .detalle{min-width:0;flex:1}@keyframes t3a-mvp-in{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}@media(prefers-reduced-motion:reduce){.t3a-mvp{animation:none}}
 `;document.head.appendChild(e);
 }

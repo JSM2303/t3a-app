@@ -3,6 +3,11 @@
 "use strict";
 const fs = require("fs");
 const GRAFICAS = ["auto", "d3d11", "gl"];
+// Migración una sola vez: activa GPU dedicada también en instalaciones anteriores.
+function prepararGpu(ajustes){
+  if(ajustes.gpuPreferencia021===true)return false;
+  ajustes.placaPotente=true;ajustes.gpuPreferencia021=true;return true;
+}
 const vive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
 // devuelve {interruptores, volvio}: qué pasarle a Chromium, y si hubo que volver a Automática
 function alArrancar(ajustes, marca, sigueVivo = vive) {
@@ -47,4 +52,21 @@ function limpiarCaches(dir){
   }
   return {borrados,fallos};
 }
-module.exports = { limpiarCaches, crearPrioridad, GRAFICAS, alArrancar, probar, anduvo, dondeEstaba };
+// Datos observados por Chromium, sin asumir que la GPU solicitada es la que Windows asignó.
+function resumirGpu(info={},estado={}){
+  const vendor=n=>({4318:"NVIDIA",32902:"Intel",4098:"AMD",5140:"Microsoft"})[Number(n)]||"Desconocida";
+  const lista=Array.isArray(info.gpuDevice)?info.gpuDevice.map(d=>({fabricante:vendor(d.vendorId),activo:d.active===true,
+    nombre:typeof d.deviceString==="string"?d.deviceString.slice(0,120):""})):[];
+  const aux=info.auxAttributes||{},renderer=typeof aux.glRenderer==="string"?aux.glRenderer.slice(0,240):"";
+  const activa=lista.filter(d=>d.activo),nvidia=lista.some(d=>d.fabricante==="NVIDIA")||/NVIDIA/i.test(renderer);
+  const software=aux.softwareRendering===true||/SwiftShader|Microsoft Basic Render Driver|llvmpipe/i.test(renderer);
+  const nvidiaActiva=!software&&(/NVIDIA/i.test(renderer)||(!renderer&&activa.some(d=>d.fabricante==="NVIDIA")));
+  return {lista,activa,renderer,nvidia,nvidiaActiva,software,canvas:estado.canvas_2d||"",composicion:estado.gpu_compositing||""};
+}
+async function detectarGpu(app){
+  try{
+    let i;try{i=await app.getGPUInfo("complete");}catch{i=await app.getGPUInfo("basic");}
+    return resumirGpu(i,app.getGPUFeatureStatus());
+  }catch{return null;}
+}
+module.exports = { prepararGpu, resumirGpu, detectarGpu, limpiarCaches, crearPrioridad, GRAFICAS, alArrancar, probar, anduvo, dondeEstaba };

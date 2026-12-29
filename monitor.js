@@ -1,0 +1,81 @@
+// Diagnóstico local: no envía paquetes de prueba ni escribe archivos durante el partido.
+const os=require("node:os");
+const {execFile}=require("node:child_process");
+function resumirProcesos(metricas,anterior,t,cores){
+  const procesos=new Map();let ram=0,ramN=0,cpu=0,cpuN=0;
+  for(const p of metricas){
+    const k=p.pid+":"+p.creationTime,c=p.cpu?.cumulativeCPUUsage;
+    if(Number.isFinite(p.memory?.workingSetSize)){ram+=p.memory.workingSetSize;ramN++;}
+    if(Number.isFinite(c)){procesos.set(k,c);const a=anterior?.procesos.get(k);
+      if(Number.isFinite(a)&&c>=a){cpu+=c-a;cpuN++;}}
+  }
+  const lapso=(t-(anterior?.t??t))/1000;
+  return {t,procesos,ram:ramN?Math.round(ram/1024):null,cpu:lapso>=.5&&cpuN?Math.min(100,Math.max(0,Math.round(cpu/lapso/Math.max(1,cores)*1000)/10)):null};
+}
+function resumirMotores(filas,pids){
+  const motores=new Map(),permitidos=new Set(pids);
+  for(const f of filas){
+    const m=String(f.Name||"").match(/^pid_(\d+)_(.+)$/i),v=Number(f.UtilizationPercentage);
+    if(!m||!permitidos.has(Number(m[1]))||f.UtilizationPercentage==null||!Number.isFinite(v)||v<0)continue;
+    motores.set(m[2],(motores.get(m[2])||0)+v);
+  }
+  return motores.size?Math.min(100,Math.round(Math.max(...motores.values()))):null;
+}
+function medirGpu(pids){
+  if(process.platform!=="win32"||!pids.length)return Promise.resolve(null);
+  pids=pids.filter(x=>Number.isSafeInteger(x)&&x>0);
+  if(!pids.length)return Promise.resolve(null);
+  const script="$ErrorActionPreference='Stop'; $ids=@("+pids.join(",")+"); Get-CimInstance -ClassName Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine | Where-Object { $_.Name -match '^pid_(\\d+)_' -and $ids -contains [int]$Matches[1] } | Select-Object Name,UtilizationPercentage | ConvertTo-Json -Compress";
+  return new Promise(resolve=>execFile("powershell.exe",["-NoProfile","-NonInteractive","-Command",script],{windowsHide:true,timeout:5000,maxBuffer:256*1024},(err,out)=>{
+    if(err)return resolve(null);
+    try{const x=JSON.parse(out);resolve(resumirMotores(Array.isArray(x)?x:[x],pids));}catch{resolve(null);}
+  }));
+}
+const finito=n=>typeof n==="number"&&Number.isFinite(n);
+function resumirMuestras(v){
+  const a=v.filter(finito);if(!a.length)return null;
+  return {actual:a.at(-1),min:Math.min(...a),max:Math.max(...a),promedio:Math.round(a.reduce((s,x)=>s+x,0)/a.length),n:a.length};
+}
+function evaluarConexion(d){
+  const p=d?.ping,local=d?.local,variacion=d?.variacion;
+  if(!p||p.n<4)return {estado:"Midiendo / sin datos",consejo:"Entra a una sala y espera al menos cuatro muestras de ping. El diagnóstico no cambia tu configuración."};
+  const inestable=(finito(variacion)&&variacion>=12)||p.max-p.min>=35;
+  const alta=p.promedio>=100;
+  const espera=local?.activo&&local.demora>=12;
+  if(inestable)return {estado:"Ping variable",consejo:"Prueba cable Ethernet o una sala más cercana. No subas la extrapolación para compensar pérdidas; compara primero la estabilidad."};
+  if(espera)return {estado:"Espera local elevada",consejo:"Prueba modo competitivo o un límite de FPS estable. La extrapolación no arregla los tirones del equipo."};
+  if(alta)return {estado:"Ping alto",consejo:"Busca un host más cercano. Si el ping se mantiene estable, compara tu extrapolación actual y cambios de 5–10 ms en entrenamiento o una sala de prueba."};
+  return {estado:"Ping estable en la muestra",consejo:"Conserva tu extrapolación si se siente bien. Si quieres ajustarla, compara cambios pequeños de 5–10 ms; vuelve atrás si aparecen saltos."};
+}
+function crearMonitor(app,detectarGpu){
+  let anterior=null,ultima=null,pids=[],gpu=null,gpuCuando=null,modelo=null,modeloCuando=0,leyendo=null,gpuPendiente=null;
+  return async function consultar(solicitarGpu=false){
+    const ahora=Date.now();
+    if(!ultima||ahora-ultima.t>=1500){
+      try{const m=app.getAppMetrics();pids=m.map(x=>x.pid);ultima=resumirProcesos(m,anterior,ahora,os.cpus().length);anterior=ultima;}catch{ultima=null;}
+    }
+    if((!modeloCuando||ahora-modeloCuando>60000)&&!leyendo){
+      modeloCuando=ahora;leyendo=Promise.resolve().then(detectarGpu).then(x=>{modelo=x;}).catch(()=>{}).finally(()=>{leyendo=null;});
+    }
+    if(solicitarGpu&&(!gpuCuando||ahora-gpuCuando>=10000)){
+      if(!gpuPendiente)gpuPendiente=medirGpu(pids).then(x=>{gpu=x;gpuCuando=Date.now();}).finally(()=>{gpuPendiente=null;});
+      await gpuPendiente;
+    }
+    return {cpu:ultima?.cpu??null,ram:ultima?.ram??null,gpu,gpuCuando,modelo:modelo?.renderer||modelo?.activa?.map(x=>x.nombre||x.fabricante).join(" / ")||null,software:modelo?.software??null,windows:process.platform==="win32"};
+  };
+}
+function presentar(d,s){
+  const val=(v,u="")=>finito(v)?v+u:"N/D",f=d?.fps,p=d?.ping,r=d?.red,local=d?.local;
+  const e=evaluarConexion(d);
+  const gpuTexto=s.gpuCuando?val(s.gpu,"%")+" · "+Math.max(0,Math.round((Date.now()-s.gpuCuando)/1000))+" s atrás":"Medir manualmente";
+  return {rendimiento:[
+    ["FPS reales",val(f?.actual)],["FPS mín. / prom. / máx.",f?[f.min,f.promedio,f.max].join(" / "):"N/D"],
+    ["Muestras de FPS",val(f?.n," s aprox.")],["Dibujo CPU · prom. / máx.",d?.dibujo||"N/D"],["Espera local / pico",local?.activo?val(local.demora," ms")+" / "+val(local.pico," ms"):"N/D"],
+    ["CPU de T3A",val(s.cpu,"%")],["RAM de T3A (suma residente)",val(s.ram," MB")],["GPU detectada",s.modelo||"Consultando / N/D"],["Motor GPU más ocupado de T3A",s.windows?gpuTexto:"N/D en este sistema"]
+  ],conexion:[
+    ["Ping actual (juego)",val(p?.actual," ms")],["Ping mín. / prom. / máx.",p?[p.min,p.promedio,p.max].join(" / ")+" ms":"N/D"],
+    ["Variación media del ping",val(d?.variacion," ms")],["RTT WebRTC",val(r?.ms," ms")],["Ruta",r?.conexiones===1?(r.relay?"Relay":r.ipv6===true?"IPv6":r.ipv6===false?"IPv4":"WebRTC"):r?.conexiones>1?"Varias conexiones":"Sin conexión / N/D"],
+    ["Descartes locales de envío",val(r?.descartes)],["Pérdida de paquetes / jitter real","N/D (no expuesto por el canal de datos)"],["Estabilidad",e.estado]
+  ],consejo:e.consejo,nota:"FPS y ping: últimas 60 muestras de un segundo durante el partido. FPS dibujados, no presentados. Variación del ping ≠ jitter de paquetes; espera local ≠ input lag total. GPU: medición manual del motor más ocupado, no global."};
+}
+module.exports={resumirProcesos,resumirMotores,resumirMuestras,evaluarConexion,crearMonitor,presentar};

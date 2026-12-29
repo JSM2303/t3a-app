@@ -184,7 +184,7 @@ function resumirRuta(datos){
   const mio=datos.get(par.localCandidateId)||{},suyo=datos.get(par.remoteCandidateId)||{};
   const ip=suyo.address||suyo.ip||mio.address||mio.ip||"";
   return {conexiones:1,ipv6:ip?ip.includes(":"):null,relay:mio.candidateType==="relay"||suyo.candidateType==="relay",
-    tipo:suyo.candidateType||null,ms:Number.isFinite(par.currentRoundTripTime)?Math.round(par.currentRoundTripTime*1000):null};
+    tipo:suyo.candidateType||null,descartes:Number.isFinite(par.packetsDiscardedOnSend)?par.packetsDiscardedOnSend:null,ms:Number.isFinite(par.currentRoundTripTime)?Math.round(par.currentRoundTripTime*1000):null};
 }
 
 // Encuadre panorámico: usa los límites del mapa y la misma unidad de la arena.
@@ -276,6 +276,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     const uno = (x) => ({ [N.kitAngulo]: x.a & 255, [N.kitLetra]: x.t & 0xffffff, [N.kitColores]: x.c.slice(0, 3).map((n) => n & 0xffffff) });
     try { return { para: k.para, rojo: uno(k.rojo), azul: uno(k.azul) }; } catch { return null; }
   }
+  let diagnosticoHasta=0;
   let dibujoInicio=null,dibujoDesde=0,dibujoSuma=0,dibujoMax=0,dibujoN=0;
   function limpiarMedicion(){dibujoInicio=null;dibujoDesde=dibujoSuma=dibujoMax=dibujoN=0;delete document.documentElement.dataset.t3aDibujo;}
   function finMedicion(){
@@ -310,7 +311,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     if (dibujador === aparte) { window.__TP?.preparar(s); return; }  // sólo geometría, no el estado del partido
     enPantalla = dibujador; panoramaDibujo=false;
     aplicarEscalaCompetitiva(dibujador);
-    if(aj.medirDibujo===true&&s[N.juego])dibujoInicio=performance.now();else if(dibujoN||dibujoInicio!==null||document.documentElement.dataset.t3aDibujo)limpiarMedicion();
+    if((aj.medirDibujo===true||(diagnosticoHasta&&diagnosticoHasta>performance.now()))&&s[N.juego])dibujoInicio=performance.now();else {diagnosticoHasta=0;if(dibujoN||dibujoInicio!==null||document.documentElement.dataset.t3aDibujo)limpiarMedicion();}
     if (yo !== miId) { yo = miId; window.__TE?.identidad(miId);document.documentElement.dataset.rvYo = miId; }  // para el VOS de la lista: hay quien juega con tu mismo nick
     if (aj.graba) guardarCuadro(s, dibujador);
     const juego = s[N.juego];
@@ -319,7 +320,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     window.__TP?.observar(s);
     mirarLado(s);
     if (kits && kits.para === "mio") mirarEquipo(s);
-    if (juego == null) { if(fpsDesde){fpsDesde=0;fpsReal=0;delete document.documentElement.dataset.t3aFpsReal;} sala = null; toque = null; rastro = []; intento = null; antesPelota=null;roll=0;giro=0; return; }
+    if (juego == null) { if(fpsDesde){fpsDesde=0;fpsReal=0;histFPS.length=histPing.length=0;delete document.documentElement.dataset.t3aFpsReal;} sala = null; toque = null; rastro = []; intento = null; antesPelota=null;roll=0;giro=0; return; }
     if (aj.falseo && N.teclas) mirarFalseo(s);
     if (sala !== juego[N.fisica]) { sala = juego[N.fisica]; rastro = []; }
     const pelota = pelotaDe(s), p = pos(pelota);
@@ -525,7 +526,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
       c.strokeRect(0, zona.desde, zona.w, zona.hasta - zona.desde);
     }
     c.restore();
-    } finally { if(aj.medirDibujo===true)finMedicion(); }
+    } finally { if(dibujoInicio!==null)finMedicion(); }
   });
 
   function lugar(donde, w, h, zona) {
@@ -866,13 +867,27 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     dibujados=mostrados=saltos=0;desdeCuenta=t;
   }
   let fpsReal=0,fpsDesde=0,fpsCuadros=0;
+  const histFPS=[],histPing=[];
+  function guardarMuestra(a,v){if(!Number.isFinite(v))return;a.push(v);if(a.length>60)a.shift();}
+  function resumirMuestras(a){return a.length?{actual:a.at(-1),min:Math.min(...a),max:Math.max(...a),promedio:Math.round(a.reduce((s,v)=>s+v,0)/a.length),n:a.length}:null;}
+  async function diagnostico(){
+    diagnosticoHasta=performance.now()+4500;
+    const activo=!!fpsDesde&&performance.now()-fpsDesde<3000;
+    if(!activo){histFPS.length=histPing.length=0;}
+    const ping=resumirMuestras(histPing);
+    const variacion=histPing.length>1?Math.round(histPing.slice(1).reduce((s,v,i)=>s+Math.abs(v-histPing[i]),0)/(histPing.length-1)*10)/10:null;
+    return {fps:resumirMuestras(histFPS),ping,variacion,dibujo:document.documentElement.dataset.t3aDibujo||null,local:guardia.estado(),red:await red()};
+  }
   function contarFPSReal(c){
-    if(!c.canvas?.isConnected)return;
+    if(!c.canvas?.isConnected||document.hidden)return;
     const t=performance.now();
-    if(!fpsDesde||t-fpsDesde>3000){fpsDesde=t;fpsCuadros=0;}
+    if(!fpsDesde||t-fpsDesde>3000){fpsDesde=t;fpsCuadros=0;histFPS.length=histPing.length=0;}
     fpsCuadros++;
     if(t-fpsDesde>=1000){fpsReal=Math.round(fpsCuadros*1000/(t-fpsDesde));fpsDesde=t;fpsCuadros=0;
       document.documentElement.dataset.t3aFpsReal=String(fpsReal);
+      guardarMuestra(histFPS,fpsReal);
+      const texto=document.querySelector('.stats-view [data-hook="ping"]')?.textContent;
+      const coincidencia=texto?.match(/\d+/);if(coincidencia)guardarMuestra(histPing,Number(coincidencia[0]));
     }
   }
   const infoCanvas=new WeakMap();
@@ -956,7 +971,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   }
 
   window.__RC = {
-    inicio, abajo, arriba, cuadro, cancelar, rapido, clip, repetir, red, espejo, entrada, pateo, camiseta, mapa,
+    inicio, abajo, arriba, cuadro, cancelar, rapido, clip, repetir, red, diagnostico, espejo, entrada, pateo, camiseta, mapa,
     fondoReplay,
     repite:()=>aj.graba&&fallas<3,
     graba: () => aj.graba && fallas < 3 && typeof VideoEncoder !== "undefined",
@@ -971,7 +986,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
       const cambiaFPS=v.fps!==aj.fps||v.modoCompetitivo!==aj.modoCompetitivo;
       if(v.medirDibujo!==true&&aj.medirDibujo===true)limpiarMedicion();
       const pelotaAnterior=[aj.pelota,aj.pelColor,aj.pelColor2,aj.pelFoto].join("|");
-      if(cambiaFPS){frenado=false;tarde=[];pausaHasta=0;fpsDesde=0;fpsReal=0;delete document.documentElement.dataset.t3aFpsReal;}
+      if(cambiaFPS){frenado=false;tarde=[];pausaHasta=0;fpsDesde=0;fpsReal=0;histFPS.length=histPing.length=0;delete document.documentElement.dataset.t3aFpsReal;}
       if (!v.graba) { cuadros = []; molde = null; aparte = null;registroEnJuego=false; }
       aj = { ...v,
         toque: ["no", "aro", "cartel", "ambos"].includes(v.toque) ? v.toque : "no",

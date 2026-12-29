@@ -129,16 +129,15 @@ igual que en Haxball normal.
 ## Instalarla
 
 **Lo normal:** bajá el instalador de la última versión en https://github.com/JSM2303/t3a-app/releases
-y abrilo. Después la app se actualiza sola: busca versiones nuevas al abrir y cada 6 horas y, si hay, aparece el cartel
-«Se detectó una nueva versión de T3A app (vX.Y.Z). ¿Actualizar ahora?» (nunca en el medio de una sala: espera a
-que salgas). «Actualizar ahora» la baja, la instala y vuelve a abrir la app; «Más tarde» la baja igual y la instala al
-cerrarla. La versión que tenés se ve abajo del escudo, en la barra de la izquierda.
+y abrilo. Después la app busca versiones nuevas al abrir y cada hora. Si hay una, aparece el aviso
+«Hay una nueva actualización», con Actualizar y Cancelar (fuera de salas). Actualizar descarga, instala y reinicia la app;
+Cancelar no descarga nada y permite seguir con la versión actual. La versión instalada se ve en la barra superior.
 
 **Armarla a mano** (para probar cambios antes de publicarlos):
 
 1. Hace falta **Node.js** (ya lo tenés por el analizador de recs).
 2. Doble clic en **`armar_app.bat`**. La primera vez baja Electron y tarda unos minutos.
-3. En `dist` queda **`T3A-app-Setup-1.10.0.exe`**: instalalo y te deja el acceso directo en el escritorio.
+3. En `dist` queda **`T3A-app-Setup-0.2.1.exe`**: instalalo y te deja el acceso directo en el escritorio.
    Windows puede decir "protegió su PC" porque no está firmada: «Más información» → «Ejecutar de todas formas».
 
 Para probar cambios sin instalar: `probar_app.bat`.
@@ -178,3 +177,9 @@ Pulsa 1 durante un partido para ver la cancha y el estadio completos. 0 o 2–9 
 ### Revisión 0.2.0 r2
 En Ajustes → Estadio se puede apagar la ciudad y elegir la intensidad del recibimiento. Cámara 1 muestra el recinto completo con una porción del barrio.
 El trofeo de la sala activa el modo competitivo. Este usa FPS adaptativos con prioridad al teclado, desactiva el estadio, efectos, cosméticos y los clips automáticos, y limita la escala del dibujo al 75 % (o menos si ya estaba configurada más baja). Al salir se recuperan las preferencias. El registro competitivo y las estadísticas siguen funcionando; no cambia la física ni la red.
+
+### T3A 0.2.1
+GPU dedicada preferida desde el arranque: en Video se puede revisar qué adaptador usa Chromium y abrir la configuración gráfica de Windows si el sistema elige otro. Seleccionar alto rendimiento puede consumir más batería. Las actualizaciones oficiales se comprueban al iniciar y muestran Actualizar o Cancelar. Sólo al aceptar se descarga, instala y reinicia fuera de salas. Cancelar mantiene la versión actual. Publicar en GitHub con el workflow habitual; para autoactualizar deben estar publicados latest.yml, el instalador .exe y su blockmap. Consulte CAMBIOS-0.2.1.md.
+
+### Diagnóstico 0.2.1
+En un partido, pulsa FPS/PING para abrir el panel en vivo; en Ajustes → Rendimiento puedes iniciar y detener el monitor, y pedir una medición manual de GPU (preferiblemente fuera del partido). No se envían pings de prueba ni se toca la extrapolación. Los valores no expuestos aparecen como N/D.
