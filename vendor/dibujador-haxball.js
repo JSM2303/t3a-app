@@ -687,7 +687,7 @@ module.exports = function(API, params){
     updateGamePaused: function(gameState){ // Oq
       var paused = (gameState.pauseGameTickCounter>0);
       this.setGamePaused(paused);
-      if (!paused)
+      if (!paused || params.externalMatchStatus)
         return;
       if (gameState.pauseGameTickCounter!=120){
         var width = (gameState.pauseGameTickCounter/120)*200;

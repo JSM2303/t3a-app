@@ -23,7 +23,7 @@ const AJUSTES_BASE = {
   placaPotente:true,actualizacionesAutomaticas:true,prioridadVideo:"normal",pantallaActiva:false,medirDibujo:false,menuLigero:false,cacheCompacta:false,zoomRueda:false,pasoZoom:20,calidadCancha:"alta",calidadArena:"alta",protegerLatencia:true, fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 0,
   nickManual: "", marcarVos: true, salasRecientes: [], sinAnuncios: true,
   salasFavoritas: [], favoritasLista: [], perfiles: [], perfilActivo: "", limitesSala: "clasico", discordCuenta: null, fotosCancha: true, avisosPartido: true, clips: true, arrancarConWindows: false, tema: "noche", silenciados: [],
-  estadisticas:true,mvpPartido:true,repeticionCine:true,repeticionLenta:true,perfilCompetitivo:true,modoCompetitivo:false,camaraPanoramica:true,
+  estadisticas:true,estadisticasAvanzadas:true,mvpPartido:true,repeticionCine:true,repeticionLenta:true,perfilCompetitivo:true,modoCompetitivo:false,camaraPanoramica:true,
   bienvenidaVista: false, novedadesVistas:"", panelGrande: false,
   atajosChat: [{ atajo: "/e", texto: "/extrapolation" }, { atajo: ";vt", texto: "VAMOS AGUJAS" }],
 };
@@ -313,16 +313,17 @@ ipcMain.on("ajustes-ya", (e) => { e.returnValue = ajustesParaJuego(); });  // el
 ipcMain.handle("version", () => app.getVersion());
 ipcMain.handle("novedades",e=>e.sender===interfaz?.webContents?require("./novedades").obtenerNovedades(app.getVersion()):null);
 // modo Entrenar: partido contra la IA de T3A en una ventana aparte, con el nick y el avatar del perfil activo
-entrenar.registrar({
-  visual: () => {
+function visualCancha() {
     const {CAPA_BASE}=require("./capa_sala"),{ESTADIO_BASE}=require("./estadio");
     const v={...CAPA_BASE,...ESTADIO_BASE,...ajustes.capa,calidadCancha:ajustes.calidadCancha,calidadArena:ajustes.calidadArena,
-      cacheCompacta:ajustes.cacheCompacta===true, escala:ajustes.escala, modoCompetitivo:ajustes.modoCompetitivo===true,
+      cacheCompacta:ajustes.cacheCompacta===true, escala:ajustes.escala, modoCompetitivo:ajustes.modoCompetitivo===true, pasoZoom:ajustes.pasoZoom, zoomRueda:ajustes.zoomRueda===true,
       fuegosBienvenida:ajustes.fuegosBienvenida!==false,pirotecnia:ajustes.pirotecnia!==false,marcarVos:ajustes.marcarVos!==false,camisetasEntreno:camisetas.limpiar(ajustes.camisetas)};
     // Only visual options are used in the offline exercise. No profile credentials are sent.
     if(v.modoCompetitivo)Object.assign(v,{arenaT3A:false,estadio:"no",redT3A:false,sombraFichas:false,relieveFichas:false,pisadas:false,genteT3A:false,pastoRealista:false,pisoFutsal:"no",fuegosBienvenida:false,pirotecnia:false,camisetasEntreno:null,escala:Math.min(.75,Number(v.escala)||1)});
     return v;
-  },
+}
+entrenar.registrar({
+  visual: visualCancha,
   mapas: () => misMapas,
   atajo: (tecla) => atajo(tecla),
   ventana: () => ventana,
@@ -688,6 +689,35 @@ function avisarPartido(p, min) {
 // ---------- la rec del partido: cuando Haxball la baja, la app pregunta qué hacer ----------
 // Se guarda localmente; compartirla en Discord es siempre manual.
 const carpetaRecs = () => path.join(carpetaBase(), "Recs");
+const motorReplays=require("./replays");
+let carpetaReplay=null,extraReplays=[],indiceReplays=new Map(),tareaReplay=null,replayCache=new Map();
+async function listaReplays(){
+  const carpetas=carpetaReplay?[carpetaReplay]:[carpetaRecs(),app.getPath("downloads")];
+  const datos=await motorReplays.listar(carpetas,extraReplays);indiceReplays=new Map();
+  const archivos=datos.map(({ruta,...d})=>{const id=crypto.createHash("sha256").update(ruta).digest("hex");indiceReplays.set(id,{ruta,...d});return {id,...d};});
+  return {carpetas,archivos};
+}
+ipcMain.handle("replays",async(e,accion,id,q)=>{
+ if(e.sender!==interfaz?.webContents)throw Error("Origen no autorizado");
+ if(accion==="visual")return visualCancha();
+ if(accion==="lista")return listaReplays();
+ if(accion==="cancelar"){tareaReplay?.cancel();tareaReplay=null;return true;}
+ if(accion==="carpeta"||accion==="archivo"){
+   const r=await dialog.showOpenDialog(ventana,{title:accion==="carpeta"?"Carpeta de repeticiones":"Abrir grabación",defaultPath:carpetaReplay||app.getPath("downloads"),properties:[accion==="carpeta"?"openDirectory":"openFile"],...(accion==="archivo"?{filters:[{name:"Replays de Haxball",extensions:["hbr2"]}]}:{})});
+   if(r.canceled)return null;
+   if(accion==="carpeta"){carpetaReplay=r.filePaths[0];extraReplays=[];}else{extraReplays=[...new Set([...extraReplays,r.filePaths[0]])].slice(-50);}
+   const l=await listaReplays();if(accion==="archivo")l.seleccion=crypto.createHash("sha256").update(r.filePaths[0]).digest("hex");return l;
+ }
+ const item=indiceReplays.get(id);if(!item)throw Error("Selecciona una grabación de la biblioteca.");
+ const st=await fs.promises.lstat(item.ruta);if(!st.isFile()||st.size!==item.size||st.mtimeMs!==item.fecha)throw Error("El archivo cambió. Actualiza la lista.");
+ const key=id+":"+item.fecha+":"+item.size;
+ if(accion==="coach"){const data=replayCache.get(key);return require("./gigliotti").gigliotti(data?.stats,q?.id,String(q?.pregunta||"").slice(0,350),Array.isArray(q?.historial)?q.historial.slice(-8).filter(x=>typeof x==="string").map(x=>x.slice(0,350)):[]);}
+ if(accion!=="detalle"&&accion!=="datos")throw Error("Acción no válida");
+ if(accion==="detalle"&&replayCache.has(key))return replayCache.get(key);
+ tareaReplay?.cancel();const tarea=motorReplays.ejecutar(item.ruta,accion);tareaReplay=tarea;
+ try{const d=await tarea.promise;if(accion==="detalle"){replayCache.set(key,d);if(replayCache.size>15)replayCache.delete(replayCache.keys().next().value);}return d;}finally{if(tareaReplay===tarea)tareaReplay=null;}
+});
+
 const TITULOS_REC = { ofi: "🏆 Rec del ofi", amistoso: "🤝 Rec del amistoso", entrenamiento: "🏋️ Rec del entrenamiento" };
 let descargasVigiladas = false;
 function vigilarDescargas(sesion) {

@@ -1,7 +1,7 @@
 {
   "name": "t3a-app",
   "productName": "T3A app",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "T3A app",
   "main": "main.js",
   "author": "T3A",
@@ -66,11 +66,19 @@
       "monitor.js",
       "centro_motor.js",
       "centro_entrenamiento.js",
-      "centro_entrenamiento.css"
+      "centro_entrenamiento.css",
+      "replays.js",
+      "replays-ui.js",
+      "replay-motor.js",
+      "replay-visual.js",
+      "replays.css",
+      "gigliotti.js"
     ],
     "asarUnpack": [
       "ia/**",
-      "vendor/haxball-api.js"
+      "vendor/haxball-api.js",
+      "replays.js",
+      "estadisticas.js"
     ],
     "win": {
       "icon": "recursos/icono.ico",

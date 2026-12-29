@@ -4,7 +4,7 @@ function presentacionSala(N,reconocerVictoria) {
   "use strict";
   if (window.__TP) return;
   let aj = {}, estadio = null, medidas = null, principal = null, marcador = null, partida = null, victoria = false, gol = -Infinity, equipoGol = null, impactoY = null;
-  let ultimoDibujo = null, ultimoPartido=-Infinity;
+  let ultimoDibujo = null, ultimoPartido=-Infinity, edadReplay=null, ladoReplay=0;
   let desactivada = false, texturaSombra = null, texturaRelieve = null;
   const texto = new WeakMap();
   const originalTexto = CanvasRenderingContext2D.prototype.fillText, originalImagen = CanvasRenderingContext2D.prototype.drawImage;
@@ -32,7 +32,7 @@ function presentacionSala(N,reconocerVictoria) {
     const eq=reconocerVictoria(texto,false);
     return !!eq&&confirmarVictoria(eq);
   }
-  CanvasRenderingContext2D.prototype.fillText = function (valor, ...resto) {
+  if(!N.sinHooksCanvas) CanvasRenderingContext2D.prototype.fillText = function (valor, ...resto) {
     try{
       const tam=parseFloat(/([\d.]+)px/.exec(this.font)?.[1]);
       if(tam>=20){
@@ -45,7 +45,7 @@ function presentacionSala(N,reconocerVictoria) {
     }catch{}
     return originalTexto.call(this, valor, ...resto);
   };
-  CanvasRenderingContext2D.prototype.drawImage = function (imagen, ...resto) {
+  if(!N.sinHooksCanvas) CanvasRenderingContext2D.prototype.drawImage = function (imagen, ...resto) {
     try {
       const t = texto.get(imagen);
       if (t && this.canvas === principal && principal.isConnected) {
@@ -63,6 +63,19 @@ function presentacionSala(N,reconocerVictoria) {
       return;
     }
     gol=ahora; equipoGol=eq; impactoY=Number.isFinite(punto)?punto:null;
+  }
+  // En HBR2 la onda depende del fotograma grabado, no del tiempo de pared.
+  // Así queda congelada al pausar y se reconstruye al buscar un gol.
+  function redReplay(impacto,edad){
+    if(!N.sinHooksCanvas)return;
+    edadReplay=impacto&&Number.isFinite(edad)?edad:Infinity;
+    equipoGol=impacto?.equipo??null;
+    impactoY=Number.isFinite(impacto?.y)?impacto.y:null;
+    ladoReplay=impacto?.lado===1||impacto?.lado===-1?impacto.lado:0;
+  }
+  function ondaRed(a,t){
+    const signo=Math.sign(a.x),recibe=ladoReplay?signo===ladoReplay:equipoGol==="rojo"?signo>0:equipoGol==="azul"?signo<0:false;
+    return recibe&&t>=0&&t<1200?a.prof*.39*Math.sin(t/82)*Math.exp(-t/520):0;
   }
   // Atribución local: observamos contactos y patadas de todos los jugadores,
   // independientemente del bot o de la opción «último toque» del HUD.
@@ -576,10 +589,9 @@ function presentacionSala(N,reconocerVictoria) {
       dibujarPisadas(c,s);
       if(!aj.redT3A&&!aj.genteT3A){sombrasJugadores(c,s);return;}
       const m=geometria(s); if(!m){sombrasJugadores(c,s);return;}
-      const t=performance.now()-gol, entrada=acotar(t/500,0,1), salida=acotar((3500-t)/700,0,1), anim= t>=0&&t<3500 ? Math.min(entrada,salida):0;
+      const t=edadReplay===null?performance.now()-gol:edadReplay, entrada=acotar(t/500,0,1), salida=acotar((3500-t)/700,0,1), anim= t>=0&&t<3500 ? Math.min(entrada,salida):0;
       for(const a of m.arcos){
-        const signo=Math.sign(a.x), recibe=equipoGol==="rojo"?signo>0:equipoGol==="azul"?signo<0:false;
-        const onda=recibe&&t>=0&&t<1200 ? a.prof*.39*Math.sin(t/82)*Math.exp(-t/520):0;
+        const signo=Math.sign(a.x), onda=ondaRed(a,t);
         if(aj.redT3A&&visible(c,a.x+signo*a.prof*.5,(a.y0+a.y1)*.5,Math.max(a.prof*2,(a.y1-a.y0)*.6)))red(c,a,onda);
         if(!aj.genteT3A)continue;
         const r=acotar((a.y1-a.y0)*.062,5,13), ymid=(a.y0+a.y1)/2;
@@ -639,7 +651,7 @@ function presentacionSala(N,reconocerVictoria) {
     }catch{return null;}
   }
   function marcarPrincipal(c) { principal=c.canvas; }
-  window.__TP={ ajustar(v){if(!v?.pisadas&&aj.pisadas)reiniciarPisadas();if(!!v?.cacheCompacta!==!!aj.cacheCompacta||calidadTextura()!==(v?.calidadCancha==="baja"?.5:v?.calidadCancha==="media"?.75:1)){mosaicosPasto.clear();texturasPista.clear();}aj={...v};desactivada=false;}, observar,local(s){preparar(s);if(s?.[N.juego])muestrearPisadas(s,s[N.juego],performance.now());},reiniciarPisadas,patada,golLocal,preparar,ocultarSegmento,redes,avatar,fondo,dibujar,arriba,avisoVictoria,principal:marcarPrincipal,gol:marcarGol, estado:()=>({marcador,victoria,gol,desactivada,pisadas:marcas.length}) };
+  window.__TP={ ajustar(v){if(!v?.pisadas&&aj.pisadas)reiniciarPisadas();if(!!v?.cacheCompacta!==!!aj.cacheCompacta||calidadTextura()!==(v?.calidadCancha==="baja"?.5:v?.calidadCancha==="media"?.75:1)){mosaicosPasto.clear();texturasPista.clear();}aj={...v};desactivada=false;}, observar,local(s){preparar(s);if(s?.[N.juego])muestrearPisadas(s,s[N.juego],performance.now());},reiniciarPisadas,patada,golLocal,redReplay,preparar,ocultarSegmento,redes,avatar,fondo,dibujar,arriba,avisoVictoria,principal:marcarPrincipal,gol:marcarGol, estado:()=>({marcador,victoria,gol,desactivada,pisadas:marcas.length,redReplay:edadReplay===null?null:{edad:edadReplay,lado:ladoReplay,equipo:equipoGol,impactoY,ondas:(medidas?.arcos||[]).map(a=>({x:a.x,onda:ondaRed(a,edadReplay)}))}}) };
 }
 if(typeof module!=="undefined"&&module.exports)module.exports = { presentacionSala };
 else window.T3APresentacion=presentacionSala;

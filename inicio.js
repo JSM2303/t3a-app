@@ -14,8 +14,8 @@
       ir: () => { cerrarInicio(); river.entrenar(); }, extra: extraEntrenar },
     { id: "sala", t: "Crear sala", d: "Ofis, amis o trains con el script del club: goles anunciados, rec automática y equipos parejos.", cta: "Armar la sala",
       ir: () => abrir("sala") },
-    { id: "recs", t: "Repeticiones", d: "Tus recs con posesión, remates, pases, mapa de calor y los lujos marcados en la línea de tiempo. Llega en la próxima versión.",
-      pronto: true },
+    { id: "recs", t: "Repeticiones", d: "Tus grabaciones HBR2, con reproducción local, goles y análisis de jugadores.", cta: "Ver repeticiones",
+      ir: () => abrirReplays() },
     { id: "clips", t: "Clips", d: "Las jugadas que guardaste con F9, para verlas y compartirlas.", cta: "Ver mis clips", ir: () => abrirVisor() },
     { id: "perfil", t: "Perfil", d: "Tus nicks con avatar, bandera y extrapolación, y tu cuenta de Discord.", cta: "Ver perfiles", ir: () => abrir("perfiles") },
     { id: "ajustes", t: "Ajustes", d: "Vista, sonido, teclas, chat, efectos de T3A y todo lo de la app.", cta: "Abrir ajustes", ir: () => abrir("ajustes") },
@@ -334,6 +334,7 @@
   // ---------- abrir y cerrar ----------
   async function abrirInicio() {
     if (abierto) return;
+    if (!$("replays").hidden) cerrarReplays();
     abierto = true;
     if (abierta) cerrar();
     if (!$("visor").hidden && window.cerrarVisor) cerrarVisor(); // si no, el Inicio se abría debajo del visor de clips
@@ -368,7 +369,7 @@
   // teclado: flechas para elegir, Enter para entrar, 1-8 directo, Esc a Haxball (si no hay un panel abierto encima)
   document.addEventListener("keydown", (e) => {
     const foco = document.activeElement; // escribir en un cuadro visible no mueve el menú (uno escondido de un panel cerrado, sí)
-    if (!abierto || abierta || !$("visor").hidden || (/^(INPUT|TEXTAREA|SELECT)$/.test(foco?.tagName) && foco.offsetParent !== null)) return;
+    if (!abierto || abierta || !$("visor").hidden || !$("replays").hidden || (/^(INPUT|TEXTAREA|SELECT)$/.test(foco?.tagName) && foco.offsetParent !== null)) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); elegir(elegida + (e.key === "ArrowDown" ? 1 : -1)); }
     else if (e.key === "Enter") { e.preventDefault(); entrar(); }
     else if (/^[1-8]$/.test(e.key)) { elegir(Number(e.key) - 1); entrar(); }

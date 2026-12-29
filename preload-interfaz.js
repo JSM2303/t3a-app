@@ -49,6 +49,7 @@ contextBridge.exposeInMainWorld("river", {
   abrirClips: () => ipcRenderer.invoke("abrir-clips"),
   reiniciarApp: () => ipcRenderer.invoke("reiniciar-app"),
   visor: (abierto) => ipcRenderer.invoke("visor", abierto),
+  replays: (accion,id,q) => ipcRenderer.invoke("replays",accion,id,q),
   clips: () => ipcRenderer.invoke("clips"),
   cantos: () => ipcRenderer.invoke("cantos"),
   elegirCarpetaCantos: () => ipcRenderer.invoke("cantos-carpeta"),

@@ -28,7 +28,7 @@ const clipSeg = () => ([15, 30, 45, 60].includes(ajustes.clipSeg) ? ajustes.clip
 // Se dejan antes de que Haxball cargue; si ya está jugando, los toma en el momento.
 function ponerCapa() {
   try {
-    const capa = { ...(ajustes.capa || {}), estadisticas:ajustes.estadisticas!==false, pelFoto:ajustes.pelFoto||"", cacheCompacta:ajustes.cacheCompacta===true,calidadArena:ajustes.calidadArena||"alta",calidadCancha:ajustes.calidadCancha||"alta",medirDibujo:ajustes.medirDibujo===true,zoomRueda:ajustes.zoomRueda===true,pasoZoom:ajustes.pasoZoom||20, protegerLatencia:ajustes.protegerLatencia!==false, fuegosBienvenida:ajustes.fuegosBienvenida!==false, pirotecnia:ajustes.pirotecnia!==false, festejoVisual: true, golVisual: ajustes.festejoGol !== false, victoriaVisual: ajustes.festejoVictoria !== false, fps: Number(ajustes.fps) || 0, conexion: ajustes.conexion || "auto", camisetas: ajustes.kits || null, clipSeg: clipSeg(), graba: ajustes.clips !== false || ajustes.repeticionGol !== false };
+    const capa = { ...(ajustes.capa || {}), estadisticas:ajustes.estadisticas!==false,estadisticasAvanzadas:ajustes.estadisticasAvanzadas!==false, pelFoto:ajustes.pelFoto||"", cacheCompacta:ajustes.cacheCompacta===true,calidadArena:ajustes.calidadArena||"alta",calidadCancha:ajustes.calidadCancha||"alta",medirDibujo:ajustes.medirDibujo===true,zoomRueda:ajustes.zoomRueda===true,pasoZoom:ajustes.pasoZoom||20, protegerLatencia:ajustes.protegerLatencia!==false, fuegosBienvenida:ajustes.fuegosBienvenida!==false, pirotecnia:ajustes.pirotecnia!==false, festejoVisual: true, golVisual: ajustes.festejoGol !== false, victoriaVisual: ajustes.festejoVictoria !== false, fps: Number(ajustes.fps) || 0, conexion: ajustes.conexion || "auto", camisetas: ajustes.kits || null, clipSeg: clipSeg(), graba: ajustes.clips !== false || ajustes.repeticionGol !== false };
     capa.escalaPreferida=[1,.75,.5,.25].includes(Number(ajustes.escala))?Number(ajustes.escala):1;
     capa.modoCompetitivo=ajustes.modoCompetitivo===true;
     capa.camaraPanoramica=ajustes.camaraPanoramica!==false;
@@ -1904,7 +1904,7 @@ function revisarSalir() {
 }
 
 // Estadísticas y MVP. El panel sólo consulta los datos mientras está abierto.
-let panelEstadisticas=null, relojEstadisticas=null, leyendoEstadisticas=false, jugadorEstadisticas=null, datosEstadisticas=null, mvpCaja=null, mvpTimer=null;
+let panelEstadisticas=null, relojEstadisticas=null, leyendoEstadisticas=false, jugadorEstadisticas=null, pestanaEstadisticas="resumen", equipoTactico="rojo", datosEstadisticas=null, mvpCaja=null, mvpTimer=null;
 const tiempoEstadistica=s=>{s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");};
 function estilosEstadisticas(){
   if(document.getElementById("t3a-stats-style"))return;
@@ -1912,33 +1912,39 @@ function estilosEstadisticas(){
   e.textContent=`
 .t3a-stats{position:fixed;z-index:2147483100;left:50%;top:50%;transform:translate(-50%,-50%);width:min(1060px,94vw);max-height:87vh;overflow:auto;box-sizing:border-box;background:#12171f;color:#f5f1e9;border:1px solid #4b3238;border-top:4px solid #b91f36;border-radius:15px;padding:22px 25px;font:14px system-ui,sans-serif;box-shadow:0 16px 52px #000a;pointer-events:auto}
 .t3a-stats *{box-sizing:border-box}.t3a-stats h2{margin:0;font-size:24px;letter-spacing:-.6px}.t3a-stats small{color:#aaaeb9;font-size:12px}.t3a-stats header{display:flex;align-items:center;gap:12px;justify-content:space-between;margin-bottom:15px}.t3a-stats button{color:#f5f1e9;background:#282e39;border:1px solid #414957;border-radius:7px;padding:8px 13px;cursor:pointer;font:inherit}.t3a-stats button:hover,.t3a-stats button:focus-visible{background:#62313d}.t3a-stats .t3a-stats-result{font-size:27px;font-weight:800;letter-spacing:2px;font-variant-numeric:tabular-nums}.t3a-stats .t3a-pos{height:9px;background:#4f5560;border-radius:9px;display:flex;overflow:hidden;margin:7px 0}.t3a-pos span{height:100%}.t3a-stats-table{overflow-x:auto;margin:17px 0}.t3a-stats table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;white-space:nowrap}.t3a-stats th{text-align:right;color:#a8aebc;font-size:11px;text-transform:uppercase;letter-spacing:.2px;padding:10px 7px;border-bottom:1px solid #444953}.t3a-stats td{text-align:right;border-bottom:1px solid #ffffff12;padding:7px;font-size:13px}.t3a-stats th:first-child,.t3a-stats td:first-child{text-align:left}.t3a-stats td button{border:0;background:transparent;text-align:left;padding:5px 4px;max-width:210px;overflow:hidden;text-overflow:ellipsis}.t3a-stats td button[aria-pressed=true]{background:#343b48}.t3a-stats .t3a-nota{font-weight:800;color:#e6bf71}.t3a-stats .t3a-calor{display:grid;grid-template-columns:repeat(12,1fr);aspect-ratio:2.35;position:relative;overflow:hidden;border:2px solid #e5e9df;border-radius:4px;background:#244637;max-width:400px;margin-top:9px}.t3a-calor:before{content:"";position:absolute;left:50%;top:0;bottom:0;border-left:1px solid #fff9}.t3a-calor:after{content:"";position:absolute;left:50%;top:50%;width:24%;aspect-ratio:1;transform:translate(-50%,-50%);border:1px solid #fff9;border-radius:50%}.t3a-stats .t3a-stats-foot{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}.t3a-stats .t3a-stats-foot>div{flex:1;min-width:200px}
+.t3a-stats-tabs{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:16px;border-bottom:1px solid #343b48;padding-bottom:12px}.t3a-stats-tabs button[aria-pressed=true],.t3a-tact-equipos button[aria-pressed=true]{background:#833446;border-color:#dc6271;color:white}.t3a-tact-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:12px 0}.t3a-tact-card{background:#1a202a;border:1px solid #343b48;border-radius:10px;padding:12px;min-width:0}.t3a-tact-card h3{font-size:15px;margin:0 0 10px;color:#f3e4cb}.t3a-tact-card canvas{width:100%;height:auto;display:block;aspect-ratio:2.15;margin:8px 0;border-radius:6px}.t3a-tact-compare{display:grid;grid-template-columns:75px 1fr 75px;gap:6px;align-items:center;text-align:center;font-variant-numeric:tabular-nums;margin:8px 0;color:#dfe4ec}.t3a-tact-compare b:first-child{color:#ff8584}.t3a-tact-compare b:last-child{color:#80b8fa}.t3a-tact-compare strong{font-size:12px;font-weight:500}.t3a-third{display:flex;gap:2px;margin:8px 0 4px;height:30px}.t3a-third span{display:grid;place-items:center;min-width:0;overflow:hidden;font-weight:700;font-size:11px;border-radius:4px}.t3a-tact-legend{display:flex;justify-content:space-between;gap:8px;color:#aab1bf;font-size:11px}.t3a-tact-equipos{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.t3a-tact-equipos button{padding:6px 10px}.t3a-tact-nota{background:#212835;padding:10px;border-radius:7px;color:#b6c1cd;line-height:1.45}.t3a-tact-list{margin:6px 0;padding:0;list-style:none}.t3a-tact-list li{padding:6px 0;border-bottom:1px solid #ffffff12;display:flex;justify-content:space-between;gap:8px}.t3a-tact-list span{min-width:0;overflow-wrap:anywhere}.t3a-stats-table th[title]{text-decoration:underline dotted;text-underline-offset:3px}@media(max-width:780px){.t3a-tact-grid{grid-template-columns:1fr}}
 .t3a-monitor{width:min(870px,94vw)}.t3a-monitor-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}.t3a-monitor-grid>div{background:#1d222b;border:1px solid #343b48;border-radius:10px;padding:12px}.t3a-monitor h3{margin:0 0 10px;font-size:16px;color:#f3d9b1}.t3a-monitor-fila{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #ffffff12;padding:7px 0;font-size:12px}.t3a-monitor-fila span{color:#b6bbc6}.t3a-monitor-fila b{text-align:right;max-width:54%;overflow-wrap:anywhere;color:#f7f4e9}.t3a-monitor p{line-height:1.5}
 .t3a-mvp{position:fixed;z-index:2147483050;left:50%;bottom:19%;transform:translateX(-50%);width:min(490px,86vw);background:#131923;color:#fff5e4;border:1px solid #b69250;border-radius:16px;box-shadow:0 10px 36px #0009;padding:17px 21px;display:flex;align-items:center;gap:18px;pointer-events:none;font:14px system-ui,sans-serif;animation:t3a-mvp-in .32s ease-out both}.t3a-mvp img,.t3a-mvp .avatar{width:90px;height:90px;flex:none;border:3px solid #dfbd74;border-radius:50%;object-fit:cover;display:grid;place-items:center;font-size:29px;font-weight:800}.t3a-mvp .label{color:#e7c581;font-size:12px;font-weight:800;letter-spacing:2px}.t3a-mvp .nombre{font-size:25px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}.t3a-mvp .nota{margin-left:auto;text-align:center;color:#ead18f;font-size:35px;font-weight:900}.t3a-mvp small{display:block;color:#b6beca;font-size:11px}.t3a-mvp .detalle{min-width:0;flex:1}@keyframes t3a-mvp-in{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}@media(prefers-reduced-motion:reduce){.t3a-mvp{animation:none}}
 `;document.head.appendChild(e);
 }
 function cerrarEstadisticas(){
   if(relojEstadisticas)clearInterval(relojEstadisticas);relojEstadisticas=null;
-  panelEstadisticas?.remove();panelEstadisticas=null;datosEstadisticas=null;jugadorEstadisticas=null;
+  panelEstadisticas?.remove();panelEstadisticas=null;datosEstadisticas=null;jugadorEstadisticas=null;pestanaEstadisticas="resumen";equipoTactico="rojo";
 }
 function abrirEstadisticas(){
   if(ajustes.estadisticas===false)return;
   if(panelEstadisticas){cerrarEstadisticas();return;}
   estilosEstadisticas();
   const p=document.createElement("section");p.className="t3a-stats";p.setAttribute("role","dialog");p.setAttribute("aria-label","Estadísticas del partido");
-  p.innerHTML='<header><div><h2>Estadísticas del partido</h2><small>Datos locales · T3A</small></div><button type="button" data-cerrar>Cerrar ×</button></header><div data-datos><p>Consultando el partido…</p></div>';
+  p.innerHTML='<header><div><h2>Centro de análisis</h2><small>Estadísticas del partido · T3A</small></div><button type="button" data-cerrar>Cerrar ×</button></header><nav class="t3a-stats-tabs" aria-label="Vistas de estadísticas"><button data-stats-tab="resumen" aria-pressed="true">Resumen</button><button data-stats-tab="tactico" aria-pressed="false">Análisis táctico</button><button data-stats-tab="avanzado" aria-pressed="false">Estadísticas avanzadas</button><button data-stats-tab="gigliotti" aria-pressed="false">Gigliotti</button></nav><div data-datos><p>Consultando el partido…</p></div>';
   p.querySelector("[data-cerrar]").onclick=cerrarEstadisticas;
-  p.addEventListener("click",e=>{const b=e.target.closest("[data-jugador]");if(b){jugadorEstadisticas=b.dataset.jugador;pintarEstadisticas(datosEstadisticas);}});
+  p.addEventListener("click",e=>{const t=e.target.closest("[data-stats-tab]"),eq=e.target.closest("[data-tact-equipo]");
+    if(t){pestanaEstadisticas=t.dataset.statsTab;p.querySelectorAll("[data-stats-tab]").forEach(b=>b.setAttribute("aria-pressed",String(b===t)));pintarEstadisticas(datosEstadisticas);return;}
+    if(eq){equipoTactico=eq.dataset.tactEquipo;pintarEstadisticas(datosEstadisticas);return;}
+    const b=e.target.closest("[data-jugador]");if(b){jugadorEstadisticas=b.dataset.jugador;pintarEstadisticas(datosEstadisticas);}});
   document.body.appendChild(p);panelEstadisticas=p;consultarEstadisticas();relojEstadisticas=setInterval(consultarEstadisticas,1000);
 }
 async function consultarEstadisticas(){
   if(!panelEstadisticas||leyendoEstadisticas)return;
   const p=panelEstadisticas;leyendoEstadisticas=true;
-  try{const d=await pedirCapa("window.__TE?.resumen()||null");if(panelEstadisticas===p){datosEstadisticas=d;pintarEstadisticas(d);}}
+  try{const d=await pedirCapa("window.__TE?.resumen()||null");if(panelEstadisticas===p){datosEstadisticas=d;if(pestanaEstadisticas!=="gigliotti"||!p.querySelector("[data-gigliotti]"))pintarEstadisticas(d);}}
   catch{if(panelEstadisticas===p)pintarEstadisticas(null);}finally{leyendoEstadisticas=false;}
 }
 function pintarEstadisticas(d){
   const cont=panelEstadisticas?.querySelector("[data-datos]");if(!cont)return;
   if(!d||d.estado==="esperando"){cont.textContent=d?"Todavía no hay un partido registrado.":"Estadísticas no disponibles en esta sala. Verifica que los parches del juego estén activos.";return;}
+  if(pestanaEstadisticas==="gigliotti"){pintarGigliotti(cont,d);return;}
+  if(pestanaEstadisticas!=="resumen"){pintarAvanzado(cont,d);return;}
   const js=d.jugadores||[],total=d.segundos||0,por=v=>total?Math.round(v/total*100):0,r=por(d.posesion.rojo),a=por(d.posesion.azul);
   let j=js.find(x=>String(x.id)===jugadorEstadisticas)||js[0];jugadorEstadisticas=j?String(j.id):null;
   const filas=js.map(x=>`<tr><td><button type="button" data-jugador="${escapar(x.id)}" aria-pressed="${String(x.id)===jugadorEstadisticas}" style="color:${x.equipo==="rojo"?"#ff8584":"#80b8fa"}">${escapar(x.nombre)}</button></td><td>${tiempoEstadistica(x.segundos)}</td><td>${x.goles}</td><td>${x.asistencias}</td><td>${x.autogoles}</td><td>${x.atajadas??"—"}</td><td>${x.aciertos}/${x.pases}</td><td>${x.precision===null?"—":x.precision+"%"}</td><td>${por(x.posesion)}%</td><td>${Math.round(x.distancia)}</td><td class="t3a-nota">${x.nota.toFixed(1)}</td></tr>`).join("");
@@ -1946,6 +1952,76 @@ function pintarEstadisticas(d){
   cont.innerHTML=`<header><div><div class="t3a-stats-result"><span style="color:#ff8584">${d.score.rojo}</span> – <span style="color:#80b8fa">${d.score.azul}</span></div><small>${d.estado==="finalizado"?"Partido finalizado":d.estado==="detenido"?"Partido detenido":"En juego"} · ${tiempoEstadistica(total)} observados${d.parcial?" · Registro parcial":""}</small></div><div style="text-align:right"><small>Posesión estimada</small><div>Rojo ${r}% · Azul ${a}% · Libre ${Math.max(0,100-r-a)}%</div><div class="t3a-pos"><span style="width:${r}%;background:#de545c"></span><span style="width:${a}%;background:#4c8edb"></span></div></div></header>
   <div class="t3a-stats-table"><table><thead><tr><th>Jugador</th><th>Tiempo</th><th>Goles</th><th>Asist.</th><th>AG</th><th>Ataj.</th><th>Pases</th><th>Prec.</th><th>Pos.</th><th>Dist. (u)</th><th>Nota</th></tr></thead><tbody>${filas||'<tr><td colspan="11">Esperando jugadores…</td></tr>'}</tbody></table></div>
   <div class="t3a-stats-foot"><div><b>Mapa de calor ${j?"· "+escapar(j.nombre):""}</b>${j?'<div class="t3a-calor">'+mapa+'</div>':""}<small>Selecciona un jugador. Más color = más tiempo en la zona.</small></div><div><b>${d.mvp?"MVP · "+escapar(d.mvp.nombre)+" · "+d.mvp.nota.toFixed(1):"Evaluación del partido"}</b><p><small>Goles, asistencias y atajadas se estiman por contacto y trayectoria; los pases representan transiciones detectadas, no intenciones. Distancia en unidades del juego. — = sin dato. ${d.sinAutor?"Goles sin autor: "+d.sinAutor+".":""}</small></p><small>Nota: base 6; goles +1,15; asistencias +0,75; atajadas +0,65; autogoles −0,9; ajuste por pases. El MVP se confirma sólo con ganador.</small></div></div>`;
+}
+// Chat por jugador, se responde sólo cuando el usuario pregunta.
+function pintarGigliotti(cont,d){
+  cont.innerHTML='<div class="t3a-tact-card" data-gigliotti><h3>Gigliotti · Entrenador táctico</h3><small>Asesor táctico local. Pregunta con tus propias palabras o continúa una conversación anterior.</small><p><label>Jugador <select data-gj style="background:#18242a;color:#fff;padding:8px;border-radius:6px"></select></label></p><div data-chat style="min-height:140px;max-height:300px;overflow:auto;white-space:pre-wrap;display:grid;gap:10px"></div><form data-gform style="display:flex;gap:8px;margin-top:12px"><input data-gq maxlength="350" placeholder="¿En qué puedo mejorar?" aria-label="Pregunta a Gigliotti" style="flex:1;min-width:0;padding:10px;background:#18242a;color:white;border:1px solid #53616c;border-radius:6px"><button type="submit">Enviar</button></form><div style="display:flex;flex-wrap:wrap;gap:7px;margin-top:12px"><button data-gask="¿En qué puedo mejorar?">Mi análisis</button><button data-gask="¿Cómo mejorar mis pases?">Pases</button><button data-gask="¿Cómo mejorar mis tiros?">Tiros</button><button data-gask="¿Cómo defender mejor?">Defensa</button><button data-gask="¿Cómo mejorar como arquero?">Arquero</button><button data-gask="¿Cómo mejorar mi posicionamiento?">Posición</button></div></div>';
+  const sel=cont.querySelector("[data-gj]"),chat=cont.querySelector("[data-chat]"),input=cont.querySelector("[data-gq]");let generacion=0,historial=[],ocupado=false;
+  for(const j of d.jugadores||[]){const o=document.createElement("option");o.value=j.id;o.textContent=j.nombre+" · "+j.equipo;sel.appendChild(o);}
+  function mensaje(autor,txt){const b=document.createElement("div");b.style.cssText="padding:10px 13px;border-radius:8px;background:"+(autor==="Gigliotti"?"#19272e":"#41242b");const h=document.createElement("b");h.textContent=autor;const p=document.createElement("div");p.textContent=txt;b.append(h,p);chat.append(b);chat.scrollTop=chat.scrollHeight;while(chat.children.length>24)chat.firstElementChild.remove();}
+  function inicio(){generacion++;historial=[];ocupado=false;input.disabled=false;chat.replaceChildren();mensaje("Gigliotti","Hola, soy Gigliotti. Pregúntame qué mejorar en tu juego; analizaré los datos del partido.");}
+  inicio();sel.onchange=inicio;
+  async function preguntar(q){q=q.trim().slice(0,350);if(!q||!sel.value||ocupado)return;const g=generacion,id=sel.value,h=historial.slice(-8);ocupado=true;input.disabled=true;mensaje("Tú",q);input.value="";try{const r=await pedirCapa("window.__TE?.gigliotti("+JSON.stringify(id)+","+JSON.stringify(q)+","+JSON.stringify(h)+")");if(g===generacion&&chat.isConnected){if(typeof r==="string"){historial.push(q);historial=historial.slice(-8);mensaje("Gigliotti",r);}else mensaje("Gigliotti","No hay estadísticas disponibles.");}}catch{if(g===generacion&&chat.isConnected)mensaje("Gigliotti","No pude consultar el partido.");}finally{if(g===generacion&&chat.isConnected){ocupado=false;input.disabled=false;input.focus();}}}
+  cont.querySelector("[data-gform]").onsubmit=e=>{e.preventDefault();preguntar(input.value);};cont.querySelectorAll("[data-gask]").forEach(b=>b.onclick=()=>preguntar(b.dataset.gask));
+}
+// Vista táctica: mapas e indicadores calculados a partir de muestras reales.
+function pintarAvanzado(cont,d){
+  const a=d.avanzado;
+  if(!a){cont.innerHTML='<p class="t3a-tact-nota">Activa Estadísticas avanzadas en Ajustes para empezar a registrar el análisis táctico.</p>';return;}
+  const equipos=a.equipos,eq=equipoTactico,team=equipos[eq],lista=a.jugadores||[];
+  const n=v=>Number.isFinite(v)?Math.round(v):"—",pct=v=>Number.isFinite(v)?Math.round(v)+"%":"—";
+  const nota='<p class="t3a-tact-nota">Estimaciones locales: los pases y recuperaciones son cambios de contacto; los tiros se identifican por patada y trayectoria, no por intención. '+
+    (a.parcial?'Registro parcial. ':'')+(!a.arcos?'Sin arcos verificables: sólo tiros de goles atribuidos; dirección y progresión pueden no estar disponibles. ':'')+
+    'Las posiciones medias no determinan una formación fija. Las distancias se expresan en unidades del juego.</p>';
+  const cabecera='<header><div><div class="t3a-stats-result"><span style="color:#ff8584">'+n(d.score.rojo)+'</span> – <span style="color:#80b8fa">'+n(d.score.azul)+'</span></div><small>'+tiempoEstadistica(a.tiempo)+' analizados · '+(d.estado==="jugando"?"En juego":"Partido terminado o detenido")+'</small></div></header>';
+  if(pestanaEstadisticas==="avanzado"){
+    const filas=lista.slice().sort((x,y)=>y.goles-x.goles||y.aciertos-x.aciertos||y.recuperaciones-x.recuperaciones).map(x=>{
+      const base=d.jugadores.find(j=>j.id===x.id);
+      return '<tr><td style="color:'+(x.equipo==="rojo"?"#ff8584":"#80b8fa")+'">'+escapar(x.nombre)+'</td><td>'+n(x.tiros)+'</td><td>'+n(x.aPuerta)+'</td><td>'+n(x.goles)+'</td><td>'+n(x.aciertos)+'/'+n(x.pases)+'</td><td>'+pct(x.precision)+'</td><td>'+ (equipos[x.equipo].direccion?n(x.progresivos):"—")+'</td><td>'+n(x.recuperaciones)+'</td><td>'+n(x.perdidas)+'</td><td>'+(Number.isFinite(base?.nota)?base.nota.toFixed(1):'—')+'</td></tr>';
+    }).join("");
+    cont.innerHTML=cabecera+'<div class="t3a-stats-table"><table><thead><tr><th>Jugador</th><th title="Tiros estimados">Tiros</th><th>A puerta</th><th>Goles</th><th>Pases</th><th>Prec.</th><th title="Pases hacia la portería rival, al menos 10% del largo del campo">Prog.</th><th>Recup.</th><th>Pérd.</th><th>Nota</th></tr></thead><tbody>'+(filas||'<tr><td colspan="10">Esperando muestras…</td></tr>')+'</tbody></table></div>'+nota;return;
+  }
+  const comp=(label,fn)=>'<div class="t3a-tact-compare"><b>'+fn(equipos.rojo)+'</b><strong>'+label+'</strong><b>'+fn(equipos.azul)+'</b></div>';
+  const seleccion='<div class="t3a-tact-equipos"><button data-tact-equipo="rojo" aria-pressed="'+(eq==="rojo")+'">Rojo</button><button data-tact-equipo="azul" aria-pressed="'+(eq==="azul")+'">Azul</button><small>Datos del equipo seleccionado</small></div>';
+  const zonas=team.zonas||[],total=team.tiempoZona||0,zona=total?'<div class="t3a-third">'+zonas.map((v,i)=>'<span style="flex:'+Math.max(.01,v)+';background:'+["#596d88","#a7884f","#aa4954"][i]+'">'+(v/total>.10?Math.round(v/total*100)+"%":"")+'</span>').join("")+'</div><div class="t3a-tact-legend"><span>Defensa '+pct(zonas[0]/total*100)+'</span><span>Medio '+pct(zonas[1]/total*100)+'</span><span>Ataque '+pct(zonas[2]/total*100)+'</span></div>':'<p><small>Sin dirección de ataque confirmada o posesión suficiente.</small></p>';
+  const observaciones=[];
+  if(team.pases>=8){if(team.precision<60)observaciones.push("Precisión de pase baja: revisa las pérdidas y la red de conexiones.");else if(team.precision>=80)observaciones.push("Alta precisión de pase en la muestra observada.");}
+  if(a.arcos&&team.tiros>=5&&team.aPuerta/team.tiros<.4)observaciones.push("Pocos tiros proyectados a puerta: revisa los orígenes y la selección de disparo.");
+  if(team.direccion&&total>=12&&zonas[2]/total<.15)observaciones.push("Poca posesión en el tercio de ataque: revisa las progresiones y ocupación.");
+  if(team.perdidas>=6&&team.perdidas>team.recuperaciones*1.5)observaciones.push("Se detectan más pérdidas que recuperaciones.");
+  const diagnostico=observaciones.length?'<ul class="t3a-tact-list">'+observaciones.map(v=>'<li>'+v+'</li>').join("")+'</ul>':'<p><small>Aún no hay una tendencia suficientemente marcada o faltan muestras.</small></p>';
+  const nombres=new Map(lista.filter(j=>j.equipo===eq).map(j=>[j.id,j.nombre]));
+  const red=a.red.filter(x=>x.equipo===eq).slice(0,5);
+  const enlaces=red.map(x=>'<li><span>'+escapar(nombres.get(x.desde)||"?")+' → '+escapar(nombres.get(x.hasta)||"?")+'</span><b>'+n(x.n)+'</b></li>').join("");
+  cont.innerHTML=cabecera+'<div class="t3a-tact-grid"><div class="t3a-tact-card"><h3>Comparativa de equipos</h3><div class="t3a-tact-legend"><span>Rojo</span><span>Azul</span></div>'+
+    comp("Tiros estimados",e=>n(e.tiros))+comp("A puerta",e=>n(e.aPuerta))+comp("Pases completados",e=>n(e.aciertos)+"/"+n(e.pases))+comp("Precisión de pase",e=>pct(e.precision))+comp("Pases progresivos",e=>e.direccion?n(e.progresivos):"—")+comp("Recuperaciones",e=>n(e.recuperaciones))+comp("Pérdidas",e=>n(e.perdidas))+comp("Anchura media",e=>pct(e.ancho))+comp("Profundidad media",e=>pct(e.largo))+'</div>'+
+    '<div class="t3a-tact-card"><h3>Dominio territorial en posesión</h3>'+seleccion+zona+'<h3 style="margin-top:20px">Conexiones más frecuentes</h3><ul class="t3a-tact-list">'+(enlaces||'<li>Sin pases completados registrados.</li>')+'</ul><h3 style="margin-top:16px">Observaciones del equipo</h3>'+diagnostico+'</div></div>'+
+    '<div class="t3a-tact-grid"><div class="t3a-tact-card"><h3>Posiciones medias y red de pases</h3><canvas data-tact="red" width="660" height="306" aria-label="Posiciones medias y conexiones de pase"></canvas><small>Grosor de línea: cantidad de pases completados. Coordenadas del campo original.</small></div>'+
+    '<div class="t3a-tact-card"><h3>Mapa de tiros</h3><canvas data-tact="tiros" width="660" height="306" aria-label="Origen de tiros detectados"></canvas><div class="t3a-tact-legend"><span>● Gol</span><span>○ A puerta</span><span>× Fuera</span><span>Últimos 120</span></div></div>'+
+    '<div class="t3a-tact-card"><h3>Mapa de calor colectivo</h3><canvas data-tact="calor" width="660" height="306" aria-label="Mapa de ocupación del equipo"></canvas><small>Más intensidad = más tiempo acumulado en la zona.</small></div>'+
+    '<div class="t3a-tact-card"><h3>Evolución de la posesión</h3><canvas data-tact="tiempo" width="660" height="306" aria-label="Posesión por intervalos de 15 segundos"></canvas><div class="t3a-tact-legend"><span>Rojo</span><span>Azul</span><span>Gris: libre</span></div><small>Tramos de 15 s observados; marca blanca = gol.</small></div><div class="t3a-tact-card"><h3>Mapa de calor del balón</h3><canvas data-tact="balon" width="660" height="306" aria-label="Zonas más frecuentes del balón"></canvas><small>Tiempo observado del balón en cada zona, sin depender del dueño.</small></div></div>'+nota;
+  for(const canvas of cont.querySelectorAll("[data-tact]"))dibujarTactica(canvas,a,eq,canvas.dataset.tact);
+}
+function dibujarTactica(canvas,a,eq,tipo){
+  const c=canvas.getContext("2d"),w=canvas.width,h=canvas.height,p=19;
+  const color=eq==="rojo"?"#ff757b":"#73b0ff",X=v=>p+(v+1)*.5*(w-2*p),Y=v=>p+(v+1)*.5*(h-2*p);
+  c.fillStyle="#18242a";c.fillRect(0,0,w,h);
+  if(tipo==="tiempo"){
+    const datos=a.momentos.slice(-60),n=datos.length;if(!n){c.fillStyle="#b9c5cb";c.fillText("Esperando datos",p,h/2);return;}
+    const ancho=(w-2*p)/n;
+    datos.forEach((v,i)=>{const total=v.rojo+v.azul+v.libre;if(!total)return;let y=h-p;for(const [k,col] of [["rojo","#db5965"],["azul","#538fde"],["libre","#596574"]]){const alto=v[k]/total*(h-2*p-15);c.fillStyle=col;c.fillRect(p+i*ancho,y-alto,Math.max(1,ancho-2),alto);y-=alto;}if(v.golesRojo||v.golesAzul){c.fillStyle="#fff4d9";c.fillRect(p+i*ancho,h-p-(h-2*p-15)-4,Math.max(1,ancho-2),3);}});
+    c.font="13px system-ui";c.fillStyle="#bfc9cc";c.fillText(tiempoEstadistica(datos[0].i*15),p,h-3);c.textAlign="right";c.fillText(tiempoEstadistica(a.tiempo),w-p,h-3);return;
+  }
+  c.fillStyle="#224337";c.fillRect(p,p,w-2*p,h-2*p);
+  if(!a.geometria){c.fillStyle="#efeee5";c.font="16px system-ui";c.textAlign="center";c.fillText("Geometría no disponible",w/2,h/2);return;}
+  if(tipo==="calor"||tipo==="balon"){const datos=tipo==="balon"?a.balon:a.equipos[eq].calor,max=Math.max(.001,...datos);datos.forEach((v,i)=>{const k=v/max;if(!k)return;c.fillStyle="rgba(251,"+Math.round(210-140*k)+",48,"+(.15+.79*k)+")";c.fillRect(p+(i%12)*(w-2*p)/12,p+Math.floor(i/12)*(h-2*p)/6,(w-2*p)/12,(h-2*p)/6);});}
+  c.strokeStyle="#e5efdfb0";c.lineWidth=2;c.strokeRect(p,p,w-2*p,h-2*p);c.beginPath();c.moveTo(w/2,p);c.lineTo(w/2,h-p);c.stroke();c.beginPath();c.arc(w/2,h/2,(h-2*p)*.20,0,Math.PI*2);c.stroke();
+  if(tipo==="tiros"){if(!a.tiros.some(t=>t.equipo===eq&&Number.isFinite(t.x)&&Number.isFinite(t.y))){c.fillStyle="#e5efdf";c.textAlign="center";c.font="15px system-ui";c.fillText("Sin origen de tiro registrado",w/2,h/2);return;}for(const t of a.tiros){if(t.equipo!==eq||!Number.isFinite(t.x)||!Number.isFinite(t.y))continue;const x=X(t.x),y=Y(t.y);c.strokeStyle=t.gol?"#ffe4a0":color;c.fillStyle="#ffe4a0";c.lineWidth=2.5;c.beginPath();if(t.aPuerta||t.gol){c.arc(x,y,t.gol?6:4.5,0,Math.PI*2);if(t.gol)c.fill();else c.stroke();}else{c.moveTo(x-4,y-4);c.lineTo(x+4,y+4);c.moveTo(x+4,y-4);c.lineTo(x-4,y+4);c.stroke();}}return;}
+  if(tipo!=="red")return;
+  const js=a.jugadores.filter(j=>j.equipo===eq&&Number.isFinite(j.x)&&Number.isFinite(j.y)),porId=new Map(js.map(j=>[j.id,j])),red=a.red.filter(r=>r.equipo===eq).slice(0,18);
+  for(const r of red){const i=porId.get(r.desde),j=porId.get(r.hasta);if(!i||!j)continue;c.strokeStyle=color;c.globalAlpha=.52;c.lineWidth=Math.min(7,1.4+Math.sqrt(r.n));c.beginPath();c.moveTo(X(i.x),Y(i.y));c.lineTo(X(j.x),Y(j.y));c.stroke();}
+  c.globalAlpha=1;c.font="bold 12px system-ui";c.textAlign="center";c.textBaseline="middle";
+  for(const j of js){const x=X(j.x),y=Y(j.y);c.fillStyle=color;c.beginPath();c.arc(x,y,7,0,Math.PI*2);c.fill();c.strokeStyle="#14202b";c.lineWidth=2;c.stroke();c.fillStyle="#fff";c.strokeStyle="#18242a";c.lineWidth=3;c.strokeText(j.nombre.slice(0,13),x,y+16);c.fillText(j.nombre.slice(0,13),x,y+16);}
 }
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&panelEstadisticas){e.stopImmediatePropagation();e.preventDefault();cerrarEstadisticas();}},true);
 function cerrarMvp(){if(mvpTimer)clearTimeout(mvpTimer);mvpTimer=null;mvpCaja?.remove();mvpCaja=null;}
@@ -1988,6 +2064,12 @@ const ICONOS_BARRA = {
   ajustes: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>',
 };
 function barraSala() {
+  const cabecera=document.querySelector(".room-view .header-btns");
+  if(cabecera){
+    let informe=cabecera.querySelector("[data-t3a-informe]");
+    if(!informe){informe=document.createElement("button");informe.type="button";informe.dataset.t3aInforme="1";informe.textContent="Análisis";informe.title="Estadísticas y análisis del último partido";informe.onclick=abrirEstadisticas;cabecera.appendChild(informe);}
+    informe.hidden=ajustes.estadisticas===false;informe.style.display=informe.hidden?"none":"";
+  }
   const juego = document.querySelector(".game-view");
   let barra = document.querySelector(".rv-barra-sala");
   if (!juego) { if (barra) barra.hidden = true; return; }
@@ -2096,7 +2178,7 @@ function revisar() {
   try { misMapasEnHaxball(); } catch { /* la ventana de elegir estadio queda como viene */ }
   try { mejorarHerramientas(); revisarSalir(); barraSala(); } catch { /* quedan los de Haxball */ }
   try { if (document.querySelector(".game-view, .roomlist-view")) pedirFotos(); } catch { /* sin fotos */ }
-  try { if(!document.querySelector(".game-view")||ajustes.estadisticas===false)cerrarEstadisticas();if(!document.querySelector(".game-view,.room-view")||ajustes.estadisticas===false||ajustes.mvpPartido===false)cerrarMvp(); }catch{}
+  try { if(!document.querySelector(".game-view,.room-view")||ajustes.estadisticas===false)cerrarEstadisticas();if(!document.querySelector(".game-view,.room-view")||ajustes.estadisticas===false||ajustes.mvpPartido===false)cerrarMvp(); }catch{}
   try { if((REPE.jugando||REPE.espera)&&(!document.querySelector(".game-view")||ajustes.repeticionGol===false))cancelarRepeticion(); }catch{}
   try { avisarCancha(); } catch { /* la barra queda como está */ }
 }

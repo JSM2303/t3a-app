@@ -7,6 +7,7 @@ const ES_JUEGO = /^https:\/\/(www\.|html5\.)?haxball\.com\/[^?#]*\/game-min\.js(
 
 // [nombre, qué hace (para Ajustes), función que recibe el texto y devuelve el texto cambiado o null si no encontró el patrón]
 const { tiempoCine,encuadreCine,muestraCine,puntoCine,resolucionReplay }=require("./repeticion");
+const { gigliotti } = require("./gigliotti");
 const { crearEstadisticas, estadisticasSala } = require("./estadisticas");
 const { reconocerVictoria }=require("./victoria");
 const { presentacionSala } = require("./presentacion");
@@ -124,7 +125,7 @@ const PARCHES = [
     if(vt)N.tiempo=vt[1];  // para el marcador de los clips
     const exp = js.match(/([\w$]+)\(\)\{return JSON\.stringify\(this\.([\w$]+)\(\)\)\}\2\(\)\{if\(!this\.[\w$]+\)throw/);
     if (exp) N.exportar = exp[1];  // para guardar el mapa de la sala
-    return `(${presentacionSala})(${JSON.stringify(N)},(${reconocerVictoria}));(${estadisticasSala})(${JSON.stringify(N)},(${crearEstadisticas}));(${capaSala})(${JSON.stringify(N)},${JSON.stringify(CAPA_BASE)},(${crearPlanificador}),(${crearPlanificadorFluido}),(${crearGuardianLatencia}),(${resumirRuta}),(${tiempoCine}),(${encuadreCine}),(${muestraCine}),(${puntoCine}),(${resolucionReplay}),(${encuadrePanoramico}));(${estadioSala})(${JSON.stringify(N)},${JSON.stringify(ESTADIO_BASE)});\n${js}`;
+    return `(${presentacionSala})(${JSON.stringify(N)},(${reconocerVictoria}));(${estadisticasSala})(${JSON.stringify(N)},(${crearEstadisticas}),(${gigliotti}));(${capaSala})(${JSON.stringify(N)},${JSON.stringify(CAPA_BASE)},(${crearPlanificador}),(${crearPlanificadorFluido}),(${crearGuardianLatencia}),(${resumirRuta}),(${tiempoCine}),(${encuadreCine}),(${muestraCine}),(${puntoCine}),(${resolucionReplay}),(${encuadrePanoramico}));(${estadioSala})(${JSON.stringify(N)},${JSON.stringify(ESTADIO_BASE)});\n${js}`;
   }],
 ];
 

@@ -7,7 +7,7 @@ const contacto=(id,t)=>({id,autor:jugadores[id-1].nombre,equipo:jugadores[id-1].
 const gol=(id,propio=false)=>({id,autor:jugadores[id-1].nombre,equipoAutor:jugadores[id-1].equipo,propio});
 const muestra=(t,reloj,b={x:0,y:0})=>e.muestra({t,reloj,jugadores:jugadores.map(j=>({...j})),b});
 e.iniciar(meta,s(0,0));muestra(0,0);e.toque(contacto(2,20));jugadores[0].x=-75;muestra(100,.1);
-e.toque(contacto(1,120));e.toque(contacto(1,150));muestra(200,.2);e.gol(s(1,0),'rojo',gol(1),210);e.gol(s(1,0),'rojo',gol(1),211);
+e.toque(contacto(1,120));e.toque(contacto(1,150));muestra(200,.2);assert.equal(e.gol(s(1,0),'rojo',gol(1),210).asistente,'Compañero');assert.equal(e.gol(s(1,0),'rojo',gol(1),211),undefined);
 muestra(300,.3);e.toque(contacto(1,320));muestra(400,.4);e.gol(s(2,0),'rojo',gol(1),420);
 e.gol(s(3,0),'rojo',gol(3,true),450);e.gol(s(3,1),'azul',null,480);
 let r=e.resumen(),j=r.jugadores.find(x=>x.id===1),c=r.jugadores.find(x=>x.id===2);

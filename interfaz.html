@@ -404,6 +404,7 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
 </style>
 <link rel="stylesheet" href="inicio.css">
 <link rel="stylesheet" href="pantallas.css">
+<link rel="stylesheet" href="replays.css">
 <style>.opcion:has(#kitDaltonico){display:none!important}</style>
 <style>#paginaClub{display:none!important}</style>
 </head>
@@ -415,6 +416,7 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5l3.6 2.6-1.4 4.2H9.8L8.4 10.1z"/><path d="M12 3v4.5M20.5 9.5l-4.9.6M17.3 19.3l-3.1-5M6.7 19.3l3.1-5M3.5 9.5l4.9.6"/></svg><span class="txt">Jugar</span></button>
   <button class="nav" data-panel="perfiles" title="Perfiles" aria-label="Perfiles">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20a7.5 7.5 0 0115 0"/></svg><span class="txt">Perfiles</span></button>
+  <button class="nav" id="navReplays" title="Repeticiones" aria-label="Repeticiones"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 3 7M3 4v7h7"/><path d="m10 8 6 4-6 4z"/></svg><span class="txt">Replays</span></button>
   <button class="nav" id="navClips" title="Clips" aria-label="Clips">
     <svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg><span class="txt">Clips</span></button>
   <button class="nav" data-panel="sala" title="Crear sala" aria-label="Crear sala">
@@ -453,6 +455,49 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
     <button class="sonido-ini" id="sonidoIni" aria-pressed="true" title="Sonidos del menú" aria-label="Sonidos del menú"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16.5 9a4 4 0 010 6M19 6.5a7.5 7.5 0 010 11"/></svg></button>
     <span class="espacio-ini"></span>
   </div>
+</section>
+
+<section id="replays" hidden aria-label="Biblioteca de replays">
+ <div class="rec-head"><div><h1>Repeticiones</h1><small>Grabaciones locales · T3A</small></div><div class="rec-actions"><button id="recRefresh">Actualizar</button><button id="recFolder">Cambiar carpeta</button><button id="recFile">Abrir archivo</button><button id="recClose">Volver ×</button></div></div>
+ <div id="recStatus" role="status"></div>
+ <div class="rec-grid" id="recLibrary">
+  <div class="rec-panel"><h2>Mis grabaciones</h2><p class="rec-folder" id="recPaths"></p><input class="rec-search" id="recSearch" placeholder="Buscar grabación…" aria-label="Buscar grabación"><div id="recList"></div></div>
+  <div class="rec-panel"><h2 id="recTitle">Selecciona una grabación</h2><div id="recDetail" hidden><div class="rec-preview"><canvas id="recPreview" width="960" height="452" aria-label="Vista previa del mapa"></canvas></div><div class="rec-controls"><small id="recMeta"></small><span style="flex:1"></span><button class="rec-primary" id="recPlay">▶ Ver replay</button></div><div id="recReport"></div></div></div>
+ </div>
+ <div id="recPlayer" class="rec-player" hidden aria-label="Reproductor de partidos">
+  <canvas id="recCanvas" width="1440" height="680" aria-label="Reproducción de la cancha"></canvas>
+  <header class="rec-match-hud">
+   <div class="rec-match-brand"><img src="recursos/logo.png" alt="T3A"><span id="recMatchName"></span></div>
+   <div id="recLiveScore" class="rec-live-score" aria-label="Marcador del partido"><span class="rec-live-team red"><i></i><b id="recLiveRed">0</b></span><time id="recLiveClock">0:00</time><span class="rec-live-team blue"><b id="recLiveBlue">0</b><i></i></span></div>
+   <div class="rec-match-utilities"><select id="recCamera" aria-label="Cambiar cámara" title="Cámaras: teclas 0–9"><option value="0">0 · Restringida</option><option value="1" selected>1 · Normal</option><option value="2">2 · 1,25×</option><option value="3">3 · 1,5×</option><option value="4">4 · 1,75×</option><option value="5">5 · 2×</option><option value="6">6 · 2,25×</option><option value="7">7 · 2,5×</option><option value="8">8 · 2,75×</option><option value="9">9 · Panorámica</option></select><button id="recZoomOut" title="Alejar" aria-label="Alejar cámara">−</button><button id="recZoomFit" title="Ajustar cancha completa" aria-label="Ajustar cancha completa">100%</button><button id="recZoomIn" title="Acercar" aria-label="Acercar cámara">+</button></div>
+  </header>
+  <div class="rec-match-state" id="recMatchState" hidden></div>
+  <footer class="rec-match-controls">
+   <div class="rec-timeline">
+    <div id="recGoalMarks" class="rec-goal-marks" aria-label="Goles de la repetición"></div>
+    <input type="range" min="0" max="1" step="100" value="0" id="recSeek" aria-label="Tiempo de repetición">
+   </div>
+   <div class="rec-transport">
+    <button id="recToggle" title="Reproducir o pausar (Espacio)" aria-label="Pausar" class="rec-transport-play">Ⅱ</button>
+    <button id="recPrev" title="Gol anterior" aria-label="Gol anterior">|‹</button>
+    <button id="recNext" title="Gol siguiente" aria-label="Gol siguiente">›|</button>
+    <time id="recTime">0:00 / 0:00</time>
+    <div class="rec-transport-spacer"></div>
+    <label class="rec-speed-label">Velocidad <select id="recSpeed" aria-label="Velocidad"><option value=".25">0,25×</option><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+    <button id="recOpenSummary" aria-expanded="false" aria-controls="recOverlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h11"/></svg><span>Resumen</span></button>
+    <button id="recBack" class="rec-exit">Salir</button>
+   </div>
+  </footer>
+  <div class="rec-overlay" id="recOverlay" hidden>
+   <section class="rec-overlay-card" role="dialog" aria-modal="true" aria-labelledby="recOverlayTitle" tabindex="-1">
+    <header class="rec-overlay-head"><div><h2 id="recOverlayTitle">Resumen del partido</h2><small id="recOverlayMeta"></small></div><button id="recCloseSummary" aria-label="Cerrar resumen">×</button></header>
+    <div id="recOverlayScore" class="rec-overlay-score"></div>
+    <div class="rec-overlay-tabs" role="group" aria-label="Datos del resumen"><button data-rec-tab="goals" aria-pressed="true">Goles</button><button data-rec-tab="stats" aria-pressed="false">Estadísticas</button><button data-rec-tab="coach" aria-pressed="false">Gigliotti</button></div>
+    <div id="recOverlayBody" class="rec-overlay-body"></div>
+    <p class="rec-overlay-note">Marcador y eventos detectados en la grabación. Atribuciones y valoración local estimadas.</p>
+   </section>
+  </div>
+ </div>
 </section>
 
 <div class="visor" id="visor" hidden>
@@ -777,6 +822,7 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
           <span class="switch"><input type="checkbox" id="optRepeLenta"><span></span></span></label>
         <label class="opcion"><span class="txt"><b>Estadísticas del partido</b><small>Registro local de goles, pases, posesión y mapa de calor. Disponible en la barra de sala.</small></span>
           <span class="switch"><input type="checkbox" id="optEstadisticas"><span></span></span></label>
+        <label class="opcion"><span class="txt"><b>Estadísticas avanzadas y análisis táctico</b><small>Posiciones medias, red de pases, tiros y evolución de posesión. Apaga el análisis adicional si prefieres la carga mínima.</small></span><span class="switch"><input type="checkbox" id="optStatsAvanzadas"><span></span></span></label>
         <label class="opcion"><span class="txt"><b>MVP del partido</b><small>Tarjeta del jugador destacado al terminar un partido con ganador. Requiere estadísticas.</small></span>
           <span class="switch"><input type="checkbox" id="optMvp"><span></span></span></label>
         <label class="opcion"><span class="txt"><b>Cámara 9 panorámica</b><small>9: estadio completo. 1: cámara normal. Ctrl + / Ctrl −: ajustar zoom sin cambiar la interfaz.</small></span>
@@ -1140,6 +1186,7 @@ $("buscarSala").oninput = (e) => { filtroSalas.texto = e.target.value; pintarSal
 $("actualizarSalas").onclick = () => cargarSalas(true);
 
 function abrir(nombre, lado) {
+  if (!$("replays").hidden) cerrarReplays();
   if (!$("visor").hidden) cerrarVisor(); // si no, el visor de clips tapaba el panel que abrías
   if (nombre === "jugar") { cargarSalas(false); }
   if (abierta === nombre) return cerrar();
@@ -1191,7 +1238,7 @@ function cerrar() {
 }
 document.querySelectorAll(".nav[data-panel]").forEach((b) => (b.onclick = () => abrir(b.dataset.panel, ladoDe(b))));
 $("cerrar").onclick = cerrar;
-$("navEntrenar").onclick = () => { if (abierta) cerrar(); river.entrenar(); };  // partido contra la IA, en su propia ventana
+$("navEntrenar").onclick = () => { if (!$("replays").hidden) cerrarReplays(); if (abierta) cerrar(); river.entrenar(); };  // partido contra la IA, en su propia ventana
 $("fondoPanel").addEventListener("mousedown", cerrar);  // tocar afuera del panel lo cierra (y vuelve a la cancha)
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && abierta === "ajustes" && $("buscarAj").value) { e.preventDefault(); return limpiarBusqueda(); }  // primero borra la búsqueda
@@ -1422,7 +1469,7 @@ function pintarAjustes() {
   $("optPanorama").checked=aj.camaraPanoramica!==false; $("optModoCompetitivo").checked=$("compModo").checked=aj.modoCompetitivo===true;
   $("optRepeCine").checked=aj.repeticionCine!==false;$("optRepeLenta").checked=aj.repeticionLenta!==false;$("optCompetitivo").checked=aj.perfilCompetitivo!==false;
   $("optRepeCine").disabled=aj.repeticionGol===false;$("optRepeLenta").disabled=aj.repeticionGol===false||aj.repeticionCine===false;$("optCompetitivo").disabled=aj.estadisticas===false;
-  $("optEstadisticas").checked = aj.estadisticas !== false; $("optMvp").checked = aj.mvpPartido !== false;
+  $("optEstadisticas").checked = aj.estadisticas !== false; $("optStatsAvanzadas").checked=aj.estadisticasAvanzadas!==false; $("optMvp").checked = aj.mvpPartido !== false;
   $("optVictoria").checked = aj.festejoVictoria !== false;
   $("optPirotecnia").checked = aj.pirotecnia !== false; $("optPirotecnia").disabled = !aj.festejoGol && aj.festejoVictoria === false;
   if (document.activeElement !== $("optNick")) $("optNick").value = aj.nickManual || "";
@@ -1510,6 +1557,7 @@ $("optCompetitivo").onchange=e=>guardar({perfilCompetitivo:e.target.checked});
 $("optPanorama").onchange=e=>guardar({camaraPanoramica:e.target.checked});
 $("optModoCompetitivo").onchange=$("compModo").onchange=e=>guardar({modoCompetitivo:e.target.checked});
 $("optEstadisticas").onchange = e => guardar({estadisticas:e.target.checked});
+$("optStatsAvanzadas").onchange=e=>guardar({estadisticasAvanzadas:e.target.checked});
 $("optMvp").onchange = e => guardar({mvpPartido:e.target.checked});
 $("optVictoria").onchange = (e) => guardar({ festejoVictoria: e.target.checked });
 $("optFestejo").onchange = (e) => guardar({ festejoGol: e.target.checked });
@@ -1776,6 +1824,7 @@ async function pintarVisor() {
   });
 }
 function abrirVisor() {
+  if (!$("replays").hidden) cerrarReplays();
   if (abierta) cerrar();
   $("visor").hidden = false;
   river.visor(true);
@@ -2421,6 +2470,12 @@ $("cargarFuente").onclick = async () => {
 };
 river.ajustes().then(aplicarFuentes).catch(() => aplicarFuentes({}));
 </script>
+<script src="replay-motor.js"></script>
+<script src="vendor/dibujador-haxball.js"></script>
+<script src="presentacion.js"></script>
+<script src="estadio.js"></script>
+<script src="replay-visual.js"></script>
+<script src="replays-ui.js"></script>
 <script src="inicio.js"></script>
 <script>// Monitor explícito: no se consulta hardware ni red si el usuario no lo abre.
 function pararMonitorT3A(){
