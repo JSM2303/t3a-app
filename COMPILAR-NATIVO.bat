@@ -10,6 +10,8 @@ node pruebas/native-present.cjs || exit /b 1
 node pruebas/fps-fluido.cjs || exit /b 1
 node pruebas/cache-estadio.cjs || exit /b 1
 node pruebas/cache-cancha.cjs || exit /b 1
+node pruebas/dinamicos.cjs || exit /b 1
+node pruebas/latencia.cjs || exit /b 1
 node pruebas/superficies.cjs || exit /b 1
 node pruebas/red-3d.cjs || exit /b 1
 node pruebas/ambiente.cjs || exit /b 1

@@ -5,7 +5,7 @@ function presentacionSala(N,reconocerVictoria) {
   if (window.__TP) return;
   let aj = {}, estadio = null, medidas = null, principal = null, marcador = null, partida = null, victoria = false, gol = -Infinity, equipoGol = null, impactoY = null;
   let ultimoDibujo = null, ultimoPartido=-Infinity, edadReplay=null, ladoImpacto=0, fuerzaImpacto=1, muestraBola=null, velocidadBola=0;
-  let desactivada = false, texturaSombra = null, texturaRelieve = null;
+  let desactivada = false, texturaSombra = null, texturaRelieve = null, texturaRelieveEspejo = null;
   const texto = new WeakMap();
   const originalTexto = CanvasRenderingContext2D.prototype.fillText, originalImagen = CanvasRenderingContext2D.prototype.drawImage;
   function tipoTexto(valor) {
@@ -685,22 +685,37 @@ function presentacionSala(N,reconocerVictoria) {
     if(!capaPisadas){
       const k=Math.min(1,900/(2*Math.max(X,Y))), buffers=[document.createElement("canvas"),document.createElement("canvas")];
       for(const l of buffers){l.width=Math.ceil(2*X*k);l.height=Math.ceil(2*Y*k);}
-      capaPisadas={buffers,indice:0,imagen:null};
+      capaPisadas={buffers,indice:0,imagen:null,recorte:null};
     }
     if(t-ultimaCapa>=85||!capaPisadas.imagen){
       ultimaCapa=t;const a=capaPisadas,l=a.buffers[a.indice=1-a.indice],g=l.getContext("2d");
       g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,l.width,l.height);
       g.setTransform(l.width/(2*X),0,0,l.height/(2*Y),l.width/2,l.height/2);
       g.fillStyle="#151d19";
+      let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
       for(const h of marcas){
         const f=1-(t-h.t)/VIDA_PISADA;if(f<=0)continue;
+        // El radio conservador contiene ambas elipses en cualquier rotación.
+        const r=h.r*.5;
+        x0=Math.min(x0,h.x-r);x1=Math.max(x1,h.x+r);
+        y0=Math.min(y0,h.y-r);y1=Math.max(y1,h.y+r);
         g.save();g.translate(h.x,h.y);g.rotate(h.ang);g.globalAlpha=.50*f*f;
         g.beginPath();g.ellipse(h.r*.09,0,h.r*.23,h.r*.12,0,0,Math.PI*2);g.ellipse(-h.r*.19,0,h.r*.09,h.r*.095,0,0,Math.PI*2);g.fill();
         g.restore();
       }
       a.imagen=l;
+      // Mantener el mismo raster y escala; recortar sólo píxeles transparentes,
+      // con margen para el antialias y el filtro de la textura.
+      const sx=l.width/(2*X),sy=l.height/(2*Y);
+      const ix=Math.max(0,Math.floor((x0+X)*sx)-3),iy=Math.max(0,Math.floor((y0+Y)*sy)-3);
+      const fx=Math.min(l.width,Math.ceil((x1+X)*sx)+3),fy=Math.min(l.height,Math.ceil((y1+Y)*sy)+3);
+      a.recorte=fx>ix&&fy>iy?{ix,iy,w:fx-ix,h:fy-iy}:null;
     }
-    c.drawImage(capaPisadas.imagen,-X,-Y,2*X,2*Y);
+    const a=capaPisadas,b=a.recorte;if(!b)return;
+    const sx=2*X/a.imagen.width,sy=2*Y/a.imagen.height;
+    const x=b.ix*sx-X,y=b.iy*sy-Y,w=b.w*sx,h=b.h*sy;
+    if(!visible(c,x+w*.5,y+h*.5,Math.max(w,h)*.5))return;
+    c.drawImage(a.imagen,b.ix,b.iy,b.w,b.h,x,y,w,h);
   }
   // Una textura pequeña reutilizada: sombras suaves sin filtros sobre el piso.
   function sombra(c,x,y,r,intensidad=1) {
@@ -749,8 +764,18 @@ function presentacionSala(N,reconocerVictoria) {
       q.lineWidth=2.8;q.strokeStyle="rgba(3,7,12,.39)";q.beginPath();q.arc(m,m,43,Math.PI*.02,Math.PI*.90);q.stroke();
       q.restore(); texturaRelieve=l;
     }
-    if((matrizVista||c.getTransform()).a>=0){const alfa=c.globalAlpha;if(intensidad!==1)c.globalAlpha=alfa*intensidad;c.drawImage(texturaRelieve,x-r,y-r,r*2,r*2);if(intensidad!==1)c.globalAlpha=alfa;}
-    else {c.save();c.globalAlpha*=intensidad;c.translate(x,y);c.scale(-1,1);c.drawImage(texturaRelieve,-r,-r,r*2,r*2);c.restore();}
+    let textura=texturaRelieve;
+    if((matrizVista||c.getTransform()).a<0){
+      if(!texturaRelieveEspejo){
+        const l=document.createElement("canvas");l.width=l.height=96;
+        const q=l.getContext("2d");q.translate(96,0);q.scale(-1,1);q.drawImage(texturaRelieve,0,0);
+        texturaRelieveEspejo=l;
+      }
+      textura=texturaRelieveEspejo;
+    }
+    const alfa=c.globalAlpha;
+    if(intensidad!==1)c.globalAlpha=alfa*intensidad;
+    try{c.drawImage(textura,x-r,y-r,r*2,r*2);}finally{if(intensidad!==1)c.globalAlpha=alfa;}
   }
   function arriba(c,s,dibujador) {
     matrizVista=c.getTransform();ultimoDibujo={ c, s, dibujador, transform:matrizVista, t:performance.now() };

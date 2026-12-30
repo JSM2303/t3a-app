@@ -66,6 +66,7 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
   const pendientes=new Map(), canal=new env.MessageChannel();
   let id=-1000000000,raf=null,extra=null,epoca=0,ultimo=null,periodo=16.67,muestras=[],lentos=[],
       coste=.6,pico=.6,estable=0,frioHasta=0,fallos=0,nativos=0,extras=0,intermedios=0,ancla=0,mensaje=false,ultimaEntrada=-Infinity,cedidos=0,mediciones=0;
+  const entradas=[];let ultimaTarde=-Infinity,proteccionesEntrada=0;
   const ahora=()=>env.performance.now();
   function cancelarExtra(){epoca++;mensaje=false;if(extra!==null){env.clearTimeout(extra);extra=null;}}
   function enfriar(ms=450){cancelarExtra();estable=0;frioHasta=Math.max(frioHasta,ahora()+ms);}
@@ -105,8 +106,18 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
     if(puedeEsperar&&(intermedios===0||coste<periodo*.24&&pico<periodo*.33))
       extra=env.setTimeout(()=>{extra=null;if(epoca===token)enviarExtra();},Math.max(1,espera));
   }
-  function entrada(){
-    ultimaEntrada=ahora();
+  function entrada(demora,proteger=true){
+    const t=ahora();
+    if(Number.isFinite(demora)&&demora>=0&&demora<=10000){
+      entradas.push({t,demora});if(entradas.length>64)entradas.shift();
+      if(proteger&&demora>12){proteccionesEntrada++;ultimaTarde=-Infinity;enfriar(650);return;}
+      if(demora>=6){
+        if(proteger&&t-ultimaTarde<=500){proteccionesEntrada++;ultimaTarde=-Infinity;enfriar(150);return;}
+        ultimaTarde=t;
+      }
+      if(demora>=5)return;
+    }
+    ultimaEntrada=t;
     if(!hayMargen())return;
     if(extra!==null){env.clearTimeout(extra);extra=null;}
     pedirExtra(true);
@@ -148,11 +159,16 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
     // Si el cuadro principal fue demasiado caro no entra otro, pero probamos de nuevo en el siguiente.
     pedirExtra(ahora()-ultimaEntrada<periodo*.5);
   }
+  function estadoEntrada(){
+    const t=ahora(),v=entradas.filter(e=>t-e.t<=10000).map(e=>e.demora).sort((a,b)=>a-b);
+    const redondear=n=>Math.round(n*10)/10;
+    return {n:v.length,p95:v.length?redondear(v[Math.ceil(v.length*.95)-1]):null,max:v.length?redondear(v.at(-1)):null,protecciones:proteccionesEntrada};
+  }
   return {
     pedir(fn){const k=--id;pendientes.set(k,fn);agendar();return k;},
     cancelar(k){pendientes.delete(k);if(!pendientes.size){if(raf!==null){env.cancelAnimationFrame(raf);raf=null;}cancelarExtra();}},
-    actualizar(){cancelarExtra();ultimo=null;muestras=[];lentos=[];periodo=16.67;coste=pico=.6;estable=0;frioHasta=0;fallos=0;agendar();},
-    enfriar,entrada,
+    actualizar(){cancelarExtra();ultimo=null;muestras=[];lentos=[];periodo=16.67;coste=pico=.6;estable=0;frioHasta=0;fallos=0;entradas.length=0;ultimaTarde=-Infinity;proteccionesEntrada=0;agendar();},
+    enfriar,entrada,estadoEntrada,
     acelerando:()=>activo()&&ahora()>=frioHasta,
     estado:()=>({hz:Math.round(1000/periodo),coste,pico,nativos,extras,cedidos,acelerado:activo()&&ahora()>=frioHasta,frio:ahora()<frioHasta,pendientes:pendientes.size})
   };
@@ -337,8 +353,9 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     if (aj.estela) {
       const u = rastro[rastro.length - 1];
       if (u && Math.hypot(u.x - p.x, u.y - p.y) > 120) rastro = [];  // saque: la pelota volvió al medio
-      rastro.push({ x: p.x, y: p.y, t: performance.now() });
-      while (rastro.length > 90 || (rastro.length && rastro[0].t < performance.now() - 450)) rastro.shift();
+      const t=performance.now();
+      rastro.push({ x: p.x, y: p.y, t });
+      while (rastro.length > 90 || (rastro.length && rastro[0].t < t - 450)) rastro.shift();
     } else if (rastro.length) rastro = [];
   });
 
@@ -408,6 +425,8 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
       c.lineCap = "butt";
       c.strokeStyle = toque && aj.toque !== "no" ? toque.color : color(pelota[N.color]);
       for (let i = 1; i < largo; i++) {
+        // Con lineCap butt, los segmentos de longitud cero no aportan píxeles.
+        if(rastro[i-1].x===rastro[i].x&&rastro[i-1].y===rastro[i].y)continue;
         c.globalAlpha = 0.5 * (i / largo) ** 2;
         c.lineWidth = Math.max(1, 2 * r * (i / largo));
         c.beginPath(); c.moveTo(rastro[i - 1].x, rastro[i - 1].y); c.lineTo(rastro[i].x, rastro[i].y); c.stroke();
@@ -496,12 +515,13 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
       }
       antesPelota={x:p.x,y:p.y};
     }
-    c.save(); c.translate(p.x,p.y);
-    if(modoEsfera()&&esfera){
+    c.save();
+    const es3d=modoEsfera()&&esfera;
+    if(es3d){
       const n=esfera.length,i=Math.floor(((roll%1+1)%1)*n)%n;
-      c.drawImage(esfera[i],-r,-r,2*r,2*r);
-    }else{c.rotate(giro);c.drawImage(dibujoPelota,-r,-r,2*r,2*r);}
-    c.strokeStyle="#000";c.lineWidth=aj.borde;c.beginPath();c.arc(0,0,r,0,7);c.stroke();c.restore();
+      c.drawImage(esfera[i],p.x-r,p.y-r,2*r,2*r);
+    }else{c.translate(p.x,p.y);c.rotate(giro);c.drawImage(dibujoPelota,-r,-r,2*r,2*r);}
+    c.strokeStyle="#000";c.lineWidth=aj.borde;c.beginPath();c.arc(es3d?p.x:0,es3d?p.y:0,r,0,7);c.stroke();c.restore();
   }
 
   // arriba de todo: el aro del último toque, el cartel y el minimapa
@@ -895,7 +915,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     if(!activo){histFPS.length=histPing.length=0;}
     const ping=resumirMuestras(histPing);
     const variacion=histPing.length>1?Math.round(histPing.slice(1).reduce((s,v,i)=>s+Math.abs(v-histPing[i]),0)/(histPing.length-1)*10)/10:null;
-    return {fps:resumirMuestras(histFPS),ping,variacion,dibujo:document.documentElement.dataset.t3aDibujo||null,local:guardia.estado(),cacheEstadio:window.__RE?.cacheEstado?.()||null,cacheCancha:window.__TP?.cacheEstado?.()||null,tiempoP95:dibujoP95,red:await red()};
+    return {fps:resumirMuestras(histFPS),ping,variacion,dibujo:document.documentElement.dataset.t3aDibujo||null,local:guardia.estado(),entrada:activo?fluido.estadoEntrada():null,cacheEstadio:window.__RE?.cacheEstado?.()||null,cacheCancha:window.__TP?.cacheEstado?.()||null,tiempoP95:dibujoP95,red:await red()};
   }
   function contarFPSReal(c){
     if(!c.canvas?.isConnected||document.hidden)return;
@@ -939,7 +959,11 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   function observarEntrada(e){
     if(!aj.fps||frenado||e.repeat||!e.isTrusted)return;
     const demora=performance.now()-e.timeStamp;if(demora<0||demora>10000)return;
-    if(modoFluido()){if(demora>12)fluido.enfriar(650);else if(demora<5)fluido.entrada();return;}
+    if(modoFluido()){
+      if(sala&&!document.hidden)fluido.entrada(demora,aj.protegerLatencia!==false);
+      else if(demora<5)fluido.entrada();
+      return;
+    }
     tarde.push(demora);if(tarde.length>12)tarde.shift();
     if(tarde.filter(d=>d>45).length>=3){frenado=true;tarde=[];plan.actualizar();window.dispatchEvent(new CustomEvent("river-fps-frenado"));}
   }

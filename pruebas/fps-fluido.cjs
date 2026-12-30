@@ -43,3 +43,23 @@ inputPending=true;run(1200);const cede=extremo.estado();assert.equal(cede.extras
 inputPending=false;cost=6;run(1800);const lento=extremo.estado();assert(lento.extras-cede.extras<10);
 done=true;run(1900);assert.equal(tasks.size,0);
 console.log("Objetivo 1100 simulado a 144 Hz:",fast.nativos+fast.extras,"dibujos, no FPS medidos en Windows; prioridad y sobrecarga OK.");
+
+// Espera DOM real (simulada aquí) y pausas protectoras sin generar teclas.
+clock=0;tasks.clear();done=false;active=true;cost=.25;
+const teclado=crearPlanificadorFluido(env,()=>true,()=>true,()=>true,()=>1100);
+function dk(){clock+=cost;if(!done)teclado.pedir(dk);}
+teclado.pedir(dk);run(500);
+teclado.entrada(2);teclado.entrada(7);run(520);teclado.entrada(8);
+assert(teclado.estado().frio);assert.equal(teclado.estadoEntrada().protecciones,1);
+assert.equal(teclado.estadoEntrada().p95,8);
+const antesPausa=teclado.estado();run(630);
+assert.equal(teclado.estado().extras,antesPausa.extras);assert(teclado.estado().nativos>antesPausa.nativos);
+run(1000);assert(teclado.estado().extras>antesPausa.extras);
+teclado.entrada(13,false);assert(!teclado.estado().frio);
+teclado.entrada(14,true);assert(teclado.estado().frio);
+assert.equal(teclado.estadoEntrada().protecciones,2);
+for(let i=0;i<100;i++)teclado.entrada(0,false);
+assert.equal(teclado.estadoEntrada().n,64);assert.equal(teclado.estadoEntrada().max,0);
+done=true;run(11000);clock+=10001;assert.equal(teclado.estadoEntrada().n,0);
+teclado.actualizar();assert.equal(teclado.estadoEntrada().protecciones,0);
+console.log('OK: espera de teclado, pausa anticipada, recuperación, opción de protección y ventana de muestras.');

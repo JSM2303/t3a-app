@@ -65,17 +65,17 @@ function crearMonitor(app,detectarGpu){
   };
 }
 function presentar(d,s){
-  const val=(v,u="")=>finito(v)?v+u:"N/D",f=d?.fps,p=d?.ping,r=d?.red,local=d?.local;
+  const val=(v,u="")=>finito(v)?v+u:"N/D",f=d?.fps,p=d?.ping,r=d?.red,local=d?.local,entrada=d?.entrada;
   const e=evaluarConexion(d);
   const gpuTexto=s.gpuCuando?val(s.gpu,"%")+" · "+Math.max(0,Math.round((Date.now()-s.gpuCuando)/1000))+" s atrás":"Medir manualmente";
   return {rendimiento:[
     ["FPS reales",val(f?.actual)],["FPS mín. / prom. / máx.",f?[f.min,f.promedio,f.max].join(" / "):"N/D"],
     ["Muestras de FPS",val(f?.n," s aprox.")],["Caché panorámica",d?.cacheEstadio?(d.cacheEstadio.activo?"Activa":"Ruta directa")+" · "+val(d.cacheEstadio.aciertos)+" reutilizados / "+val(d.cacheEstadio.composiciones)+" composiciones / "+val(d.cacheEstadio.directos)+" directos / "+val(d.cacheEstadio.fallos)+" fallos":"N/D"],["Dibujo CPU · prom. / máx.",d?.dibujo||"N/D"],["Dibujo CPU · P95",d?.tiempoP95||"N/D"],["Caché de césped",d?.cacheCancha?(d.cacheCancha.materialActivo?"Activa":"Directa")+" · "+val(d.cacheCancha.materialHits)+" reutilizados / "+val(d.cacheCancha.materialBuild)+" construcciones / "+val(d.cacheCancha.materialFallos)+" fallos":"N/D"],["Caché de laterales",d?.cacheCancha?val(d.cacheCancha.lateralesActivos)+" grupos · "+val(d.cacheCancha.lateralesHits)+" reutilizados / "+val(d.cacheCancha.lateralesBuild)+" construcciones / "+val(d.cacheCancha.lateralesFallos)+" fallos":"N/D"],["Espera local / pico",local?.activo?val(local.demora," ms")+" / "+val(local.pico," ms"):"N/D"],
-    ["CPU de T3A",val(s.cpu,"%")],["RAM de T3A (suma residente)",val(s.ram," MB")],["GPU detectada",s.modelo||"Consultando / N/D"],["Motor GPU más ocupado de T3A",s.windows?gpuTexto:"N/D en este sistema"]
+    ["Teclado · espera P95 / máx.",entrada?.n?val(entrada.p95," ms")+" / "+val(entrada.max," ms")+" · "+entrada.n+" eventos":"N/D"],["Pausas protectoras del teclado",val(entrada?.protecciones)],["CPU de T3A",val(s.cpu,"%")],["RAM de T3A (suma residente)",val(s.ram," MB")],["GPU detectada",s.modelo||"Consultando / N/D"],["Motor GPU más ocupado de T3A",s.windows?gpuTexto:"N/D en este sistema"]
   ],conexion:[
     ["Ping actual (juego)",val(p?.actual," ms")],["Ping mín. / prom. / máx.",p?[p.min,p.promedio,p.max].join(" / ")+" ms":"N/D"],
     ["Variación media del ping",val(d?.variacion," ms")],["RTT WebRTC",val(r?.ms," ms")],["Ruta",r?.conexiones===1?(r.relay?"Relay":r.ipv6===true?"IPv6":r.ipv6===false?"IPv4":"WebRTC"):r?.conexiones>1?"Varias conexiones":"Sin conexión / N/D"],
     ["Descartes locales de envío",val(r?.descartes)],["Pérdida de paquetes / jitter real","N/D (no expuesto por el canal de datos)"],["Estabilidad",e.estado]
-  ],consejo:e.consejo,nota:"P95 CPU: límite superior aproximado para el 95 % de los dibujos del último segundo medido (no tiempo GPU ni input lag). FPS y ping: últimas 60 muestras de un segundo durante el partido. FPS dibujados, no presentados. Variación del ping ≠ jitter de paquetes; espera local ≠ input lag total. GPU: medición manual del motor más ocupado, no global."};
+  ],consejo:e.consejo,nota:"P95 CPU: límite superior aproximado para el 95 % de los dibujos del último segundo medido (no tiempo GPU ni input lag). FPS y ping: últimas 60 muestras de un segundo durante el partido. FPS dibujados, no presentados. Variación del ping ≠ jitter de paquetes; espera local ≠ input lag total. Teclado: hasta 64 eventos reales en 10 s, demora de entrega DOM, no captura Raw Input ni latencia hasta pantalla. GPU: medición manual del motor más ocupado, no global."};
 }
 module.exports={resumirProcesos,resumirMotores,resumirMuestras,evaluarConexion,crearMonitor,presentar};
