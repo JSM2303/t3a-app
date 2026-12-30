@@ -1,0 +1,24 @@
+name: T3A 0.2.5 - Visor D3D11 experimental
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: node pruebas/native-bridge.cjs
+      - run: cmake -S native -B native/build -A x64
+      - run: cmake --build native/build --config Release --parallel
+      - run: ctest --test-dir native/build -C Release --output-on-failure
+      - run: npx electron-builder --config native/electron-builder-nativo.cjs --win portable --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: T3A-0.2.5-Visor-D3D11-Experimental
+          path: dist-nativo/*.exe
+          if-no-files-found: error

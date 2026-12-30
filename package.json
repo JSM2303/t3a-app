@@ -72,7 +72,8 @@
       "replay-motor.js",
       "replay-visual.js",
       "replays.css",
-      "gigliotti.js"
+      "gigliotti.js",
+      "native-bridge.cjs"
     ],
     "asarUnpack": [
       "ia/**",

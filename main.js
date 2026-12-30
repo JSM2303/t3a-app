@@ -5,6 +5,7 @@ const { app, BaseWindow, BrowserWindow, WebContentsView, ipcMain, shell, dialog,
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
+const { crearVisorNativo } = require("./native-bridge.cjs");
 const { Presencia, actividadDe } = require("./discord");
 
 const HAXBALL = process.env.RIVERHAX_URL || "https://www.haxball.com/play";  // RIVERHAX_URL solo para probar
@@ -245,6 +246,7 @@ function crearVentana() {
   ventana.on("resize", acomodar);
   ventana.on("focus", () => ventana?.flashFrame(false));
   ventana.on("closed", () => {
+    visorNativo.cerrar();
     // con BaseWindow, Electron no cierra solo lo de adentro: si no, Haxball seguiría en la sala de fondo
     try { entrenar.cerrar(); } catch { /* que el cierre nunca quede a medias */ }
     for (const vista of [juego, interfaz]) { try { vista?.webContents.close(); } catch { /* ya estaba cerrada */ } }
@@ -298,6 +300,25 @@ ipcMain.handle("monitor-t3a",async(e,medirGpu)=>{
   }catch{}
   const s=await consultarMonitor(medirGpu===true&&!desdeJuego);
   return monitor.presentar(d,s);
+});
+// Visor local opcional: el cliente oficial sigue visible y recibe sus teclas normalmente.
+const visorNativo = crearVisorNativo({
+  ruta: () => app.isPackaged ? path.join(process.resourcesPath,"t3a-native","T3A-Visor-D3D11.exe") : path.join(__dirname,"native","build","Release","T3A-Visor-D3D11.exe"),
+  habilitado: () => process.platform==="win32",
+  // La lectura proviene de la grabación ya existente de T3A; no busca variables internas nuevas.
+  leer: async () => {
+    if(!juego||!enCancha||entrenar.activo())return null;
+    for(const marco of marcosHaxball()){
+      let v=null;
+      try{v=await marco.executeJavaScript("window.__RC?.vistaNativa?.() ?? null");}catch{}
+      if(v)return v;
+    }
+    return null;
+  }
+});
+ipcMain.handle("visor-nativo-t3a",(e,accion)=>{
+  if(e.sender!==interfaz?.webContents)return {ok:false,mensaje:"Origen no autorizado."};
+  return accion==="cerrar"?visorNativo.cerrar():visorNativo.abrir();
 });
 ipcMain.handle("video-ahora", async (e) => ({ ...videoAhora, volvio: arranqueVideo.volvio, resultadoCache,
   gpu: e.sender===interfaz?.webContents ? await video.detectarGpu(app) : null, windows:process.platform==="win32" }));
@@ -1477,6 +1498,7 @@ if (!app.requestSingleInstanceLock()) {
   });
   let saliendo = false;
   app.on("before-quit", (e) => {
+    visorNativo.cerrar();
     video.anduvo(MARCA_VIDEO);  // se cerró bien
     presencia.cerrar();
     if (ventanaSala && !saliendo) {  // primero se guarda la rec de la sala

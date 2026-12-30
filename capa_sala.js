@@ -994,7 +994,28 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     }catch{return {conexiones:1,ms:null,local};}
   }
 
+  // Vista táctica T3A: comparte únicamente el último cuadro ya registrado para clips.
+  // No toca el cliente, su física, red, controles ni el dibujador original.
+  function vistaNativa(){
+    if(!registroEnJuego||!aj.graba||!cuadros.length)return null;
+    const c=cuadros[cuadros.length-1],m=c.molde,d=c.d;
+    if(performance.now()-c.t>500)return null;
+    const hx=Number(m.estadio?.[N.limiteX]),hy=Number(m.estadio?.[N.limiteY]);
+    if(!Number.isFinite(hx)||!Number.isFinite(hy)||hx<=0||hy<=0||m.discos.length>128)return null;
+    const jugadores=new Map(m.jugadores.filter(j=>j[N.disco]).map(j=>[j[N.disco],j]));
+    const discos=[];
+    for(let i=0;i<m.discos.length;i++){
+      const disco=m.discos[i],j=jugadores.get(disco);
+      const r=Number(disco[N.radio]),tinte=j?j[N.equipo]?.[N.color]:disco[N.color];
+      if(!Number.isFinite(r)||r<=0||(!j&&tinte===-1))continue;
+      const x=d[2+i*2],y=d[3+i*2];
+      if(![x,y].every(Number.isFinite))continue;
+      discos.push({x,y,r,color:i===0?0xf5e5a2:(Number(tinte)>>>0)&0xffffff});
+    }
+    return {hx,hy,rojo:d[d.length-3],azul:d[d.length-2],segundos:d[d.length-1],discos};
+  }
   window.__RC = {
+    vistaNativa,
     inicio, abajo, arriba, cuadro, cancelar, rapido, clip, repetir, red, diagnostico, espejo, entrada, pateo, camiseta, mapa,
     fondoReplay,
     repite:()=>aj.graba&&fallas<3,
