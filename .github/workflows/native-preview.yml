@@ -1,4 +1,4 @@
-name: T3A 0.2.6 - GPU D3D11 Alpha 4
+name: T3A 0.2.6 - GPU D3D11 Alpha 5
 on:
   workflow_dispatch:
 permissions:
@@ -16,6 +16,9 @@ jobs:
       - run: node pruebas/native-present.cjs
       - run: node pruebas/fps-fluido.cjs
       - run: node pruebas/cache-estadio.cjs
+      - run: node pruebas/cache-cancha.cjs
+      - run: node pruebas/superficies.cjs
+      - run: node pruebas/red-3d.cjs
       - run: node pruebas/ambiente.cjs
       - run: node pruebas/competitivo.cjs
       - run: node pruebas/video.cjs
@@ -26,6 +29,6 @@ jobs:
       - run: npx electron-builder --config native/electron-builder-nativo.cjs --win portable --x64 --publish never
       - uses: actions/upload-artifact@v4
         with:
-          name: T3A-0.2.6-Native-Alpha4
+          name: T3A-0.2.6-Native-Alpha5
           path: dist-nativo/*.exe
           if-no-files-found: error

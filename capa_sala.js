@@ -281,15 +281,19 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     try { return { para: k.para, rojo: uno(k.rojo), azul: uno(k.azul) }; } catch { return null; }
   }
   let diagnosticoHasta=0;
-  let dibujoInicio=null,dibujoDesde=0,dibujoSuma=0,dibujoMax=0,dibujoN=0;
-  function limpiarMedicion(){dibujoInicio=null;dibujoDesde=dibujoSuma=dibujoMax=dibujoN=0;delete document.documentElement.dataset.t3aDibujo;}
+  let dibujoInicio=null,dibujoDesde=0,dibujoSuma=0,dibujoMax=0,dibujoN=0,dibujoP95=null;
+  const dibujoHist=new Uint32Array(129);
+  function limpiarMedicion(){dibujoInicio=null;dibujoDesde=dibujoSuma=dibujoMax=dibujoN=0;dibujoP95=null;dibujoHist.fill(0);delete document.documentElement.dataset.t3aDibujo;}
   function finMedicion(){
     if(dibujoInicio===null)return;
     const t=performance.now(),ms=t-dibujoInicio;dibujoInicio=null;
     if(ms<0||ms>5000)return;
     if(!dibujoN)dibujoDesde=t;
-    dibujoSuma+=ms;dibujoMax=Math.max(dibujoMax,ms);dibujoN++;
-    if(t-dibujoDesde>=1000){document.documentElement.dataset.t3aDibujo=(dibujoSuma/dibujoN).toFixed(1)+" / "+dibujoMax.toFixed(1)+" ms";dibujoSuma=dibujoMax=dibujoN=0;}
+    dibujoSuma+=ms;dibujoMax=Math.max(dibujoMax,ms);dibujoN++;dibujoHist[Math.min(128,Math.ceil(ms*8))]++;
+    if(t-dibujoDesde>=1000){
+      let acumulado=0,percentil=0;
+      for(;percentil<128;percentil++){acumulado+=dibujoHist[percentil];if(acumulado>=Math.ceil(dibujoN*.95))break;}
+      dibujoP95=percentil===128?"≥16 ms":(percentil/8).toFixed(3)+" ms";dibujoHist.fill(0);document.documentElement.dataset.t3aDibujo=(dibujoSuma/dibujoN).toFixed(1)+" / "+dibujoMax.toFixed(1)+" ms";dibujoSuma=dibujoMax=dibujoN=0;}
   }
   const escalasCompetitivas=new WeakMap();
   function aplicarEscalaCompetitiva(dib){
@@ -891,7 +895,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     if(!activo){histFPS.length=histPing.length=0;}
     const ping=resumirMuestras(histPing);
     const variacion=histPing.length>1?Math.round(histPing.slice(1).reduce((s,v,i)=>s+Math.abs(v-histPing[i]),0)/(histPing.length-1)*10)/10:null;
-    return {fps:resumirMuestras(histFPS),ping,variacion,dibujo:document.documentElement.dataset.t3aDibujo||null,local:guardia.estado(),cacheEstadio:window.__RE?.cacheEstado?.()||null,red:await red()};
+    return {fps:resumirMuestras(histFPS),ping,variacion,dibujo:document.documentElement.dataset.t3aDibujo||null,local:guardia.estado(),cacheEstadio:window.__RE?.cacheEstado?.()||null,cacheCancha:window.__TP?.cacheEstado?.()||null,tiempoP95:dibujoP95,red:await red()};
   }
   function contarFPSReal(c){
     if(!c.canvas?.isConnected||document.hidden)return;
