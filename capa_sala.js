@@ -66,8 +66,11 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
   const pendientes=new Map(), canal=new env.MessageChannel();
   let id=-1000000000,raf=null,extra=null,epoca=0,ultimo=null,periodo=16.67,muestras=[],lentos=[],
       coste=.6,pico=.6,estable=0,frioHasta=0,fallos=0,nativos=0,extras=0,intermedios=0,ancla=0,mensaje=false,ultimaEntrada=-Infinity,cedidos=0,mediciones=0;
+  let factor=1,recuperacion=0,ultimoSalto=-Infinity,saltos=0,limites=0,ultimaDOM=-Infinity,rawHasta=0,pulsos=0,reservas=0;
   const entradas=[];let ultimaTarde=-Infinity,proteccionesEntrada=0,entradaHasta=0,entradaFrenoHasta=0;
   const ahora=()=>env.performance.now();
+  const extremo=()=>Number(objetivo())===1100;
+  function reducir(){factor=Math.max(.25,factor*.65);recuperacion=0;limites++;cancelarExtra();}
   function cancelarExtra(){epoca++;mensaje=false;if(extra!==null){env.clearTimeout(extra);extra=null;}}
   function enfriar(ms=450){cancelarExtra();estable=0;frioHasta=Math.max(frioHasta,ahora()+ms);}
   function agendar(){if(raf===null&&pendientes.size)raf=env.requestAnimationFrame(principal);}
@@ -82,9 +85,10 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
   function limiteExtras(){
     const n=Number(objetivo());
     const base=n>0?Math.min(18,Math.max(0,Math.ceil(n*periodo/1000)-1)):(turbo()?6:2);
-    return ahora()<entradaHasta?Math.floor(base/2):base;
+    const adaptado=extremo()?Math.min(base,Math.max(1,Math.floor(base*factor))):base;
+    return ahora()<entradaHasta?Math.floor(adaptado/2):adaptado;
   }
-  function hayMargen(){return activo()&&canvasComun()&&estable>=8&&ahora()>=frioHasta&&ahora()>=entradaFrenoHasta&&
+  function hayMargen(){return activo()&&canvasComun()&&estable>=8&&ahora()>=frioHasta&&ahora()>=entradaFrenoHasta&&ahora()>=rawHasta&&
     pendientes.size&&intermedios<limiteExtras()&&ahora()+margen()<ancla+periodo;}
   // isInputPending es una pista del navegador, nunca sustituye los manejadores del juego.
   function entradaPendiente(){
@@ -98,7 +102,7 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
     if(!hayMargen()||mensaje||extra!==null)return;
     const token=epoca,resto=ancla+periodo-ahora()-margen();
     // Competitivo: tareas cortas y cooperativas, sin espera artificial si sobra margen.
-    if(turbo()&&coste<periodo*.30&&pico<periodo*.40){enviarExtra();return;}
+    if(turbo()&&(extremo()||coste<periodo*.30&&pico<periodo*.40)){enviarExtra();return;}
     // Si hay tiempo, separar el extra del cuadro nativo aproximadamente medio refresco.
     // Al llegar una tecla se adelanta la tarea, no se ejecuta dentro de su manejador.
     const espera=intermedios===0?periodo*.44-(ahora()-ancla):1;
@@ -107,8 +111,17 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
     if(puedeEsperar&&(intermedios===0||coste<periodo*.24&&pico<periodo*.33))
       extra=env.setTimeout(()=>{extra=null;if(epoca===token)enviarExtra();},Math.max(1,espera));
   }
+  // Una señal Raw Input no contiene teclas y nunca las genera. Reserva como máximo
+  // 2 ms para que Chromium entregue la entrada; si ya llegó al DOM, no hace nada.
+  function pulsoNativo(){
+    if(!activo()||!canvasComun())return;
+    const t=ahora();pulsos++;
+    if(t-ultimaDOM<8||t<rawHasta||!hayMargen())return;
+    rawHasta=t+2;reservas++;cancelarExtra();
+    const token=epoca;extra=env.setTimeout(()=>{extra=null;if(token===epoca)pedirExtra(true);},2);
+  }
   function entrada(demora,proteger=true){
-    const t=ahora();
+    const t=ahora();ultimaDOM=t;rawHasta=0;
     if(Number.isFinite(demora)&&demora>=0&&demora<=10000){
       entradas.push({t,demora});if(entradas.length>64)entradas.shift();
       if(proteger&&demora>12){proteccionesEntrada++;ultimaTarde=-Infinity;cancelarExtra();entradaFrenoHasta=Math.max(entradaFrenoHasta,t+120);entradaHasta=Math.max(entradaHasta,t+220);return;}
@@ -135,7 +148,7 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
     }
     const k=pendientes.keys().next();if(k.done)return;
     dibujar([k.value],ahora());extras++;intermedios++;
-    if(ahora()>ancla+periodo){enfriar(150);return;}
+    if(ahora()>ancla+periodo){if(extremo())reducir();else enfriar(150);return;}
     if(ahora()>ancla+periodo*.92)return;
     agendar();pedirExtra();
   };
@@ -144,14 +157,19 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
     const delta=ultimo===null?0:t-ultimo;ultimo=t;
     if(delta>0){
       if(muestras.length>=8&&delta>periodo*1.50){
-        fallos++;enfriar(Math.min(1500,250+fallos*100));
+        fallos++;saltos++;
+        // Un salto aislado no debe dejar el juego a frecuencia de monitor durante
+        // medio segundo. Reducimos los extras; los saltos repetidos o graves sí enfrían.
+        if(extremo()&&delta<periodo*2.5&&ahora()-ultimoSalto>500)reducir();
+        else enfriar(extremo()?Math.min(600,180+fallos*60):Math.min(1500,250+fallos*100));
+        ultimoSalto=ahora();
         if(delta<=45&&(!lentos.length||Math.abs(delta-lentos[lentos.length-1])<delta*.12))lentos.push(delta);
         else lentos=delta<=45?[delta]:[];
         if(lentos.length>=6){muestras=lentos.slice();periodo=[...lentos].sort((a,b)=>a-b)[3];lentos=[];fallos=0;frioHasta=ahora()+450;}
       }else if(delta>=1.5&&delta<=45){
         lentos=[];muestras.push(delta);if(muestras.length>20)muestras.shift();
         if(muestras.length<=8||++mediciones%8===0){const orden=[...muestras].sort((a,b)=>a-b);periodo=orden[Math.floor(orden.length*.5)];}
-        if(delta<periodo*1.25){estable++;if(estable%60===0)fallos=Math.max(0,fallos-1);}else estable=Math.max(0,estable-3);
+        if(delta<periodo*1.25){estable++;if(extremo()&&factor<1&&++recuperacion>=8){factor=Math.min(1,factor+.12);recuperacion=0;}if(estable%60===0)fallos=Math.max(0,fallos-1);}else estable=Math.max(0,estable-3);
       }
     }
     if(!activo())estable=0;
@@ -168,10 +186,11 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
   return {
     pedir(fn){const k=--id;pendientes.set(k,fn);agendar();return k;},
     cancelar(k){pendientes.delete(k);if(!pendientes.size){if(raf!==null){env.cancelAnimationFrame(raf);raf=null;}cancelarExtra();}},
-    actualizar(){cancelarExtra();ultimo=null;muestras=[];lentos=[];periodo=16.67;coste=pico=.6;estable=0;frioHasta=0;fallos=0;entradas.length=0;ultimaTarde=-Infinity;proteccionesEntrada=0;entradaHasta=entradaFrenoHasta=0;agendar();},
-    enfriar,entrada,estadoEntrada,
+    actualizar(){cancelarExtra();ultimo=null;muestras=[];lentos=[];periodo=16.67;coste=pico=.6;estable=0;frioHasta=0;fallos=0;entradas.length=0;ultimaTarde=-Infinity;proteccionesEntrada=0;entradaHasta=entradaFrenoHasta=0;factor=1;recuperacion=0;ultimoSalto=-Infinity;saltos=limites=pulsos=reservas=0;ultimaDOM=-Infinity;rawHasta=0;agendar();},
+    enfriar,entrada,estadoEntrada,pulsoNativo,
+    congestión(ms,demora){if(extremo()&&demora<20){reducir();}else enfriar(extremo()?Math.min(700,ms):ms);},
     acelerando:()=>activo()&&ahora()>=frioHasta,
-    estado:()=>({hz:Math.round(1000/periodo),coste,pico,nativos,extras,cedidos,acelerado:activo()&&ahora()>=frioHasta,frio:ahora()<frioHasta,pendientes:pendientes.size})
+    estado:()=>({hz:Math.round(1000/periodo),coste,pico,nativos,extras,cedidos,saltos,limites,factor,pulsos,reservas,acelerado:activo()&&ahora()>=frioHasta,frio:ahora()<frioHasta,pendientes:pendientes.size})
   };
 }
 
@@ -188,7 +207,7 @@ function crearGuardianLatencia(env, alCongestion){
     lentos=demora>=9?lentos+1:0;
     // Un bloqueo grande o dos medianos: se pausa sólo la generación de cuadros extra.
     if(demora>=20||lentos>=2){const hasta=t+Math.min(2500,700+demora*18);
-      if(hasta>proteccionHasta+150){proteccionHasta=hasta;alCongestion(hasta-t);}
+      if(hasta>proteccionHasta+150){proteccionHasta=hasta;alCongestion(hasta-t,demora);}
       lentos=0;
     }
     agendar(t);
@@ -916,7 +935,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     if(!activo){histFPS.length=histPing.length=0;}
     const ping=resumirMuestras(histPing);
     const variacion=histPing.length>1?Math.round(histPing.slice(1).reduce((s,v,i)=>s+Math.abs(v-histPing[i]),0)/(histPing.length-1)*10)/10:null;
-    return {fps:resumirMuestras(histFPS),ping,variacion,dibujo:document.documentElement.dataset.t3aDibujo||null,local:guardia.estado(),entrada:activo?fluido.estadoEntrada():null,cacheEstadio:window.__RE?.cacheEstado?.()||null,cacheCancha:window.__TP?.cacheEstado?.()||null,tiempoP95:dibujoP95,red:await red()};
+    return {fps:resumirMuestras(histFPS),ping,variacion,dibujo:document.documentElement.dataset.t3aDibujo||null,local:guardia.estado(),entrada:activo?fluido.estadoEntrada():null,planificador:activo?fluido.estado():null,cacheEstadio:window.__RE?.cacheEstado?.()||null,cacheCancha:window.__TP?.cacheEstado?.()||null,tiempoP95:dibujoP95,red:await red()};
   }
   function contarFPSReal(c){
     if(!c.canvas?.isConnected||document.hidden)return;
@@ -944,9 +963,9 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   const fluido=crearPlanificadorFluido(window,esFluido,frena,()=>aj.modoCompetitivo===true||aj.fps===1100,()=>aj.fps===1100?1100:0);
   const rapido=()=>aj.arenaT3A!==false || !!aj.fps;
   const plan=crearPlanificador(window,()=>manualRapido()&&frena(),()=>aj.fps,()=>{dibujados++;});
-  const guardia=crearGuardianLatencia(window,ms=>{
+  const guardia=crearGuardianLatencia(window,(ms,demora)=>{
     if(aj.protegerLatencia===false||!aj.fps)return;
-    if(modoFluido()){fluido.enfriar(ms);return;}
+    if(modoFluido()){fluido.congestión(ms,demora);return;}
     const t=performance.now(),ya=t<pausaHasta;pausaHasta=Math.max(pausaHasta,t+ms);
     if(!ya)plan.actualizar();
   });
@@ -968,6 +987,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     tarde.push(demora);if(tarde.length>12)tarde.shift();
     if(tarde.filter(d=>d>45).length>=3){frenado=true;tarde=[];plan.actualizar();window.dispatchEvent(new CustomEvent("river-fps-frenado"));}
   }
+  document.addEventListener("t3a-prioridad-raw",()=>{if(sala&&!document.hidden&&document.hasFocus()&&modoFluido())fluido.pulsoNativo();});
   window.addEventListener("keydown",observarEntrada,true);
   window.addEventListener("keyup",observarEntrada,true);
   // La vista se modifica sólo localmente; Ctrl +/- no cambian la física ni el zoom de la página.

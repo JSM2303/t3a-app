@@ -2,6 +2,11 @@
 // solo suma el "VOS" al lado de tu nick (sin tapar el clic de la SS), avisa cuando hay gol,
 // agranda tus atajos del chat y esconde los mensajes de quien silenciaste (sólo para vos).
 const { ipcRenderer, webFrame } = require("electron");
+ipcRenderer.on("t3a-prioridad-raw",()=>{
+  if(!document.hidden&&document.hasFocus()&&document.querySelector(".game-view")&&
+     !document.activeElement?.matches("input,textarea,[contenteditable=true]"))
+    document.dispatchEvent(new Event("t3a-prioridad-raw"));
+});
 // Registrar antes de los atajos de juego/macros. Sin IPC por tecla:
 // el evento DOM comparte la cancelación entre el preload y el mundo de Haxball.
 window.addEventListener("keydown",e=>{

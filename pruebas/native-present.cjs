@@ -27,5 +27,14 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  raw.abrir();await wait(25);proc.stdout.write("READY RAW\nSTAT 0 0 0 16 0\n");
  assert.equal(raw.info().raw,16);assert.equal(raw.info().visible,false);assert.match(raw.info().estado,/medición/);
  allowed=false;raw.actualizar();assert.equal(raw.info().raw,16);assert(raw.info().activo);raw.cerrar();
+ // Optional anonymous signals; no signals in measurement mode or unfocused.
+ let pulses=0;
+ const prioridad=crearPresentador({ruta:()=>"fake",fuente:()=>allowed?z:null,existe:()=>true,interval:5,soloRaw:true,pulso:()=>pulses++,
+  lanzar:(exe,args)=>{assert.equal(args.at(-1),"--raw-priority");proc=new EventEmitter();proc.stdout=new PassThrough();proc.kill=()=>{};return proc;}});
+ allowed=true;prioridad.abrir(true);await wait(25);
+ proc.stdout.write("PULSE\n");assert.equal(pulses,0);
+ proc.stdout.write("READY RAW\nPULSE\nPULSE\nSTAT 0 0 0 12 0\n");assert.equal(pulses,2);assert.equal(prioridad.info().pulsos,2);
+ assert.match(prioridad.info().estado,/prioridad/);allowed=false;proc.stdout.write("PULSE\n");assert.equal(pulses,2);
+ prioridad.cerrar();proc.stdout.write("PULSE\n");assert.equal(pulses,2);
  console.log("GPU: sin transporte de bitmaps, métricas separadas, espera, cierre y watchdog OK");
 })().catch(e=>{console.error(e);process.exitCode=1;});

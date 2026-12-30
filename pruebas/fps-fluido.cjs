@@ -1,9 +1,9 @@
 const assert=require('node:assert/strict');
 const {crearPlanificadorFluido}=require('../capa_sala.js');
-let clock=0,serial=0,tasks=new Map(),active=true,common=true,cost=.6,refresh=1000/144,delay=0,done=false,inputPending=false;
+let clock=0,serial=0,tasks=new Map(),active=true,common=true,cost=.6,refresh=1000/144,delay=0,done=false,inputPending=false,rafSkip=0;
 function put(fn,t){const id=++serial;tasks.set(id,{fn,t});return id;}
 class MessageChannel{constructor(){this.port1={};this.port2={postMessage:data=>put(()=>this.port1.onmessage({data}),clock+.15)};}}
-const env={MessageChannel,navigator:{scheduling:{isInputPending:()=>inputPending}},performance:{now:()=>clock},requestAnimationFrame:fn=>{const t=(Math.floor((clock+1e-7)/refresh)+1)*refresh;return put(()=>fn(t),t);},cancelAnimationFrame:id=>tasks.delete(id),setTimeout:(fn,ms)=>put(fn,clock+Math.max(4,ms)+delay),clearTimeout:id=>tasks.delete(id)};
+const env={MessageChannel,navigator:{scheduling:{isInputPending:()=>inputPending}},performance:{now:()=>clock},requestAnimationFrame:fn=>{const t=(Math.floor((clock+1e-7)/refresh)+1)*refresh;const salto=rafSkip;rafSkip=0;return put(()=>fn(t+salto),t+salto);},cancelAnimationFrame:id=>tasks.delete(id),setTimeout:(fn,ms)=>put(fn,clock+Math.max(4,ms)+delay),clearTimeout:id=>tasks.delete(id)};
 const p=crearPlanificadorFluido(env,()=>active,()=>common);
 let last=-1;function draw(t){assert(t>=last-1e-6);last=t;clock+=cost;if(!done)p.pedir(draw);}
 function run(until){let steps=0;while(tasks.size){const x=[...tasks].sort((a,b)=>a[1].t-b[1].t||a[0]-b[0])[0];if(x[1].t>until)break;tasks.delete(x[0]);clock=Math.max(clock,x[1].t);x[1].fn();if(++steps>1e5)throw Error("loop");}}
@@ -64,3 +64,29 @@ assert.equal(teclado.estadoEntrada().n,64);assert.equal(teclado.estadoEntrada().
 done=true;run(11000);clock+=10001;assert.equal(teclado.estadoEntrada().n,0);
 teclado.actualizar();assert.equal(teclado.estadoEntrada().protecciones,0);
 console.log('OK: espera de teclado, pausa anticipada, recuperación, opción de protección y ventana de muestras.');
+
+// An isolated missed refresh reduces extra frames, rather than stopping all.
+clock=0;tasks.clear();done=false;active=true;cost=.25;refresh=1000/144;
+const adapt=crearPlanificadorFluido(env,()=>true,()=>true,()=>true,()=>1100);
+function da(){clock+=cost;if(!done)adapt.pedir(da);}
+adapt.pedir(da);run(300);const base=adapt.estado();rafSkip=refresh;
+run(330);const caida=adapt.estado();assert(caida.saltos>base.saltos);assert(caida.factor<1);assert(!caida.frio);
+run(650);assert.equal(adapt.estado().factor,1);
+adapt.congestión(800,10);assert(adapt.estado().factor<1);assert(!adapt.estado().frio);
+run(850);assert.equal(adapt.estado().factor,1);
+adapt.congestión(1500,50);assert(adapt.estado().frio);run(1600);assert(!adapt.estado().frio);
+done=true;run(1700);assert.equal(tasks.size,0);
+console.log('OK: salto aislado, reducción gradual, recuperación, congestión grave.');
+// Anonymous raw signal affects scheduling only; DOM release cancels reservation.
+clock=0;tasks.clear();done=false;cost=.25;
+const pulso=crearPlanificadorFluido(env,()=>true,()=>true,()=>true,()=>1100);
+function dp(){clock+=cost;if(!done)pulso.pedir(dp);}
+pulso.pedir(dp);run(300);
+let start=(Math.floor(clock/refresh)+1)*refresh;
+put(()=>pulso.pulsoNativo(),start+.5);
+put(()=>pulso.entrada(1),start+1);
+run(start+2);
+assert.equal(pulso.estado().pulsos,1);assert.equal(pulso.estado().reservas,1);
+pulso.pulsoNativo();assert.equal(pulso.estado().reservas,1);
+done=true;run(start+50);assert.equal(tasks.size,0);
+console.log('OK: señal anónima cede presupuesto, DOM reciente no duplica la reserva.');

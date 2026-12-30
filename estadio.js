@@ -839,20 +839,31 @@ function estadioSala(N, BASE) {
   // Sólo la decoración de T3A. No se incluye la cancha, sus discos, el HUD ni la entrada.
   // La caché es una textura del mismo tamaño que la salida; jamás se estira una cámara antigua.
   let fondo=null, vistaFondo=null, fondoNo=false;
-  const fondoStats={aciertos:0,composiciones:0,directos:0,activo:false,fallos:0};
+  const fondoStats={aciertos:0,composiciones:0,directos:0,activo:false,fallos:0,pixelesEvitados:0};
   function soltarFondo(){
     try{fondo?.imagen?.close();}catch{}
-    fondo=null;vistaFondo=null;fondoStats.activo=false;
+    fondo=null;vistaFondo=null;fondoStats.activo=false;fondoStats.pixelesEvitados=0;
+  }
+  // La decoración T3A no ocupa el interior central; margen amplio para el
+  // filtrado de la textura, bordes redondeados y efectos de grada.
+  function franjasFondo(w,h,tr,m){
+    const x=m.X-2*arena.u,y=m.Y-2*arena.u;
+    if(!(x>0&&y>0))return null;
+    const l=Math.max(0,Math.ceil(tr.e-Math.abs(tr.a)*x+4)),r=Math.min(w,Math.floor(tr.e+Math.abs(tr.a)*x-4));
+    const a=Math.max(0,Math.ceil(tr.f-Math.abs(tr.d)*y+4)),b=Math.min(h,Math.floor(tr.f+Math.abs(tr.d)*y-4));
+    if(r<=l||b<=a||(r-l)*(b-a)<w*h*.30)return null;
+    return {rects:[[0,0,w,a],[0,b,w,h-b],[0,a,l,b-a],[r,a,w-r,b-a]].filter(q=>q[2]>0&&q[3]>0),omitidos:(r-l)*(b-a)};
   }
   function componerFondo(c,m,t,festeja,tr,vx0,vx1,vy0,vy1,anim){
     const w=c.canvas.width,h=c.canvas.height;
+    const franjas=franjasFondo(w,h,tr,m);
     // No usar en vistas pequeñas, movimiento de cámara, transformaciones no axiales
     // o estados de mezcla especiales. Evita memoria excesiva y conserva la ruta anterior.
     if(!aj.cacheEstadio||fondoNo||typeof OffscreenCanvas==="undefined"||
        !arena.ext||w*h>8294400||w<1||h<1||tr.b!==0||tr.c!==0||
        c.globalAlpha!==1||c.globalCompositeOperation!=="source-over"||
        (c.filter&&c.filter!=="none")||c.shadowBlur||c.shadowOffsetX||c.shadowOffsetY||
-       (vx1-vx0)<m.X*1.65||(vy1-vy0)<m.Y*1.65){
+       (!franjas&&((vx1-vx0)<m.X*1.65||(vy1-vy0)<m.Y*1.65))){
       if(fondo||vistaFondo)soltarFondo();return false;
     }
     const clave=[w,h,tr.a,tr.d,tr.e,tr.f,c.imageSmoothingEnabled,c.imageSmoothingQuality].join(":");
@@ -889,9 +900,11 @@ function estadioSala(N, BASE) {
         fondoStats.composiciones++;
       }else fondoStats.aciertos++;
       c.save();try{
-        c.setTransform(1,0,0,1,0,0);c.drawImage(fondo.imagen,0,0);
+        c.setTransform(1,0,0,1,0,0);
+        if(franjas){for(const [x,y,w,h] of franjas.rects)c.drawImage(fondo.imagen,x,y,w,h,x,y,w,h);}
+        else c.drawImage(fondo.imagen,0,0);
       }finally{c.restore();}
-      fondoStats.activo=true;
+      fondoStats.activo=true;fondoStats.pixelesEvitados=franjas?Math.round(100*franjas.omitidos/(w*h)):0;
       return true;
     }catch{
       // Sin lectura de píxeles, sin afectar el juego si el compositor no admite la textura.

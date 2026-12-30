@@ -26,7 +26,8 @@ using namespace winrt::Windows::Graphics::DirectX::Direct3D11;
 using Clock=std::chrono::steady_clock;
 namespace {
 HWND parent{};
-bool running=true, soloRaw=false;
+bool running=true, soloRaw=false, prioridadRaw=false;
+ULONGLONG ultimoPulso=0;
 t3a::gpu::Counters counts{};
 void status(const char* s){std::printf("%s\n",s);std::fflush(stdout);}
 void check(HRESULT h){winrt::check_hresult(h);}
@@ -39,7 +40,12 @@ LRESULT CALLBACK wnd(HWND h,UINT m,WPARAM w,LPARAM l){
   RAWINPUT r{};UINT n=sizeof(r);
   if(GetForegroundWindow()==parent&&GetRawInputData(reinterpret_cast<HRAWINPUT>(l),RID_INPUT,&r,&n,sizeof(RAWINPUTHEADER))!=UINT(-1)&&r.header.dwType==RIM_TYPEKEYBOARD){
    counts.key();
-   // Aggregate only, focused T3A; no key injection or capture of text.
+   // Only an anonymous, rate-limited wake-up in the optional priority mode.
+   // No key codes, text or key state are transmitted.
+   if(prioridadRaw){
+    const auto ahora=GetTickCount64();
+    if(ahora-ultimoPulso>=8){ultimoPulso=ahora;std::printf("PULSE\n");std::fflush(stdout);}
+   }
    if(!soloRaw&&r.data.keyboard.VKey==VK_F10&&!(r.data.keyboard.Flags&RI_KEY_BREAK))running=false;
   }
   return DefWindowProcW(h,m,w,l);
@@ -139,7 +145,8 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance=1;
 }
 int main(int argc,char** argv){
  if(argc!=3&&argc!=4)return 2;
- soloRaw=argc==4&&std::strcmp(argv[3],"--raw-only")==0;
+ prioridadRaw=argc==4&&std::strcmp(argv[3],"--raw-priority")==0;
+ soloRaw=prioridadRaw||(argc==4&&std::strcmp(argv[3],"--raw-only")==0);
  if(argc==4&&!soloRaw)return 2;
  SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
  char* end=nullptr;const auto n=std::strtoull(argv[1],&end,16);if(!n||!end||*end)return 2;

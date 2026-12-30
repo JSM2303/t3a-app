@@ -37,6 +37,16 @@ const old4=bitmaps.at(-1);scale=6;tx=800;ty=540;now++;draw();assert(old4.closed)
 scale=1;now+=25;draw();now+=25;fail=true;assert(draw()>1);assert.equal(re.cacheEstado().fallos,1);assert(!re.cacheEstado().activo);
 now+=40;assert(draw()>1);fail=false;re.ajustar({cacheEstadio:true});now++;draw();now+=25;assert.equal(draw(),1);
 state.game.red=1;now++;re.mirar(state,1);assert.equal(draw(),1);assert.equal(re.cacheEstado().activo,true);
+// Close camera: screen-aligned strips, exact 1:1 source/destination,
+ // no overlap; at least 30% of the otherwise transparent decoration omitted.
+scale=2.1;c.canvas.width=1920;tx=960;ty=540;now+=25;draw();now+=25;
+assert(draw()>=2);const crop=re.cacheEstado();assert(crop.activo&&crop.pixelesEvitados>=30);
+const rects=c.images.map(args=>{assert.equal(args.length,9);assert.deepEqual(args.slice(1,5),args.slice(5));return args.slice(1,5);});
+const area=rects.reduce((sum,r)=>sum+r[2]*r[3],0);assert.equal(Math.round((1-area/(1920*1080))*100),crop.pixelesEvitados);
+for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++){
+ const [x,y,w,h]=rects[i],[u,v,a,b]=rects[j];assert(x+w<=u||u+a<=x||y+h<=v||v+b<=y);
+}
+console.log("Vista cercana: "+crop.pixelesEvitados+"% de píxeles transparentes omitidos (geometría simulada).");
 re.ajustar({arenaT3A:false,estadio:'no'});assert.equal(draw(),0);assert(!re.cacheEstado().activo);
 assert(bitmaps.every(b=>b.closed));
 console.log('OK: caché panorámica, '+(st.aciertos-hitsBefore)+' reutilizaciones, '+(st.composiciones-before)+' composiciones nuevas en 100 dibujos; invalidación por cámara, tamaño y ajustes; fallback y liberación.');

@@ -321,10 +321,14 @@ const opcionesPresentador={
   }
 };
 const presentador=crearPresentador(opcionesPresentador);
-const rawMonitor=crearPresentador({...opcionesPresentador,soloRaw:true,interval:250});
+const rawMonitor=crearPresentador({...opcionesPresentador,soloRaw:true,interval:250,pulso:()=>{
+  // Route exclusively to T3A's game frame, never to the UI, chat or other sites.
+  const marco=marcosHaxball().find(f=>/\/game\.html(?:[?#]|$)/i.test(f.url));
+  if(marco&&!marco.detached)marco.send("t3a-prioridad-raw");
+}});
 ipcMain.handle("raw-t3a",(e,accion)=>{
   if(e.sender!==interfaz?.webContents)return {ok:false,mensaje:"Origen no autorizado."};
-  if(accion==="abrir"){presentador.cerrar();return rawMonitor.abrir();}
+  if(accion==="abrir"||accion==="prioridad"){presentador.cerrar();return rawMonitor.abrir(accion==="prioridad");}
   if(accion==="cerrar")return rawMonitor.cerrar();
   return rawMonitor.info();
 });
