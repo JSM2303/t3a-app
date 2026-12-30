@@ -123,3 +123,28 @@ lateral();now+=41;assert.equal(lateral(),3);
 c.setTransform(1.8,0,0,1.8,960,540);now++;drawGrass();now+=41;assert.equal(drawGrass().repetition,"no-repeat");
 tp.ajustar({...opts,materialCercanoOrigen:false});c.setTransform(2.2,0,0,2.2,960,540);now++;drawGrass();now+=41;assert.equal(drawGrass().repetition,"no-repeat");
 console.log("OK: A/B del patrón sólo en césped cercano, caché lateral conservada, cámara media y ruta normal sin cambios.");
+
+// Alpha 13: red inmóvil + decorado en una superficie por arco cercano.
+tp.ajustar({...opts,redT3A:true,cacheArcosCercanos:false,materialCercanoOrigen:true});
+c.setTransform(2.2,0,0,2.2,960,540);
+s.g.f.ds[0].p={x:0,y:0};now+=4000;
+lateral();now+=41;assert.equal(lateral(),5);
+tp.ajustar({...opts,redT3A:true,cacheArcosCercanos:true,materialCercanoOrigen:true});
+lateral();now+=41;assert.equal(lateral(),3);
+const unidos=tp.cacheEstado();assert.equal(unidos.arcosUnidosActivos,2);
+for(let i=0;i<100;i++){now++;assert.equal(lateral(),3);}
+assert.equal(tp.cacheEstado().arcosUnidosHits-unidos.arcosUnidosHits,200);
+assert.equal(tp.cacheEstado().arcosUnidosBuild,unidos.arcosUnidosBuild);
+// Presión del balón: un arco permanece unido, el otro se dibuja dinámicamente.
+s.g.f.ds[0].p={x:375,y:0};now++;lateral();const pres=tp.cacheEstado();
+assert.equal(pres.arcosUnidosHits-unidos.arcosUnidosHits,201);
+now++;lateral();assert.equal(tp.cacheEstado().arcosUnidosHits-pres.arcosUnidosHits,1);
+s.g.f.ds[0].p={x:0,y:0};now++;assert.equal(lateral(),3);
+tp.gol('rojo');now+=200;assert(lateral()>10);assert.equal(tp.cacheEstado().arcosUnidosActivos,0);
+// No afecta cámaras intermedia/lejana, ni uso de bitmap si falla composición.
+now+=4000;c.setTransform(1.3,0,0,1.3,960,540);lateral();now+=41;assert.equal(lateral(),5);assert.equal(tp.cacheEstado().arcosUnidosActivos,0);
+c.setTransform(-2.2,0,0,2.2,960,540);lateral();now+=41;assert.equal(lateral(),3);assert.equal(tp.cacheEstado().arcosUnidosActivos,2);
+c.setTransform(2.2,0,0,2.2,960,540);lateral();now+=41;fail=true;
+assert(lateral()>10);assert.equal(tp.cacheEstado().arcosUnidosActivos,0);assert(bitmaps.every(b=>b.closed));
+fail=false;tp.ajustar({...opts,redT3A:true,cacheArcosCercanos:false});lateral();now+=41;assert.equal(lateral(),5);
+console.log("OK: arcos cercanos de 5 a 3 draws incluyendo sombra, 200 reutilizaciones, presión, festejo, espejo, cámara media y fallback.");

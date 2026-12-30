@@ -39,7 +39,7 @@ now+=40;assert(draw()>1);fail=false;re.ajustar({cacheEstadio:true});now++;draw()
 state.game.red=1;now++;re.mirar(state,1);assert.equal(draw(),1);assert.equal(re.cacheEstado().activo,true);
 // Close camera: screen-aligned strips, exact 1:1 source/destination,
  // no overlap; at least 30% of the otherwise transparent decoration omitted.
-scale=2.1;c.canvas.width=1920;tx=960;ty=540;now+=25;draw();now+=25;
+re.ajustar({franjasCercanas:true});scale=2.1;c.canvas.width=1920;tx=960;ty=540;now+=25;draw();now+=25;
 assert(draw()>=2);const crop=re.cacheEstado();assert(crop.activo&&crop.pixelesEvitados>=30);
 assert(crop.franjasCompactas);assert(crop.pixelesCache<crop.pixelesCacheCompleta*.72);
 const rects=c.images.map(args=>{assert.equal(args.length,9);assert.deepEqual(args.slice(3,5),args.slice(7,9));assert(args[1]<=2&&args[2]<=2);assert(args[1]+args[3]<=args[0].width&&args[2]+args[4]<=args[0].height);return args.slice(5,9);});

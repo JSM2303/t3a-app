@@ -570,7 +570,7 @@ function presentacionSala(N,reconocerVictoria) {
   const materialesVista=new Map(), esperasMaterial=new Map();
   let materialNo=false, mapaMaterial=null, contextoMaterial=null, claveCamaraMaterial=null;
   const cacheCerca={materialHits:0,materialBuild:0,materialDirect:0,materialFallos:0,
-    origenHits:0,origenConsultas:0,origenCercano:0,lateralesHits:0,lateralesBuild:0,lateralesDirect:0,lateralesFallos:0};
+    origenHits:0,origenConsultas:0,origenCercano:0,lateralesHits:0,lateralesBuild:0,lateralesDirect:0,lateralesFallos:0,arcosUnidosHits:0,arcosUnidosBuild:0};
   function liberarMaterial(){
     for(const m of materialesVista.values())try{m.imagen?.close();}catch{}
     materialesVista.clear();esperasMaterial.clear();mapaMaterial=null;contextoMaterial=null;claveCamaraMaterial=null;
@@ -578,9 +578,13 @@ function presentacionSala(N,reconocerVictoria) {
   function matrizAxial(t){return t&&t.b===0&&t.c===0&&Number.isFinite(t.a+t.d+t.e+t.f)&&Math.abs(t.a)>1e-6&&Math.abs(t.d)>1e-6;}
   function mezclaNormal(c){return c.globalAlpha===1&&c.globalCompositeOperation==="source-over"&&
       (!c.filter||c.filter==="none")&&!c.shadowBlur&&!c.shadowOffsetX&&!c.shadowOffsetY;}
+  function cobertura(c,t,ancho,alto){
+    const w=c.canvas.width,h=c.canvas.height;
+    return w>0&&h>0&&matrizAxial(t)&&ancho>0&&alto>0?Math.min(w,2*ancho*Math.abs(t.a))*Math.min(h,2*alto*Math.abs(t.d))/(w*h):0;
+  }
   function claveVista(c,t){return [c.canvas.width,c.canvas.height,t.a,t.d,t.e,t.f,c.imageSmoothingQuality].join(":");}
-  function mismaVista(v,c,t){return v&&v.w===c.canvas.width&&v.h===c.canvas.height&&v.q===c.imageSmoothingQuality&&v.a===t.a&&v.b===t.b&&v.c===t.c&&v.d===t.d&&v.e===t.e&&v.f===t.f;}
-  function guardarVista(c,t){return {w:c.canvas.width,h:c.canvas.height,q:c.imageSmoothingQuality,a:t.a,b:t.b,c:t.c,d:t.d,e:t.e,f:t.f,clave:claveVista(c,t)};}
+  function mismaVista(v,c,t){return v&&v.w===c.canvas.width&&v.h===c.canvas.height&&v.q===c.imageSmoothingQuality&&v.s===c.imageSmoothingEnabled&&v.a===t.a&&v.b===t.b&&v.c===t.c&&v.d===t.d&&v.e===t.e&&v.f===t.f;}
+  function guardarVista(c,t){return {w:c.canvas.width,h:c.canvas.height,q:c.imageSmoothingQuality,s:c.imageSmoothingEnabled,a:t.a,b:t.b,c:t.c,d:t.d,e:t.e,f:t.f,clave:claveVista(c,t)};}
   let revisionMaterial=0;
   function patronOrigen(c,estado,tr,slot,crear){
     const b=estado.matriz, anterior=estado.origenes?.[slot];
@@ -596,8 +600,7 @@ function presentacionSala(N,reconocerVictoria) {
     const w=c.canvas.width,h=c.canvas.height,base=estado.matriz;
     // A/B sólo para césped cercano: usa su patrón original sobre el mismo path.
     // No es un blit: mantiene la máscara, líneas y geometría nativas.
-    if(slot==="pasto"&&aj.materialCercanoOrigen===true&&matrizAxial(base)&&
-       Math.min(w,Math.abs(base.a)*2*estado.info.ancho)*Math.min(h,Math.abs(base.d)*2*estado.info.alto)>=w*h*.60){
+    if(slot==="pasto"&&estado.rutaOrigenCerca){
       if(materialesVista.size||esperasMaterial.size)liberarMaterial();
       cacheCerca.origenCercano++;cacheCerca.materialDirect++;return patron;
     }
@@ -678,7 +681,10 @@ function presentacionSala(N,reconocerVictoria) {
       fondosPasto.set(c,estado);
     }catch{return fn.call(dib,est);}
     try{estado.info=datosPasto(est);estado.matriz=c.getTransform();}catch{return fn.call(dib,est);}
-    if(!mismaVista(estado.vista,c,estado.matriz))estado.vista=guardarVista(c,estado.matriz);
+    if(!mismaVista(estado.vista,c,estado.matriz)||estado.infoCerca!==estado.info||estado.revCerca!==revisionMaterial){
+      estado.vista=guardarVista(c,estado.matriz);estado.infoCerca=estado.info;estado.revCerca=revisionMaterial;
+      estado.rutaOrigenCerca=aj.materialCercanoOrigen===true&&cobertura(c,estado.matriz,estado.info.ancho,estado.info.alto)>=.60;
+    }
     const clave=estado.clave=estado.vista.clave;estado.calidad=c.imageSmoothingQuality;
     if(mapaMaterial!==est||contextoMaterial!==c||claveCamaraMaterial!==clave){
       liberarMaterial();mapaMaterial=est;contextoMaterial=c;claveCamaraMaterial=clave;
@@ -856,12 +862,11 @@ function presentacionSala(N,reconocerVictoria) {
     }
     const tam=r*96/28;c.drawImage(l,x-tam/2,y-tam/2,tam,tam);
   }
-  // Agrupar sólo fotógrafos/cámaras decorativas y sus sombras de T3A.
+  // Agrupar fotógrafos/cámaras y sus sombras; Alpha 13 puede unir la red quieta.
   // Cada portería conserva su orden: red, decorado, y después sombras/discos de jugadores.
-  let laterales=new Map(), vistaLaterales=null, lateralesNo=false;
+  let laterales=new Map(), arcosUnidos=new Map(), vistaLaterales=null, lateralesNo=false;
   function liberarLaterales(){
-    for(const v of laterales.values())try{v.imagen.close();}catch{}
-    laterales.clear();vistaLaterales=null;
+    for(const grupo of [laterales,arcosUnidos]){for(const v of grupo.values())try{v.imagen.close();}catch{}grupo.clear();}vistaLaterales=null;
   }
   function pintarLaterales(c,a,m,anim){
     const signo=Math.sign(a.x);
@@ -874,40 +879,48 @@ function presentacionSala(N,reconocerVictoria) {
         }
         persona(c,a.x+signo*(a.prof+r*2.6-anim*r*1.3),ymid,r*1.06,signo,true,"#354f65");
   }
-  function dibujarLaterales(c,a,m,anim){
+  function dibujarLaterales(c,a,m,anim,unido=false){
     const tr=matrizVista,w=c.canvas.width,h=c.canvas.height;
-    const directo=()=>{cacheCerca.lateralesDirect++;pintarLaterales(c,a,m,anim);};
+    const directo=()=>{cacheCerca.lateralesDirect++;if(unido)red(c,a,0);pintarLaterales(c,a,m,anim);};
     if(aj.cacheCancha===false||aj.cacheCompacta||lateralesNo||typeof OffscreenCanvas==="undefined"||
        !mezclaNormal(c)||!matrizAxial(tr)||!Number.isFinite(w*h)||w<1||h<1||w*h>8294400||anim!==0){
-      if(laterales.size||vistaLaterales)liberarLaterales();directo();return;
+      if(laterales.size||arcosUnidos.size||vistaLaterales)liberarLaterales();directo();return;
     }
     if(!mismaVista(vistaLaterales?.vista,c,tr)||vistaLaterales.m!==m||vistaLaterales.ctx!==c){
       liberarLaterales();vistaLaterales={vista:guardarVista(c,tr),m,ctx:c,desde:performance.now()};
     }
-    let v=laterales.get(a),imagen=null;
+    const grupo=unido?arcosUnidos:laterales;
+    let v=grupo.get(a),imagen=null;
     if(!v&&performance.now()-vistaLaterales.desde<40){directo();return;}
     try{
       if(!v){
         // Rectángulo conservador que incluye todos los sprites y sombras,
-        // recortado a píxeles enteros de salida. Nada de jugadores ni red.
+        // recortado a píxeles enteros de salida. Nada de jugadores; red sólo si unido.
         const signo=Math.sign(a.x),r=acotar((a.y1-a.y0)*.062,5,13),ymid=(a.y0+a.y1)/2;
         const bordes=[a.x+signo*(a.prof+2.6*r),a.x+signo*(a.prof+3.45*r)];
-        const x0=Math.min(...bordes)-3*r,x1=Math.max(...bordes)+3*r;
+        let x0=Math.min(...bordes)-3*r,x1=Math.max(...bordes)+3*r;
         const altura=(a.y1-a.y0)/2+11.8*r;
-        const px0=tr.a*x0+tr.e,px1=tr.a*x1+tr.e,py0=tr.d*(ymid-altura)+tr.f,py1=tr.d*(ymid+altura)+tr.f;
+        let y0=ymid-altura,y1=ymid+altura;
+        if(unido){
+          // Incluye el bitmap HD de la red y su margen completo.
+          const k=Math.min(4,1500/Math.max(a.prof+40,a.y1-a.y0+40)),margen=20+1/k;
+          x0=Math.min(x0,Math.min(a.x,a.x+signo*a.prof)-margen);x1=Math.max(x1,Math.max(a.x,a.x+signo*a.prof)+margen);
+          y0=Math.min(y0,a.y0-margen);y1=Math.max(y1,a.y1+margen);
+        }
+        const px0=tr.a*x0+tr.e,px1=tr.a*x1+tr.e,py0=tr.d*y0+tr.f,py1=tr.d*y1+tr.f;
         const x=Math.max(0,Math.floor(Math.min(px0,px1))-2),y=Math.max(0,Math.floor(Math.min(py0,py1))-2);
         const W=Math.min(w,Math.ceil(Math.max(px0,px1))+2)-x,H=Math.min(h,Math.ceil(Math.max(py0,py1))+2)-y;
-        if(W<=0||H<=0)return;
-        if(W*H>1048576||laterales.size>=8){directo();return;}
+        if(W<=0||H<=0){if(unido)directo();return;}
+        if(W*H>1048576||laterales.size+arcosUnidos.size>=8){directo();return;}
         const l=new OffscreenCanvas(W,H),g=l.getContext("2d",{alpha:true});
         if(!g||typeof l.transferToImageBitmap!=="function")throw Error("sin superficie");
         g.imageSmoothingEnabled=c.imageSmoothingEnabled;g.imageSmoothingQuality=c.imageSmoothingQuality;
         const local={a:tr.a,b:0,c:0,d:tr.d,e:tr.e-x,f:tr.f-y};
         g.setTransform(local.a,0,0,local.d,local.e,local.f);
         matrizVista=local;
-        try{pintarLaterales(g,a,m,0);}finally{matrizVista=tr;}
-        imagen=l.transferToImageBitmap();v={imagen,x,y};laterales.set(a,v);imagen=null;cacheCerca.lateralesBuild++;
-      }else cacheCerca.lateralesHits++;
+        try{if(unido)red(g,a,0);pintarLaterales(g,a,m,0);}finally{matrizVista=tr;}
+        imagen=l.transferToImageBitmap();v={imagen,x,y};grupo.set(a,v);imagen=null;cacheCerca.lateralesBuild++;if(unido)cacheCerca.arcosUnidosBuild++;
+      }else {cacheCerca.lateralesHits++;if(unido)cacheCerca.arcosUnidosHits++;}
       c.save();try{c.setTransform(1,0,0,1,0,0);c.drawImage(v.imagen,v.x,v.y);}finally{c.restore();}
     }catch{
       try{imagen?.close();}catch{}
@@ -923,11 +936,14 @@ function presentacionSala(N,reconocerVictoria) {
       if(!aj.redT3A&&!aj.genteT3A){tm=perfilMarca();sombrasJugadores(c,s);perfilFin("sombras",tm);return;}
       const m=geometria(s); if(!m){tm=perfilMarca();sombrasJugadores(c,s);perfilFin("sombras",tm);return;}
       const t=edadReplay===null?performance.now()-gol:edadReplay, entrada=acotar(t/500,0,1), salida=acotar((3500-t)/700,0,1), anim= t>=0&&t<3500 ? Math.min(entrada,salida):0;
+      const unirCerca=aj.cacheArcosCercanos===true&&aj.genteT3A&&aj.redT3A&&aj.cacheCancha!==false&&!aj.cacheCompacta&&anim===0&&cobertura(c,matrizVista,m.ancho,m.alto)>=.60;
       for(const a of m.arcos){
         tm=perfilMarca();const signo=Math.sign(a.x), onda=ondaRed(a,t),presion=aj.redT3A?presionRed(a,s[N.juego]?.[N.fisica]?.[N.discos]?.[0],onda):null;
-        if(aj.redT3A&&visible(c,a.x+signo*a.prof*.5,(a.y0+a.y1)*.5,Math.max(a.prof*2,(a.y1-a.y0)*.6,presion?.tras||0)))red(c,a,onda,t,presion);
+        const redVisible=aj.redT3A&&visible(c,a.x+signo*a.prof*.5,(a.y0+a.y1)*.5,Math.max(a.prof*2,(a.y1-a.y0)*.6,presion?.tras||0));
+        const unido=unirCerca&&redVisible&&!onda&&!presion;
+        if(redVisible&&!unido)red(c,a,onda,t,presion);
         perfilFin("red",tm);if(!aj.genteT3A)continue;
-        tm=perfilMarca();dibujarLaterales(c,a,m,anim);perfilFin("laterales",tm);
+        tm=perfilMarca();dibujarLaterales(c,a,m,anim,unido);perfilFin("laterales",tm);
       }
       tm=perfilMarca();sombrasJugadores(c,s);perfilFin("sombras",tm);
     } catch(e){desactivada=true;console.warn("T3A: presentación visual desactivada",e);} finally{c.restore();}
@@ -1027,7 +1043,7 @@ function presentacionSala(N,reconocerVictoria) {
     return {activo:aj.medirDibujo===true,edad:ultimaPerfil===null?null:Math.round((performance.now()-ultimaPerfil)/1000),grupos};
   }
   function marcarPrincipal(c) { principal=c.canvas; }
-  window.__TP={ ajustar(v){if(v?.medirDibujo===true&&aj.medirDibujo!==true)limpiarPerfil();if(!v?.pisadas&&aj.pisadas)reiniciarPisadas();if(!!v?.cacheCompacta!==!!aj.cacheCompacta||calidadTextura()!==(v?.calidadCancha==="baja"?.5:v?.calidadCancha==="media"?.75:1)){mosaicosPasto.clear();texturasPista.clear();}liberarMaterial();liberarLaterales();materialNo=lateralesNo=false;revisionMaterial++;aj={...v};desactivada=false;}, observar,local(s){preparar(s);if(s?.[N.juego])muestrearPisadas(s,s[N.juego],performance.now());},reiniciarPisadas,patada,golLocal,redReplay,preparar,ocultarSegmento,redes,avatar,fondo:fondoMedido,dibujar,arriba,perfilInicio,perfilMarca,perfilFin,perfilCierre,perfilEstado,avisoVictoria,principal:marcarPrincipal,gol:marcarGol, cacheEstado:()=>({...cacheCerca,materialActivo:materialesVista.size>0,materialCapas:materialesVista.size,lateralesActivos:laterales.size}), estado:()=>({marcador,victoria,gol,desactivada,pisadas:marcas.length,redReplay:edadReplay===null?null:{edad:edadReplay,lado:ladoImpacto,equipo:equipoGol,impactoY,fuerza:fuerzaImpacto,ondas:(medidas?.arcos||[]).map(a=>({x:a.x,onda:ondaRed(a,edadReplay)}))}}) };
+  window.__TP={ ajustar(v){if(v?.medirDibujo===true&&aj.medirDibujo!==true)limpiarPerfil();if(!v?.pisadas&&aj.pisadas)reiniciarPisadas();if(!!v?.cacheCompacta!==!!aj.cacheCompacta||calidadTextura()!==(v?.calidadCancha==="baja"?.5:v?.calidadCancha==="media"?.75:1)){mosaicosPasto.clear();texturasPista.clear();}liberarMaterial();liberarLaterales();materialNo=lateralesNo=false;revisionMaterial++;aj={...v};desactivada=false;}, observar,local(s){preparar(s);if(s?.[N.juego])muestrearPisadas(s,s[N.juego],performance.now());},reiniciarPisadas,patada,golLocal,redReplay,preparar,ocultarSegmento,redes,avatar,fondo:fondoMedido,dibujar,arriba,perfilInicio,perfilMarca,perfilFin,perfilCierre,perfilEstado,avisoVictoria,principal:marcarPrincipal,gol:marcarGol, cacheEstado:()=>({...cacheCerca,materialActivo:materialesVista.size>0,materialCapas:materialesVista.size,lateralesActivos:laterales.size+arcosUnidos.size,arcosUnidosActivos:arcosUnidos.size}), estado:()=>({marcador,victoria,gol,desactivada,pisadas:marcas.length,redReplay:edadReplay===null?null:{edad:edadReplay,lado:ladoImpacto,equipo:equipoGol,impactoY,fuerza:fuerzaImpacto,ondas:(medidas?.arcos||[]).map(a=>({x:a.x,onda:ondaRed(a,edadReplay)}))}}) };
 }
 if(typeof module!=="undefined"&&module.exports)module.exports = { presentacionSala };
 else window.T3APresentacion=presentacionSala;

@@ -939,7 +939,8 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
 <label class="opcion"><span class="txt"><b>Caché de cancha y laterales</b><small>Reutiliza el césped, cemento y parquet a resolución de pantalla y los fotógrafos cuando la cámara está quieta. Las líneas, el balón y jugadores permanecen en el dibujo original. Desactívala para comparar.</small></span><span class="switch"><input type="checkbox" id="optCacheCancha"><span></span></span></label>
 <label class="opcion"><span class="txt"><b>Caché panorámica del estadio</b><small>Reutiliza la composición de la grada, ciudad y efectos cuando la cámara está quieta. Conserva resolución, animación y controles. Desactívala para comparar el rendimiento.</small></span><span class="switch"><input type="checkbox" id="optCacheEstadio"><span></span></span></label>
 <label class="opcion"><span class="txt"><b>Franjas compactas (cámara cercana)</b><small>Reserva sólo las partes visibles del decorado a resolución completa. Desactiva para volver a la textura panorámica completa y comparar.</small></span><span class="switch"><input type="checkbox" id="optFranjasCercanas"><span></span></span></label>
-<label class="opcion"><span class="txt"><b>Césped cercano: patrón original (prueba)</b><small>Usa el mismo patrón de césped sin la textura intermedia de pantalla. Mantiene el dibujo nativo y la caché de laterales. No es copia directa de material.</small></span><span class="switch"><input type="checkbox" id="optMaterialCercanoOrigen"><span></span></span></label>
+<label class="opcion"><span class="txt"><b>Césped cercano: patrón original</b><small>Usa el mismo patrón de césped sin la textura intermedia de pantalla. Mantiene el dibujo nativo y la caché de laterales. No es copia directa de material.</small></span><span class="switch"><input type="checkbox" id="optMaterialCercanoOrigen"><span></span></span></label>
+<label class="opcion"><span class="txt"><b>Arcos y laterales unidos (cámara cercana)</b><small>Prueba de rendimiento: reutiliza red quieta y cámaras decorativas en una superficie por arco. Los impactos y festejos conservan su animación. Desactiva para comparar.</small></span><span class="switch"><input type="checkbox" id="optCacheArcosCercanos"><span></span></span></label>
 <label class="opcion"><span class="txt"><b>Caché visual compacta</b><small>Reduce la cantidad de texturas y fotogramas precalculados de la grada; ahorra memoria gráfica a cambio de una animación menos detallada.</small></span><span class="switch"><input type="checkbox" id="optCacheCompacta"><span></span></span></label>
 <label class="opcion"><span class="txt"><b>Tiempos de dibujo</b><small>Activa además el perfil CPU por capas y cámara (1 de cada 32 dibujos). Juega con el panel cerrado y consulta Rendimiento después. Desactiva para jugar normalmente. No mide tiempos GPU ni input lag.</small></span><span class="switch"><input type="checkbox" id="optMedirDibujo"><span></span></span></label>
         <label class="opcion"><span class="txt"><b>Indicadores de chat</b><small>El globito arriba del jugador que está escribiendo.</small></span><span class="switch"><input type="checkbox" class="hx-si" data-hx="show_indicators"><span></span></span></label>
@@ -2301,14 +2302,15 @@ function pintarVideo() {
   for(const [id,key] of [["optPantallaActiva","pantallaActiva"],["optMedirDibujo","medirDibujo"],["optMenuLigero","menuLigero"],["optZoomRueda","zoomRueda"],["optCacheCompacta","cacheCompacta"]]) $(id).checked=aj[key]===true;
   $("optCacheEstadio").checked=aj.cacheEstadio!==false;
   $("optCacheCancha").checked=aj.cacheCancha!==false;
-  $("optFranjasCercanas").checked=aj.franjasCercanas!==false;
-  $("optMaterialCercanoOrigen").checked=aj.materialCercanoOrigen===true;
+  $("optFranjasCercanas").checked=aj.franjasCercanas===true;
+  $("optMaterialCercanoOrigen").checked=aj.materialCercanoOrigen!==false;
+  $("optCacheArcosCercanos").checked=aj.cacheArcosCercanos!==false;
   document.body.dataset.menuLigero=aj.menuLigero===true?"1":"0";
   $("optPlaca").checked = aj.placaPotente !== false; $("optCompleta").checked = aj.abrirCompleta === true;
   $("reiniciarVideo").classList.toggle("visible", !!videoAhora && (videoAhora.escala !== Number(aj.escala||1) || videoAhora.grafica !== v.grafica || videoAhora.placaPotente !== (aj.placaPotente === true)));
 }
 for (const k of ["grafica", "alEmpezar","prioridadVideo","calidadCancha","calidadArena","pasoZoom"]) $(k).querySelectorAll(".chip").forEach((b) => (b.onclick = () => guardar({ [k]: k==="pasoZoom"?Number(b.dataset.v):b.dataset.v })));
-for(const [id,key] of [["optPantallaActiva","pantallaActiva"],["optMedirDibujo","medirDibujo"],["optMenuLigero","menuLigero"],["optZoomRueda","zoomRueda"],["optCacheCompacta","cacheCompacta"],["optCacheEstadio","cacheEstadio"],["optCacheCancha","cacheCancha"],["optFranjasCercanas","franjasCercanas"],["optMaterialCercanoOrigen","materialCercanoOrigen"]]) $(id).onchange=e=>guardar({[key]:e.target.checked});
+for(const [id,key] of [["optPantallaActiva","pantallaActiva"],["optMedirDibujo","medirDibujo"],["optMenuLigero","menuLigero"],["optZoomRueda","zoomRueda"],["optCacheCompacta","cacheCompacta"],["optCacheEstadio","cacheEstadio"],["optCacheCancha","cacheCancha"],["optFranjasCercanas","franjasCercanas"],["optMaterialCercanoOrigen","materialCercanoOrigen"],["optCacheArcosCercanos","cacheArcosCercanos"]]) $(id).onchange=e=>guardar({[key]:e.target.checked});
 $("optPlaca").onchange = (e) => guardar({ placaPotente: e.target.checked });
 $("optCompleta").onchange = (e) => guardar({ abrirCompleta: e.target.checked });
 $("reiniciarVideo").querySelector("button").onclick = () => river.reiniciarApp();
