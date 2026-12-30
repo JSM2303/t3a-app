@@ -74,3 +74,32 @@ tp.ajustar({pisoFutsal:"parquet",cacheCancha:true});now++;drawPista();now+=41;as
 tp.ajustar({pisoFutsal:"cemento",cacheCancha:false});assert(bitmaps.every(b=>b.closed));assert(drawPista().every(p=>p.repetition==="repeat"));
 tp.ajustar({pisoFutsal:"cemento",cacheCancha:true});now++;drawPista();now+=41;fail=true;assert(drawPista().every(p=>p.repetition==="repeat"));assert.equal(tp.cacheEstado().materialCapas,0);
 console.log("OK: cemento y parquet, 200 reutilizaciones en 100 cuadros; zoom panorámico, espejo, ajuste y fallback.");
+
+// Alpha 9: full-resolution 1:1 copies, preserving the current path and
+// context state, with distinct slots and automatic fallback on failure.
+tp.ajustar({...opts,blitCancha:true});fail=false;c.canvas.width=1920;
+c.setTransform(2.2,0,0,2.2,960,540);
+let clips=0,clipFail=false;const originalClip=c.clip;
+c.clip=function(){clips++;if(clipFail)throw Error("clip unavailable");return originalClip.call(this);};
+now++;drawGrass();now+=41;c.images=[];let prevStyles=c.styles.length;
+const prevTransform={...c.m},prevSmoothing=c.imageSmoothingEnabled,prevAlpha=c.globalAlpha;
+drawGrass();assert.equal(c.styles.length,prevStyles);assert.equal(c.images.length,1);
+assert.deepEqual(c.images[0].slice(1),[0,0]);assert.equal(c.images[0][0].width,1920);
+assert.equal(c.images[0][0].height,1080);assert.deepEqual(c.m,prevTransform);
+assert.equal(c.imageSmoothingEnabled,prevSmoothing);assert.equal(c.globalAlpha,prevAlpha);
+assert.equal(clips,1);const c0=tp.cacheEstado();
+for(let i=0;i<100;i++){now++;c.images=[];drawGrass();assert.equal(c.images.length,1);}
+assert.equal(tp.cacheEstado().blitHits-c0.blitHits,100);assert.equal(tp.cacheEstado().materialBuild,c0.materialBuild);
+clipFail=true;now++;c.images=[];assert.equal(drawGrass().repetition,"no-repeat");
+assert.equal(c.images.length,0);assert.deepEqual(c.m,prevTransform);
+assert.equal(tp.cacheEstado().blitFallos,1);assert.equal(tp.cacheEstado().blitActivo,false);
+clipFail=false;tp.ajustar({pisoFutsal:"cemento",cacheCancha:true,blitCancha:true});
+c.setTransform(-2.2,0,0,2.2,960,540);drawPista();now+=41;c.images=[];
+prevStyles=c.styles.length;drawPista();assert.equal(c.styles.length,prevStyles);
+assert.equal(c.images.length,2);assert.notEqual(c.images[0][0],c.images[1][0]);
+assert.deepEqual(c.m,{a:-2.2,b:0,c:0,d:2.2,e:960,f:540});
+c.setTransform(.9,0,0,.9,960,540);drawPista();now+=41;c.images=[];
+assert.equal(drawPista().length,2);assert.equal(c.images.length,0);
+tp.ajustar({...opts,blitCancha:false});c.setTransform(2.2,0,0,2.2,960,540);
+drawGrass();now+=41;c.images=[];assert.equal(drawGrass().repetition,"no-repeat");assert.equal(c.images.length,0);
+console.log("OK: copia de material 100 reutilizaciones 1:1, recorte, estado restaurado, dos materiales, espejo, panorámica, desactivación y fallback.");

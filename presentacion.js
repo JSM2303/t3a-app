@@ -501,8 +501,10 @@ function presentacionSala(N,reconocerVictoria) {
     }catch{/* mapa protegido: la pista de pasto del pintor sigue disponible */}
     tiposPasto.set(est,info);return info;
   }
-  function escalas(c,estado){
-    const actual=c.getTransform(),matriz=estado.matriz,estable=v=>Math.max(.001,Math.round(v*1000)/1000);
+  function escalas(c,estado,actual){
+    const matriz=estado.matriz,estable=v=>Math.max(.001,Math.round(v*1000)/1000);
+    if(matrizAxial(actual)&&matrizAxial(matriz))
+      return [estable(Math.abs(actual.a)/Math.max(.0001,Math.abs(matriz.a))),estable(Math.abs(actual.d)/Math.max(.0001,Math.abs(matriz.d)))];
     return [estable(Math.hypot(actual.a,actual.b)/Math.max(.0001,Math.hypot(matriz.a,matriz.b))),estable(Math.hypot(actual.c,actual.d)/Math.max(.0001,Math.hypot(matriz.c,matriz.d)))];
   }
   function calidadTextura(){return aj.calidadCancha==="baja"?.5:aj.calidadCancha==="media"?.75:1;}
@@ -511,10 +513,10 @@ function presentacionSala(N,reconocerVictoria) {
     const r=document.createElement("canvas");r.width=Math.max(1,Math.round(l.width*res));r.height=Math.max(1,Math.round(l.height*res));
     const g=r.getContext("2d");g.imageSmoothingEnabled=true;g.imageSmoothingQuality="high";g.drawImage(l,0,0,r.width,r.height);return r;
   }
-  function texturaEn(c,estado){
+  function texturaEn(c,estado,actual){
     const estilo=aj.pastoEstilo==="sintetico"?"sintetico":"natural",orient=["vertical","horizontal","no"].includes(aj.pastoFranjas)?aj.pastoFranjas:"vertical";
     if(!texturasPasto.has(estilo))texturasPasto.set(estilo,crearPasto(estilo==="sintetico"));
-    const texturaPasto=texturasPasto.get(estilo),[rx,ry]=escalas(c,estado);
+    const texturaPasto=texturasPasto.get(estilo),[rx,ry]=escalas(c,estado,actual);
     const limite=orient==="horizontal"?(estado.info.alto||180):(estado.info.ancho||370);
     const franja=limite*2/10,T=Math.max(64,Math.min(1024,Math.round(2*franja/.76)));
     const calidad=calidadTextura(),tileKey=estilo+":"+orient+":"+T+":"+calidad,clave=tileKey+":"+limite+":"+rx+":"+ry,previo=patronesPasto.get(c);
@@ -539,8 +541,8 @@ function presentacionSala(N,reconocerVictoria) {
   }
   // Baldosas de cemento y parquet T3A: materiales generados localmente, sin imágenes externas.
   const patronesPista=new WeakMap();
-  function texturaPista(c,estado,modo,exterior){
-    const res=calidadTextura(),tipo=modo+":"+exterior+":"+res,[rx,ry]=escalas(c,estado),clave=tipo+":"+rx+":"+ry;
+  function texturaPista(c,estado,modo,exterior,actual){
+    const res=calidadTextura(),tipo=modo+":"+exterior+":"+res,[rx,ry]=escalas(c,estado,actual),clave=tipo+":"+rx+":"+ry;
     let cache=patronesPista.get(c);if(!cache){cache=new Map();patronesPista.set(c,cache);}
     if(cache.has(clave))return cache.get(clave);
     let tile=texturasPista.get(tipo);
@@ -566,9 +568,9 @@ function presentacionSala(N,reconocerVictoria) {
   // La ruta original sigue dibujando el path real. La textura tiene píxeles de salida,
   // y se vuelve a muestrear sólo al cambiar cámara/material. Sin leer el lienzo del juego.
   const materialesVista=new Map(), esperasMaterial=new Map();
-  let materialNo=false, mapaMaterial=null, contextoMaterial=null, claveCamaraMaterial=null;
+  let materialNo=false, blitNo=false, mapaMaterial=null, contextoMaterial=null, claveCamaraMaterial=null;
   const cacheCerca={materialHits:0,materialBuild:0,materialDirect:0,materialFallos:0,
-    lateralesHits:0,lateralesBuild:0,lateralesDirect:0,lateralesFallos:0};
+    lateralesHits:0,lateralesBuild:0,lateralesDirect:0,lateralesFallos:0,blitHits:0,blitFallback:0,blitFallos:0};
   function liberarMaterial(){
     for(const m of materialesVista.values())try{m.imagen?.close();}catch{}
     materialesVista.clear();esperasMaterial.clear();mapaMaterial=null;contextoMaterial=null;claveCamaraMaterial=null;
@@ -577,7 +579,7 @@ function presentacionSala(N,reconocerVictoria) {
   function mezclaNormal(c){return c.globalAlpha===1&&c.globalCompositeOperation==="source-over"&&
       (!c.filter||c.filter==="none")&&!c.shadowBlur&&!c.shadowOffsetX&&!c.shadowOffsetY;}
   function claveVista(c,t){return [c.canvas.width,c.canvas.height,t.a,t.d,t.e,t.f,c.imageSmoothingQuality].join(":");}
-  function materialEnPantalla(c,estado,patron,slot="pasto"){
+  function materialEnPantalla(c,estado,patron,tr,slot="pasto"){
     const w=c.canvas.width,h=c.canvas.height,base=estado.matriz;
     // Cemento/parquet tienen dos rellenos alternados; no pueden compartir un único slot.
     const pista=slot!=="pasto",maxPixeles=pista?2097152:4194304;
@@ -587,13 +589,13 @@ function presentacionSala(N,reconocerVictoria) {
        Math.min(h,Math.abs(base.d)*2*estado.info.alto)<w*h*(pista?.08:.45)){
       if(materialesVista.size||esperasMaterial.size)liberarMaterial();cacheCerca.materialDirect++;return patron;
     }
-    const tr=c.getTransform();
     if(!matrizAxial(tr)){liberarMaterial();cacheCerca.materialDirect++;return patron;}
-    const clave=claveVista(c,tr),t=performance.now();
+    const clave=tr.a===base.a&&tr.b===base.b&&tr.c===base.c&&tr.d===base.d&&tr.e===base.e&&tr.f===base.f&&c.imageSmoothingQuality===estado.calidad?estado.clave:claveVista(c,tr);
     const materialVista=materialesVista.get(slot),esperaMaterial=esperasMaterial.get(slot);
     if(materialVista?.clave===clave&&materialVista.origen===patron&&materialVista.ctx===c){
       cacheCerca.materialHits++;return materialVista.patron;
     }
+    const t=performance.now();
     if(esperaMaterial?.clave!==clave||esperaMaterial.origen!==patron||esperaMaterial.ctx!==c){
       try{materialVista?.imagen?.close();}catch{}
       materialesVista.delete(slot);esperasMaterial.set(slot,{clave,origen:patron,ctx:c,desde:t});
@@ -601,7 +603,8 @@ function presentacionSala(N,reconocerVictoria) {
     if(t-esperasMaterial.get(slot).desde<40){cacheCerca.materialDirect++;return patron;}
     let imagen=null;
     try{
-      const l=new OffscreenCanvas(w,h),g=l.getContext("2d",{alpha:true});
+      // T3A grass and floor tiles are fully opaque and cover every output pixel.
+      const l=new OffscreenCanvas(w,h),g=l.getContext("2d",{alpha:false});
       if(!g||typeof l.transferToImageBitmap!=="function")throw Error("sin superficie");
       g.imageSmoothingEnabled=true;g.imageSmoothingQuality=c.imageSmoothingQuality;
       g.setTransform(tr.a,0,0,tr.d,tr.e,tr.f);g.fillStyle=patron;
@@ -620,21 +623,48 @@ function presentacionSala(N,reconocerVictoria) {
       liberarMaterial();materialNo=true;cacheCerca.materialFallos++;cacheCerca.materialDirect++;return patron;
     }
   }
+  // Route only the *existing T3A material bitmap* through a 1:1 drawImage.
+  // The current path and any pre-existing clip still define the fill, including
+  // custom maps. No game pixels are read, and no geometry is manufactured.
+  function blitMaterial(c,estado,patron,slot){
+    if(aj.blitCancha!==true||blitNo)return false;
+    const v=materialesVista.get(slot),base=estado.matriz,w=c.canvas.width,h=c.canvas.height;
+    if(!v||v.patron!==patron||v.ctx!==c||!v.imagen||
+       !mezclaNormal(c)||typeof c.clip!=="function"||
+       Math.min(w,Math.abs(base.a)*2*estado.info.ancho)*
+       Math.min(h,Math.abs(base.d)*2*estado.info.alto)<w*h*.65){
+      cacheCerca.blitFallback++;return false;
+    }
+    c.save();
+    try{
+      c.clip(); // current nonzero path, before changing the transform
+      c.setTransform(1,0,0,1,0,0);
+      c.imageSmoothingEnabled=false; // no resampling at integer 1:1
+      c.drawImage(v.imagen,0,0);
+      cacheCerca.blitHits++;return true;
+    }catch{blitNo=true;cacheCerca.blitFallos++;return false;}
+    finally{c.restore();}
+  }
   function pintarPasto(c,estado,original,args){
     if(!estado.activo || args.length || typeof c.fillStyle!=="object")return original.apply(c,args);
     const info=estado.info,tono=info.tipo==null?String(c.strokeStyle).toLowerCase().replace(/\s/g,""):"";
-    const esPasto=info.tipo!=null?["grass",1].includes(info.tipo):["#c7e6bd","rgb(199,230,189)"].includes(tono);
-    const esPista=info.tipo!=null?["hockey",2].includes(info.tipo):["#e9cc6e","rgb(233,204,110)"].includes(tono);
-    let patron;
+    const esPasto=info.tipo!=null?(info.tipo==="grass"||info.tipo===1):tono==="#c7e6bd"||tono==="rgb(199,230,189)";
+    const esPista=info.tipo!=null?(info.tipo==="hockey"||info.tipo===2):tono==="#e9cc6e"||tono==="rgb(233,204,110)";
+    let patron,slot="pasto";
     try{
-      if(esPasto&&aj.pastoRealista){patron=texturaEn(c,estado);if(patron)patron=materialEnPantalla(c,estado,patron);}
-      else if(esPista&&["cemento","parquet"].includes(aj.pisoFutsal)){
-        const exterior=estado.rellenosPista++===0;
-        patron=texturaPista(c,estado,aj.pisoFutsal,exterior);
-        if(patron)patron=materialEnPantalla(c,estado,patron,exterior?"pista-ext":"pista-int");
+      if(esPasto&&aj.pastoRealista){
+        const tr=c.getTransform();patron=texturaEn(c,estado,tr);
+        if(patron)patron=materialEnPantalla(c,estado,patron,tr,slot);
+      }
+      else if(esPista&&(aj.pisoFutsal==="cemento"||aj.pisoFutsal==="parquet")){
+        const exterior=estado.rellenosPista++===0,tr=c.getTransform();
+        slot=exterior?"pista-ext":"pista-int";
+        patron=texturaPista(c,estado,aj.pisoFutsal,exterior,tr);
+        if(patron)patron=materialEnPantalla(c,estado,patron,tr,slot);
       }
     }catch{return original.apply(c,args);}
     if(!patron)return original.apply(c,args);
+    if(blitMaterial(c,estado,patron,slot))return;
     c.save();try{c.imageSmoothingEnabled=true;c.fillStyle=patron;return original.apply(c,args);}finally{c.restore();}
   }
   function fondo(c,dib,fn,est){
@@ -650,7 +680,7 @@ function presentacionSala(N,reconocerVictoria) {
       fondosPasto.set(c,estado);
     }catch{return fn.call(dib,est);}
     try{estado.info=datosPasto(est);estado.matriz=c.getTransform();}catch{return fn.call(dib,est);}
-    const clave=claveVista(c,estado.matriz);
+    const clave=estado.clave=claveVista(c,estado.matriz);estado.calidad=c.imageSmoothingQuality;
     if(mapaMaterial!==est||contextoMaterial!==c||claveCamaraMaterial!==clave){
       liberarMaterial();mapaMaterial=est;contextoMaterial=c;claveCamaraMaterial=clave;
     }
@@ -949,7 +979,7 @@ function presentacionSala(N,reconocerVictoria) {
     }catch{return null;}
   }
   function marcarPrincipal(c) { principal=c.canvas; }
-  window.__TP={ ajustar(v){if(!v?.pisadas&&aj.pisadas)reiniciarPisadas();if(!!v?.cacheCompacta!==!!aj.cacheCompacta||calidadTextura()!==(v?.calidadCancha==="baja"?.5:v?.calidadCancha==="media"?.75:1)){mosaicosPasto.clear();texturasPista.clear();}liberarMaterial();liberarLaterales();materialNo=lateralesNo=false;aj={...v};desactivada=false;}, observar,local(s){preparar(s);if(s?.[N.juego])muestrearPisadas(s,s[N.juego],performance.now());},reiniciarPisadas,patada,golLocal,redReplay,preparar,ocultarSegmento,redes,avatar,fondo,dibujar,arriba,avisoVictoria,principal:marcarPrincipal,gol:marcarGol, cacheEstado:()=>({...cacheCerca,materialActivo:materialesVista.size>0,materialCapas:materialesVista.size,lateralesActivos:laterales.size}), estado:()=>({marcador,victoria,gol,desactivada,pisadas:marcas.length,redReplay:edadReplay===null?null:{edad:edadReplay,lado:ladoImpacto,equipo:equipoGol,impactoY,fuerza:fuerzaImpacto,ondas:(medidas?.arcos||[]).map(a=>({x:a.x,onda:ondaRed(a,edadReplay)}))}}) };
+  window.__TP={ ajustar(v){if(!v?.pisadas&&aj.pisadas)reiniciarPisadas();if(!!v?.cacheCompacta!==!!aj.cacheCompacta||calidadTextura()!==(v?.calidadCancha==="baja"?.5:v?.calidadCancha==="media"?.75:1)){mosaicosPasto.clear();texturasPista.clear();}liberarMaterial();liberarLaterales();materialNo=lateralesNo=blitNo=false;aj={...v};desactivada=false;}, observar,local(s){preparar(s);if(s?.[N.juego])muestrearPisadas(s,s[N.juego],performance.now());},reiniciarPisadas,patada,golLocal,redReplay,preparar,ocultarSegmento,redes,avatar,fondo,dibujar,arriba,avisoVictoria,principal:marcarPrincipal,gol:marcarGol, cacheEstado:()=>({...cacheCerca,materialActivo:materialesVista.size>0,materialCapas:materialesVista.size,blitActivo:aj.blitCancha===true&&!blitNo, lateralesActivos:laterales.size}), estado:()=>({marcador,victoria,gol,desactivada,pisadas:marcas.length,redReplay:edadReplay===null?null:{edad:edadReplay,lado:ladoImpacto,equipo:equipoGol,impactoY,fuerza:fuerzaImpacto,ondas:(medidas?.arcos||[]).map(a=>({x:a.x,onda:ondaRed(a,edadReplay)}))}}) };
 }
 if(typeof module!=="undefined"&&module.exports)module.exports = { presentacionSala };
 else window.T3APresentacion=presentacionSala;
