@@ -86,4 +86,11 @@ function presentar(d,s){
     ["Descartes locales de envío",val(r?.descartes)],["Pérdida de paquetes / jitter real","N/D (no expuesto por el canal de datos)"],["Estabilidad",e.estado]
   ],consejo:e.consejo,nota:"Perfil por capas: tiempo CPU de ejecución/envío, no tiempo GPU. Últimas 120 muestras por cámara, una de cada 32 dibujos con Tiempos de dibujo activado. P95 CPU: límite superior aproximado para el 95 % de los dibujos del último segundo medido (no tiempo GPU ni input lag). FPS y ping: últimas 60 muestras completas de un segundo durante el partido visible y enfocado; sin menús. Cadencia rAF: frecuencia observada de llamadas del navegador, no Hz físicos del panel. FPS dibujados, no presentados. Variación del ping ≠ jitter de paquetes; espera local ≠ input lag total. Teclado: hasta 64 eventos reales en 10 s, demora de entrega DOM, no captura Raw Input ni latencia hasta pantalla. GPU: medición manual del motor más ocupado, no global."};
 }
-module.exports={resumirProcesos,resumirMotores,resumirMuestras,evaluarConexion,crearMonitor,presentar};
+function presentarPublico(d,s){
+  const r=presentar(d,s);
+  const visibles=new Set(["FPS dibujados (partido)","Estado de la muestra","FPS mín. / prom. / máx.","Muestras de FPS","Espera local / pico","Raw Input Windows","CPU de T3A","RAM de T3A (suma residente)","GPU detectada","Motor GPU más ocupado de T3A"]);
+  r.rendimiento=r.rendimiento.filter(([k])=>visibles.has(k));
+  r.nota="FPS y ping: últimas 60 muestras completas de un segundo durante el partido visible y enfocado; sin menús. FPS dibujados, no presentados. Espera local no equivale a latencia total de entrada. Raw Input prioriza el dibujo sin sustituir los controles originales. GPU: medición manual del motor más ocupado.";
+  return r;
+}
+module.exports={resumirProcesos,resumirMotores,resumirMuestras,evaluarConexion,crearMonitor,presentar,presentarPublico};

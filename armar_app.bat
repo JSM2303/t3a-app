@@ -9,12 +9,15 @@ echo  Armando T3A app ... (la primera vez baja Electron, tarda unos minutos)
 echo.
 
 call npm install --no-audit --no-fund || goto :falla
+cmake -S native -B native/build -A x64 || goto :falla
+cmake --build native/build --config Release --parallel || goto :falla
+ctest --test-dir native/build -C Release --output-on-failure || goto :falla
 call npm run armar || goto :falla
 
 echo.
 echo  ======================================================================
 echo   LISTO. El instalador quedo en la carpeta dist:
-echo     dist\T3A-app-Setup-0.2.2.exe
+echo     dist\T3A-app-Setup-0.2.6.exe
 echo   Instalalo con doble clic: te deja el acceso directo en el escritorio.
 echo  ======================================================================
 echo.

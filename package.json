@@ -1,7 +1,7 @@
 {
   "name": "t3a-app",
   "productName": "T3A app",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "T3A app",
   "main": "main.js",
   "author": "T3A",
@@ -103,6 +103,16 @@
         "owner": "JSM2303",
         "repo": "t3a-app",
         "private": false
+      }
+    ],
+    "extraResources": [
+      {
+        "from": "native/build/Release/T3A-Visor-D3D11.exe",
+        "to": "t3a-native/T3A-Visor-D3D11.exe"
+      },
+      {
+        "from": "native/build/Release/T3A-Presentador-D3D11.exe",
+        "to": "t3a-native/T3A-Presentador-D3D11.exe"
       }
     ]
   },

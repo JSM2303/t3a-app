@@ -22,7 +22,7 @@ const HEADLESS = process.env.RIVERHAX_HEADLESS || "https://www.haxball.com/headl
 // ---------- ajustes ----------
 const AJUSTES_BASE = {
   discordPresencia: true, discordAppId: "", discordMostrarSala: false, discordUnirse: false,
-  placaPotente:true,actualizacionesAutomaticas:true,prioridadVideo:"normal",pantallaActiva:false,medirDibujo:false,menuLigero:false,cacheCompacta:false,cacheEstadio:true,cacheCancha:true,franjasCercanas:false,materialCercanoOrigen:true,cacheArcosCercanos:true,zoomRueda:false,pasoZoom:20,calidadCancha:"alta",calidadArena:"alta",protegerLatencia:true, fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 0,
+  placaPotente:true,actualizacionesAutomaticas:true,prioridadVideo:"normal",pantallaActiva:false,medirDibujo:false,menuLigero:false,cacheCompacta:false,cacheEstadio:true,cacheCancha:true,franjasCercanas:false,materialCercanoOrigen:true,cacheArcosCercanos:false,zoomRueda:false,pasoZoom:20,calidadCancha:"alta",calidadArena:"alta",protegerLatencia:true, fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 0,
   nickManual: "", marcarVos: true, salasRecientes: [], sinAnuncios: true,
   salasFavoritas: [], favoritasLista: [], perfiles: [], perfilActivo: "", limitesSala: "clasico", discordCuenta: null, fotosCancha: true, avisosPartido: true, clips: true, arrancarConWindows: false, tema: "noche", silenciados: [],
   estadisticas:true,estadisticasAvanzadas:true,mvpPartido:true,repeticionCine:true,repeticionLenta:true,perfilCompetitivo:true,modoCompetitivo:false,camaraPanoramica:true,
@@ -44,6 +44,9 @@ const FILTRO_ANUNCIOS = { urls: REDES_DE_ANUNCIOS.map((d) => `*://*.${d}/*`) };
 const RUTA_AJUSTES = path.join(app.getPath("userData"), "ajustes.json");
 let ajustes = { ...AJUSTES_BASE };
 try { ajustes = { ...AJUSTES_BASE, ...JSON.parse(fs.readFileSync(RUTA_AJUSTES, "utf8")) }; } catch { /* primera vez */ }
+// Perfil de publicación: conserva las rutas de Alpha 13 validadas en Windows.
+const RENDIMIENTO_FIJO=Object.freeze({cacheCancha:true,cacheEstadio:true,franjasCercanas:false,materialCercanoOrigen:true,cacheArcosCercanos:false,medirDibujo:false});
+Object.assign(ajustes,RENDIMIENTO_FIJO);
 // Nuevo estadio de T3A de fábrica, respetando el diseño que se hubiera elegido.
 ajustes.capa={arenaEstilo:"monumental",...(ajustes.capa||{})};
 // Ya no hay límite de FPS: Chromium sin tope de cuadros (disable-frame-rate-limit + disable-gpu-vsync) hacía que las
@@ -249,6 +252,9 @@ function crearVentana() {
   juego.webContents.session.webRequest.onBeforeRequest(FILTRO_ANUNCIOS, (detalle, responder) =>
     responder({ cancel: ajustes.sinAnuncios !== false }));
   juego.webContents.loadURL(HAXBALL);
+  // Raw Input en modo prioridad: el helper espera una partida visible, sin paneles.
+  // Si falta o falla, la entrada oficial sigue funcionando; no se inicia el presentador GPU.
+  rawMonitor.abrir(true);
   acomodar();
   ventana.on("resize", acomodar);
   ventana.on("focus", () => {ventana?.flashFrame(false);notificarVistaPartido();});
@@ -310,7 +316,7 @@ ipcMain.handle("monitor-t3a",async(e,medirGpu)=>{
     if(marco)d=await marco.executeJavaScript("window.__RC?.diagnostico()||null");
   }catch{}
   const s=await consultarMonitor(medirGpu===true&&!desdeJuego);
-  return monitor.presentar(d,{...s,rawT3A:rawMonitor.info()});
+  return monitor.presentarPublico(d,{...s,rawT3A:rawMonitor.info()});
 });
 // El presentador usa WGC y copia GPU→GPU; no lee píxeles en Electron.
 const opcionesPresentador={
@@ -382,7 +388,7 @@ ipcMain.handle("novedades",e=>e.sender===interfaz?.webContents?require("./noveda
 function visualCancha() {
     const {CAPA_BASE}=require("./capa_sala"),{ESTADIO_BASE}=require("./estadio");
     const v={...CAPA_BASE,...ESTADIO_BASE,...ajustes.capa,calidadCancha:ajustes.calidadCancha,calidadArena:ajustes.calidadArena,
-      cacheCompacta:ajustes.cacheCompacta===true,cacheEstadio:ajustes.cacheEstadio!==false,cacheCancha:ajustes.cacheCancha!==false,franjasCercanas:ajustes.franjasCercanas===true,materialCercanoOrigen:ajustes.materialCercanoOrigen!==false,cacheArcosCercanos:ajustes.cacheArcosCercanos!==false, escala:ajustes.escala, modoCompetitivo:ajustes.modoCompetitivo===true, pasoZoom:ajustes.pasoZoom, zoomRueda:ajustes.zoomRueda===true,
+      cacheCompacta:ajustes.cacheCompacta===true,cacheEstadio:ajustes.cacheEstadio!==false,cacheCancha:ajustes.cacheCancha!==false,franjasCercanas:ajustes.franjasCercanas===true,materialCercanoOrigen:ajustes.materialCercanoOrigen!==false,cacheArcosCercanos:ajustes.cacheArcosCercanos===true, escala:ajustes.escala, modoCompetitivo:ajustes.modoCompetitivo===true, pasoZoom:ajustes.pasoZoom, zoomRueda:ajustes.zoomRueda===true,
       fuegosBienvenida:ajustes.fuegosBienvenida!==false,pirotecnia:ajustes.pirotecnia!==false,marcarVos:ajustes.marcarVos!==false,camisetasEntreno:camisetas.limpiar(ajustes.camisetas)};
     // Only visual options are used in the offline exercise. No profile credentials are sent.
     if(v.modoCompetitivo)Object.assign(v,{arenaT3A:false,estadio:"no",redT3A:false,sombraFichas:false,relieveFichas:false,pisadas:false,genteT3A:false,pastoRealista:false,pisoFutsal:"no",fuegosBienvenida:false,pirotecnia:false,camisetasEntreno:null,escala:Math.min(.75,Number(v.escala)||1)});
@@ -434,7 +440,7 @@ ipcMain.on("fuentes-river", (e) => {
   e.returnValue = fuentesRiver;
 });
 ipcMain.handle("guardar-ajustes", (e, cambios) => {
-  Object.assign(ajustes, cambios);
+  Object.assign(ajustes, cambios, RENDIMIENTO_FIJO);
   if("prioridadVideo" in cambios || "pantallaActiva" in cambios)ponerRendimientoPC();
   if("actualizacionesAutomaticas" in cambios){actualizadorT3A?.tick();if(ajustes.actualizacionesAutomaticas!==false)buscarActualizaciones();}
   guardarAjustes();

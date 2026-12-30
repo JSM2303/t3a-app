@@ -1,4 +1,4 @@
-name: T3A 0.2.6 - GPU D3D11 Alpha 13
+name: Compilar T3A 0.2.6 (sin publicar)
 on:
   workflow_dispatch:
 permissions:
@@ -12,26 +12,19 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
-      - run: node pruebas/native-bridge.cjs
-      - run: node pruebas/native-present.cjs
-      - run: node pruebas/fps-fluido.cjs
-      - run: node pruebas/partida-metricas.cjs
-      - run: node pruebas/cache-estadio.cjs
-      - run: node pruebas/cache-cancha.cjs
-      - run: node pruebas/dinamicos.cjs
-      - run: node pruebas/latencia.cjs
-      - run: node pruebas/superficies.cjs
-      - run: node pruebas/red-3d.cjs
-      - run: node pruebas/ambiente.cjs
-      - run: node pruebas/competitivo.cjs
-      - run: node pruebas/video.cjs
-      - run: node pruebas/monitor.cjs
+      - name: Pruebas automatizadas
+        shell: pwsh
+        run: |
+          Get-ChildItem pruebas/*.cjs | ForEach-Object { node $_.FullName; if ($LASTEXITCODE -ne 0) { throw "Falló $($_.Name)" } }
       - run: cmake -S native -B native/build -A x64
       - run: cmake --build native/build --config Release --parallel
       - run: ctest --test-dir native/build -C Release --output-on-failure
-      - run: npx electron-builder --config native/electron-builder-nativo.cjs --win portable --x64 --publish never
+      - run: npm run armar
       - uses: actions/upload-artifact@v4
         with:
-          name: T3A-0.2.6-Native-Alpha13
-          path: dist-nativo/*.exe
+          name: T3A-0.2.6-Instalador
+          path: |
+            dist/*.exe
+            dist/*.blockmap
+            dist/latest.yml
           if-no-files-found: error
