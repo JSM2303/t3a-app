@@ -66,7 +66,7 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
   const pendientes=new Map(), canal=new env.MessageChannel();
   let id=-1000000000,raf=null,extra=null,epoca=0,ultimo=null,periodo=16.67,muestras=[],lentos=[],
       coste=.6,pico=.6,estable=0,frioHasta=0,fallos=0,nativos=0,extras=0,intermedios=0,ancla=0,mensaje=false,ultimaEntrada=-Infinity,cedidos=0,mediciones=0;
-  const entradas=[];let ultimaTarde=-Infinity,proteccionesEntrada=0;
+  const entradas=[];let ultimaTarde=-Infinity,proteccionesEntrada=0,entradaHasta=0,entradaFrenoHasta=0;
   const ahora=()=>env.performance.now();
   function cancelarExtra(){epoca++;mensaje=false;if(extra!==null){env.clearTimeout(extra);extra=null;}}
   function enfriar(ms=450){cancelarExtra();estable=0;frioHasta=Math.max(frioHasta,ahora()+ms);}
@@ -81,9 +81,10 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
   function margen(){return Math.max(.8,coste*1.22,pico*1.06)+Math.max(.65,periodo*.13);}
   function limiteExtras(){
     const n=Number(objetivo());
-    return n>0?Math.min(18,Math.max(0,Math.ceil(n*periodo/1000)-1)):(turbo()?6:2);
+    const base=n>0?Math.min(18,Math.max(0,Math.ceil(n*periodo/1000)-1)):(turbo()?6:2);
+    return ahora()<entradaHasta?Math.floor(base/2):base;
   }
-  function hayMargen(){return activo()&&canvasComun()&&estable>=8&&ahora()>=frioHasta&&
+  function hayMargen(){return activo()&&canvasComun()&&estable>=8&&ahora()>=frioHasta&&ahora()>=entradaFrenoHasta&&
     pendientes.size&&intermedios<limiteExtras()&&ahora()+margen()<ancla+periodo;}
   // isInputPending es una pista del navegador, nunca sustituye los manejadores del juego.
   function entradaPendiente(){
@@ -110,9 +111,9 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
     const t=ahora();
     if(Number.isFinite(demora)&&demora>=0&&demora<=10000){
       entradas.push({t,demora});if(entradas.length>64)entradas.shift();
-      if(proteger&&demora>12){proteccionesEntrada++;ultimaTarde=-Infinity;enfriar(650);return;}
+      if(proteger&&demora>12){proteccionesEntrada++;ultimaTarde=-Infinity;cancelarExtra();entradaFrenoHasta=Math.max(entradaFrenoHasta,t+120);entradaHasta=Math.max(entradaHasta,t+220);return;}
       if(demora>=6){
-        if(proteger&&t-ultimaTarde<=500){proteccionesEntrada++;ultimaTarde=-Infinity;enfriar(150);return;}
+        if(proteger&&t-ultimaTarde<=500){proteccionesEntrada++;ultimaTarde=-Infinity;entradaHasta=Math.max(entradaHasta,t+150);return;}
         ultimaTarde=t;
       }
       if(demora>=5)return;
@@ -162,12 +163,12 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
   function estadoEntrada(){
     const t=ahora(),v=entradas.filter(e=>t-e.t<=10000).map(e=>e.demora).sort((a,b)=>a-b);
     const redondear=n=>Math.round(n*10)/10;
-    return {n:v.length,p95:v.length?redondear(v[Math.ceil(v.length*.95)-1]):null,max:v.length?redondear(v.at(-1)):null,protecciones:proteccionesEntrada};
+    return {n:v.length,p95:v.length?redondear(v[Math.ceil(v.length*.95)-1]):null,max:v.length?redondear(v.at(-1)):null,protecciones:proteccionesEntrada,reducido:t<entradaHasta,freno:t<entradaFrenoHasta};
   }
   return {
     pedir(fn){const k=--id;pendientes.set(k,fn);agendar();return k;},
     cancelar(k){pendientes.delete(k);if(!pendientes.size){if(raf!==null){env.cancelAnimationFrame(raf);raf=null;}cancelarExtra();}},
-    actualizar(){cancelarExtra();ultimo=null;muestras=[];lentos=[];periodo=16.67;coste=pico=.6;estable=0;frioHasta=0;fallos=0;entradas.length=0;ultimaTarde=-Infinity;proteccionesEntrada=0;agendar();},
+    actualizar(){cancelarExtra();ultimo=null;muestras=[];lentos=[];periodo=16.67;coste=pico=.6;estable=0;frioHasta=0;fallos=0;entradas.length=0;ultimaTarde=-Infinity;proteccionesEntrada=0;entradaHasta=entradaFrenoHasta=0;agendar();},
     enfriar,entrada,estadoEntrada,
     acelerando:()=>activo()&&ahora()>=frioHasta,
     estado:()=>({hz:Math.round(1000/periodo),coste,pico,nativos,extras,cedidos,acelerado:activo()&&ahora()>=frioHasta,frio:ahora()<frioHasta,pendientes:pendientes.size})

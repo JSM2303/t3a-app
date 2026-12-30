@@ -1,7 +1,7 @@
 "use strict";
 const {spawn}=require("node:child_process");
 const fs=require("node:fs");
-function crearPresentador({ruta,fuente,habilitado=()=>true,lanzar=spawn,existe=fs.existsSync,interval=100,ahora=Date.now}){
+function crearPresentador({ruta,fuente,habilitado=()=>true,lanzar=spawn,existe=fs.existsSync,interval=100,ahora=Date.now,soloRaw=false}){
  let activo=false,hijo=null,timer=null,estado="Desactivado",origin=0,fps=0,raw=0,visible=false,rawOk=false,descartados=0,gpu=0,ultimo=0;
  function detenerHijo(){
   const p=hijo;hijo=null;visible=false;
@@ -13,8 +13,8 @@ function crearPresentador({ruta,fuente,habilitado=()=>true,lanzar=spawn,existe=f
  function info(){return {ok:true,activo,estado,origin,fps,raw,visible,rawOk,descartados,gpu,mensaje:estado};}
  function iniciar(z){
   if(typeof z.hwnd!=="string"||!/^[a-f0-9]{1,16}$/i.test(z.hwnd))throw Error("HWND");
-  const p=lanzar(ruta(),[z.hwnd,String(process.pid)],{stdio:["ignore","pipe","ignore"],windowsHide:true,shell:false});
-  hijo=p;ultimo=ahora();estado="Iniciando GPU→GPU";let linea="";
+  const p=lanzar(ruta(),[z.hwnd,String(process.pid),...(soloRaw?["--raw-only"]:[])],{stdio:["ignore","pipe","ignore"],windowsHide:true,shell:false});
+  hijo=p;ultimo=ahora();estado=soloRaw?"Iniciando Raw Input":"Iniciando GPU→GPU";let linea="";
   const error=(s)=>{if(hijo===p)cerrar(typeof s==="string"?s:"Presentador detenido; juego original restaurado.");};
   p.on("error",error);p.on("exit",error);
   p.stdout.on("data",d=>{
@@ -24,7 +24,7 @@ function crearPresentador({ruta,fuente,habilitado=()=>true,lanzar=spawn,existe=f
    let i;
    while((i=linea.indexOf("\n"))>=0){
     const s=linea.slice(0,i).trim();linea=linea.slice(i+1);
-    if(s==="READY RAW"||s==="READY"){rawOk=s==="READY RAW";ultimo=ahora();estado="GPU lista; esperando imágenes";}
+    if(s==="READY RAW"||s==="READY"){rawOk=s==="READY RAW";ultimo=ahora();estado=soloRaw?"Raw Input registrado":"GPU lista; esperando imágenes";}
     else if(s==="STOP"){error("Presentador detenido; juego original restaurado.");return;}
     else if(/^ERROR [\w -]{1,100}$/.test(s)){error(s+"; juego original restaurado.");return;}
     else {
@@ -33,7 +33,7 @@ function crearPresentador({ruta,fuente,habilitado=()=>true,lanzar=spawn,existe=f
      const m=/^STAT (\d{1,6}) (\d{1,6}) (\d{1,6}) (\d{1,6}) ([01])$/.exec(s);
      if(m){
       origin=Number(m[1]);fps=Number(m[2]);descartados=Number(m[3]);raw=Number(m[4]);visible=m[5]==="1";ultimo=ahora();
-      estado=visible?"GPU→GPU presentando":"Juego original visible (ratón, foco o cuadro no compatible)";
+      estado=soloRaw?"Raw Input activo (sólo medición)":visible?"GPU→GPU presentando":"Juego original visible (ratón, foco o cuadro no compatible)";
      }
     }
    }
@@ -43,7 +43,7 @@ function crearPresentador({ruta,fuente,habilitado=()=>true,lanzar=spawn,existe=f
   if(!activo)return;
   let z;try{z=fuente();}catch{}
   if(!z){detenerHijo();estado="En espera de una partida sin paneles";return;}
-  if(hijo&&ahora()-ultimo>6000){cerrar("Sin respuesta GPU; juego original restaurado.");return;}
+  if(hijo&&ahora()-ultimo>6000){cerrar(soloRaw?"Sin respuesta Raw Input":"Sin respuesta GPU; juego original restaurado.");return;}
   if(!hijo){try{iniciar(z);}catch{cerrar("No se pudo iniciar el presentador GPU.");}}
  }
  function abrir(){

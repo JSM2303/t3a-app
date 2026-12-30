@@ -50,13 +50,14 @@ const teclado=crearPlanificadorFluido(env,()=>true,()=>true,()=>true,()=>1100);
 function dk(){clock+=cost;if(!done)teclado.pedir(dk);}
 teclado.pedir(dk);run(500);
 teclado.entrada(2);teclado.entrada(7);run(520);teclado.entrada(8);
-assert(teclado.estado().frio);assert.equal(teclado.estadoEntrada().protecciones,1);
+assert(teclado.estadoEntrada().reducido);assert(!teclado.estadoEntrada().freno);assert.equal(teclado.estadoEntrada().protecciones,1);
 assert.equal(teclado.estadoEntrada().p95,8);
 const antesPausa=teclado.estado();run(630);
-assert.equal(teclado.estado().extras,antesPausa.extras);assert(teclado.estado().nativos>antesPausa.nativos);
+assert(teclado.estado().extras>antesPausa.extras);assert(teclado.estado().extras-antesPausa.extras<=4*(teclado.estado().nativos-antesPausa.nativos+1));assert(teclado.estado().nativos>antesPausa.nativos);
 run(1000);assert(teclado.estado().extras>antesPausa.extras);
 teclado.entrada(13,false);assert(!teclado.estado().frio);
-teclado.entrada(14,true);assert(teclado.estado().frio);
+teclado.entrada(14,true);assert(teclado.estadoEntrada().freno);
+const grave=teclado.estado().extras;run(1100);assert.equal(teclado.estado().extras,grave);run(1300);assert(teclado.estado().extras>grave);
 assert.equal(teclado.estadoEntrada().protecciones,2);
 for(let i=0;i<100;i++)teclado.entrada(0,false);
 assert.equal(teclado.estadoEntrada().n,64);assert.equal(teclado.estadoEntrada().max,0);

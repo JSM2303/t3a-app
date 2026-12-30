@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld("river", {
   limpiarCacheVideo:()=>ipcRenderer.invoke("limpiar-cache-video"),
   monitorT3A: (gpu=false) => ipcRenderer.invoke("monitor-t3a",gpu===true),
   videoAhora: () => ipcRenderer.invoke("video-ahora"),
+  rawT3A: accion=>ipcRenderer.invoke("raw-t3a",accion),
   presentador: accion=>ipcRenderer.invoke("presentador-t3a",accion),
   visorNativo: accion=>ipcRenderer.invoke("visor-nativo-t3a",accion),
   abrirGraficosWindows:()=>ipcRenderer.invoke("abrir-graficos-windows"),

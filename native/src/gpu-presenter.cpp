@@ -14,6 +14,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <stdexcept>
 #include <memory>
 #include "gpu-metrics.hpp"
@@ -25,7 +26,7 @@ using namespace winrt::Windows::Graphics::DirectX::Direct3D11;
 using Clock=std::chrono::steady_clock;
 namespace {
 HWND parent{};
-bool running=true;
+bool running=true, soloRaw=false;
 t3a::gpu::Counters counts{};
 void status(const char* s){std::printf("%s\n",s);std::fflush(stdout);}
 void check(HRESULT h){winrt::check_hresult(h);}
@@ -39,7 +40,7 @@ LRESULT CALLBACK wnd(HWND h,UINT m,WPARAM w,LPARAM l){
   if(GetForegroundWindow()==parent&&GetRawInputData(reinterpret_cast<HRAWINPUT>(l),RID_INPUT,&r,&n,sizeof(RAWINPUTHEADER))!=UINT(-1)&&r.header.dwType==RIM_TYPEKEYBOARD){
    counts.key();
    // Aggregate only, focused T3A; no key injection or capture of text.
-   if(r.data.keyboard.VKey==VK_F10&&!(r.data.keyboard.Flags&RI_KEY_BREAK))running=false;
+   if(!soloRaw&&r.data.keyboard.VKey==VK_F10&&!(r.data.keyboard.Flags&RI_KEY_BREAK))running=false;
   }
   return DefWindowProcW(h,m,w,l);
  }
@@ -137,7 +138,9 @@ __declspec(dllexport) DWORD NvOptimusEnablement=1;
 __declspec(dllexport) int AmdPowerXpressRequestHighPerformance=1;
 }
 int main(int argc,char** argv){
- if(argc!=3)return 2;
+ if(argc!=3&&argc!=4)return 2;
+ soloRaw=argc==4&&std::strcmp(argv[3],"--raw-only")==0;
+ if(argc==4&&!soloRaw)return 2;
  SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
  char* end=nullptr;const auto n=std::strtoull(argv[1],&end,16);if(!n||!end||*end)return 2;
  parent=reinterpret_cast<HWND>(static_cast<UINT_PTR>(n));
@@ -145,6 +148,28 @@ int main(int argc,char** argv){
  char* endPid=nullptr;const auto owner=std::strtoul(argv[2],&endPid,10);
  if(!IsWindow(parent)||!pid||!endPid||*endPid||pid!=owner)return 2;
  HWND h=nullptr;
+ // Independent aggregate Raw Input probe, no WGC, GPU, overlay, key injection,
+ // or legacy keyboard suppression. Counts only when the supplied T3A HWND is foreground.
+ if(soloRaw){
+  WNDCLASSW wc{};wc.lpfnWndProc=wnd;wc.hInstance=GetModuleHandleW(nullptr);wc.lpszClassName=L"T3ARawProbe26";
+  if(!RegisterClassW(&wc)){status("ERROR clase Raw Input");return 3;}
+  h=CreateWindowExW(0,wc.lpszClassName,L"",0,0,0,0,0,HWND_MESSAGE,nullptr,wc.hInstance,nullptr);
+  if(!h){status("ERROR ventana Raw Input");return 3;}
+  RAWINPUTDEVICE rid{0x01,0x06,RIDEV_INPUTSINK,h};
+  if(!RegisterRawInputDevices(&rid,1,sizeof(rid))){DestroyWindow(h);status("ERROR registro Raw Input");return 3;}
+  status("READY RAW");auto report=Clock::now();
+  while(running&&IsWindow(parent)){
+   MSG msg{};while(PeekMessageW(&msg,nullptr,0,0,PM_REMOVE)){if(msg.message==WM_QUIT)running=false;TranslateMessage(&msg);DispatchMessageW(&msg);}
+   const auto now=Clock::now();
+   if(now-report>=std::chrono::seconds(1)){
+    const auto dt=std::chrono::duration<double>(now-report).count();
+    std::printf("STAT 0 0 0 %u 0\n",t3a::gpu::rate(counts.raw,dt));std::fflush(stdout);
+    counts={};report=now;
+   }
+   MsgWaitForMultipleObjectsEx(0,nullptr,250,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
+  }
+  DestroyWindow(h);status("STOP");return 0;
+ }
  try{
   winrt::init_apartment(winrt::apartment_type::multi_threaded);
   if(!GraphicsCaptureSession::IsSupported()){status("ERROR WGC no disponible");return 3;}

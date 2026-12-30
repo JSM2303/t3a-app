@@ -21,5 +21,11 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  allowed=true;await wait(25);assert.equal(launches,2);
  proc.stdout.write("STOP\n");assert.equal(presenter.info().activo,false);assert.ok(proc.killed);
  presenter.abrir();await wait(25);clock+=6500;await wait(25);assert.equal(presenter.info().activo,false);assert.match(presenter.info().estado,/Sin respuesta/);
+ // Raw-only does not depend on GPU presentation and accepts only aggregate statistics.
+ const raw=crearPresentador({ruta:()=>"fake",fuente:()=>allowed?z:null,existe:()=>true,interval:5,soloRaw:true,
+  lanzar:(exe,args)=>{assert.deepEqual(args,["abc",String(process.pid),"--raw-only"]);proc=new EventEmitter();proc.stdout=new PassThrough();proc.kill=()=>{};return proc;}});
+ raw.abrir();await wait(25);proc.stdout.write("READY RAW\nSTAT 0 0 0 16 0\n");
+ assert.equal(raw.info().raw,16);assert.equal(raw.info().visible,false);assert.match(raw.info().estado,/medición/);
+ allowed=false;raw.actualizar();assert.equal(raw.info().raw,16);assert(raw.info().activo);raw.cerrar();
  console.log("GPU: sin transporte de bitmaps, métricas separadas, espera, cierre y watchdog OK");
 })().catch(e=>{console.error(e);process.exitCode=1;});

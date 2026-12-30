@@ -131,7 +131,7 @@ function acomodar() {
   if (entrenar.activo()) { colocarVista(juego, { x: 0, y: arriba, width: 0, height: 0 }); entrenar.acomodar(zona); }
   else colocarVista(juego,zona);
   aLosMarcos("completa", pantallaCompleta);
-  presentador.actualizar();
+  presentador.actualizar();rawMonitor.actualizar();
 }
 const esHaxball = (url) => { try { return /(^|\.)haxball\.com$/i.test(new URL(url).hostname) || url.startsWith(HAXBALL); } catch { return false; } };
 
@@ -247,11 +247,11 @@ function crearVentana() {
   acomodar();
   ventana.on("resize", acomodar);
   ventana.on("focus", () => ventana?.flashFrame(false));
-  ventana.on("blur",()=>presentador.actualizar());
-  ventana.on("minimize",()=>presentador.actualizar());
+  ventana.on("blur",()=>{presentador.actualizar();rawMonitor.actualizar();});
+  ventana.on("minimize",()=>{presentador.actualizar();rawMonitor.actualizar();});
   ventana.on("closed", () => {
     visorNativo.cerrar();
-    presentador.cerrar();
+    presentador.cerrar();rawMonitor.cerrar();
     // con BaseWindow, Electron no cierra solo lo de adentro: si no, Haxball seguiría en la sala de fondo
     try { entrenar.cerrar(); } catch { /* que el cierre nunca quede a medias */ }
     for (const vista of [juego, interfaz]) { try { vista?.webContents.close(); } catch { /* ya estaba cerrada */ } }
@@ -304,10 +304,10 @@ ipcMain.handle("monitor-t3a",async(e,medirGpu)=>{
     if(marco)d=await marco.executeJavaScript("window.__RC?.diagnostico()||null");
   }catch{}
   const s=await consultarMonitor(medirGpu===true&&!desdeJuego);
-  return monitor.presentar(d,s);
+  return monitor.presentar(d,{...s,rawT3A:rawMonitor.info()});
 });
 // El presentador usa WGC y copia GPU→GPU; no lee píxeles en Electron.
-const presentador=crearPresentador({
+const opcionesPresentador={
   ruta:()=>app.isPackaged?path.join(process.resourcesPath,"t3a-native","T3A-Presentador-D3D11.exe"):path.join(__dirname,"native","build","Release","T3A-Presentador-D3D11.exe"),
   habilitado:()=>process.platform==="win32",
   fuente:()=>{
@@ -319,10 +319,18 @@ const presentador=crearPresentador({
     if(hwnd.length!==8)return null;
     return {hwnd:hwnd.readBigUInt64LE().toString(16)};
   }
+};
+const presentador=crearPresentador(opcionesPresentador);
+const rawMonitor=crearPresentador({...opcionesPresentador,soloRaw:true,interval:250});
+ipcMain.handle("raw-t3a",(e,accion)=>{
+  if(e.sender!==interfaz?.webContents)return {ok:false,mensaje:"Origen no autorizado."};
+  if(accion==="abrir"){presentador.cerrar();return rawMonitor.abrir();}
+  if(accion==="cerrar")return rawMonitor.cerrar();
+  return rawMonitor.info();
 });
 ipcMain.handle("presentador-t3a",(e,accion)=>{
   if(e.sender!==interfaz?.webContents)return {ok:false,mensaje:"Origen no autorizado."};
-  if(accion==="abrir"){visorNativo.cerrar();return presentador.abrir();}
+  if(accion==="abrir"){visorNativo.cerrar();rawMonitor.cerrar();return presentador.abrir();}
   if(accion==="cerrar")return presentador.cerrar();
   return presentador.info();
 });
@@ -1525,7 +1533,7 @@ if (!app.requestSingleInstanceLock()) {
   let saliendo = false;
   app.on("before-quit", (e) => {
     visorNativo.cerrar();
-    presentador.cerrar();
+    presentador.cerrar();rawMonitor.cerrar();
     video.anduvo(MARCA_VIDEO);  // se cerró bien
     presencia.cerrar();
     if (ventanaSala && !saliendo) {  // primero se guarda la rec de la sala

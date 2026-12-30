@@ -52,3 +52,25 @@ c.canvas.width=1600;now++;assert.equal(drawGrass().repetition,'repeat');lateral(
 tp.ajustar(opts);c.canvas.width=1920;c.setTransform(-2.2,0,0,2.2,960,540);drawGrass();lateral();now+=41;assert.equal(drawGrass().repetition,'no-repeat');assert.equal(lateral(),3);
 tp.ajustar({});assert(bitmaps.every(b=>b.closed));
 console.log('OK: material T3A 100 reutilizaciones; dos grupos laterales 200 reutilizaciones en 100 dibujos. Operaciones de decorado de '+directo+' a 3 (incluida sombra del balón). Zoom, espejo, festejo, resize, desactivación y fallback.');
+
+// Pista personalizada: dos rellenos distintos deben calentarse a la vez, no invalidarse mutuamente.
+const pista={X:440,Y:230,exportar:()=>JSON.stringify({bg:{type:"hockey",width:370,height:210}})};
+function drawPista(est=pista){
+  const prev=c.styles.length;
+  tp.fondo(c,{},()=>{for(let i=0;i<2;i++){c.fillStyle=original;c.strokeStyle="#e9cc6e";c.fill();}},est);
+  return c.styles.slice(prev);
+}
+tp.ajustar({pisoFutsal:"cemento",cacheCancha:true});
+c.setTransform(2.2,0,0,2.2,960,540);
+let ps=drawPista();assert(ps.every(p=>p.repetition==="repeat"));assert.notEqual(ps[0],ps[1]);
+now+=41;ps=drawPista();assert(ps.every(p=>p.repetition==="no-repeat"));assert.notEqual(ps[0],ps[1]);
+const b0=tp.cacheEstado();assert.equal(b0.materialCapas,2);
+for(let i=0;i<100;i++){now++;assert.deepEqual(drawPista(),ps);}
+const b1=tp.cacheEstado();assert.equal(b1.materialHits-b0.materialHits,200);assert.equal(b1.materialBuild,b0.materialBuild);
+const old=bitmaps.slice();c.setTransform(-.9,0,0,.9,960,540);now++;
+assert(drawPista().every(p=>p.repetition==="repeat"));assert(old.every(b=>b.closed));
+now+=41;assert(drawPista().every(p=>p.repetition==="no-repeat"));assert.equal(tp.cacheEstado().materialCapas,2);
+tp.ajustar({pisoFutsal:"parquet",cacheCancha:true});now++;drawPista();now+=41;assert(drawPista().every(p=>p.repetition==="no-repeat"));
+tp.ajustar({pisoFutsal:"cemento",cacheCancha:false});assert(bitmaps.every(b=>b.closed));assert(drawPista().every(p=>p.repetition==="repeat"));
+tp.ajustar({pisoFutsal:"cemento",cacheCancha:true});now++;drawPista();now+=41;fail=true;assert(drawPista().every(p=>p.repetition==="repeat"));assert.equal(tp.cacheEstado().materialCapas,0);
+console.log("OK: cemento y parquet, 200 reutilizaciones en 100 cuadros; zoom panorámico, espejo, ajuste y fallback.");

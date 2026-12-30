@@ -1,4 +1,4 @@
-name: T3A 0.2.6 - GPU D3D11 Alpha 6
+name: T3A 0.2.6 - GPU D3D11 Alpha 7
 on:
   workflow_dispatch:
 permissions:
@@ -31,6 +31,6 @@ jobs:
       - run: npx electron-builder --config native/electron-builder-nativo.cjs --win portable --x64 --publish never
       - uses: actions/upload-artifact@v4
         with:
-          name: T3A-0.2.6-Native-Alpha6
+          name: T3A-0.2.6-Native-Alpha7
           path: dist-nativo/*.exe
           if-no-files-found: error
