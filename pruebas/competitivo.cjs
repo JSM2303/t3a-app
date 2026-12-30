@@ -43,7 +43,7 @@ assert(pre.includes("Object.assign(capa,{festejoVisual:false"));assert(pre.inclu
 console.log("OK: forma reciente, puntos, progreso y modo competitivo reversible.");
 
 assert(pre.includes('arenaT3A:false,estadio:"no",redT3A:false,sombraFichas:false'));
-assert(pre.includes('graba:false,fps:5000'));assert(pre.includes('if(ajustes.modoCompetitivo===true)return cartelito("Los clips'));
+assert(pre.includes('graba:false,fps:Number(ajustes.fps)===1100?1100:5000'));assert(pre.includes('if(ajustes.modoCompetitivo===true)return cartelito("Los clips'));
 const cap=fs.readFileSync(require.resolve("../capa_sala"),"utf8"),vm=require("node:vm");
 const fragmento=cap.slice(cap.indexOf("const escalasCompetitivas="),cap.indexOf("const inicio = cuidado",cap.indexOf("const escalasCompetitivas=")));
 const contexto={N:{escala:"escala"},aj:{modoCompetitivo:true,escalaPreferida:1},dib:{escala:1}};

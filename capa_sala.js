@@ -891,7 +891,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     if(!activo){histFPS.length=histPing.length=0;}
     const ping=resumirMuestras(histPing);
     const variacion=histPing.length>1?Math.round(histPing.slice(1).reduce((s,v,i)=>s+Math.abs(v-histPing[i]),0)/(histPing.length-1)*10)/10:null;
-    return {fps:resumirMuestras(histFPS),ping,variacion,dibujo:document.documentElement.dataset.t3aDibujo||null,local:guardia.estado(),red:await red()};
+    return {fps:resumirMuestras(histFPS),ping,variacion,dibujo:document.documentElement.dataset.t3aDibujo||null,local:guardia.estado(),cacheEstadio:window.__RE?.cacheEstado?.()||null,red:await red()};
   }
   function contarFPSReal(c){
     if(!c.canvas?.isConnected||document.hidden)return;

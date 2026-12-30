@@ -70,7 +70,7 @@ function presentar(d,s){
   const gpuTexto=s.gpuCuando?val(s.gpu,"%")+" · "+Math.max(0,Math.round((Date.now()-s.gpuCuando)/1000))+" s atrás":"Medir manualmente";
   return {rendimiento:[
     ["FPS reales",val(f?.actual)],["FPS mín. / prom. / máx.",f?[f.min,f.promedio,f.max].join(" / "):"N/D"],
-    ["Muestras de FPS",val(f?.n," s aprox.")],["Dibujo CPU · prom. / máx.",d?.dibujo||"N/D"],["Espera local / pico",local?.activo?val(local.demora," ms")+" / "+val(local.pico," ms"):"N/D"],
+    ["Muestras de FPS",val(f?.n," s aprox.")],["Caché panorámica",d?.cacheEstadio?(d.cacheEstadio.activo?"Activa":"Ruta directa")+" · "+val(d.cacheEstadio.aciertos)+" reutilizados / "+val(d.cacheEstadio.composiciones)+" composiciones / "+val(d.cacheEstadio.directos)+" directos / "+val(d.cacheEstadio.fallos)+" fallos":"N/D"],["Dibujo CPU · prom. / máx.",d?.dibujo||"N/D"],["Espera local / pico",local?.activo?val(local.demora," ms")+" / "+val(local.pico," ms"):"N/D"],
     ["CPU de T3A",val(s.cpu,"%")],["RAM de T3A (suma residente)",val(s.ram," MB")],["GPU detectada",s.modelo||"Consultando / N/D"],["Motor GPU más ocupado de T3A",s.windows?gpuTexto:"N/D en este sistema"]
   ],conexion:[
     ["Ping actual (juego)",val(p?.actual," ms")],["Ping mín. / prom. / máx.",p?[p.min,p.promedio,p.max].join(" / ")+" ms":"N/D"],

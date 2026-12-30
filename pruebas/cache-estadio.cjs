@@ -1,0 +1,42 @@
+'use strict';
+// Prueba funcional sin GPU: cuenta operaciones del decorado, no mide FPS.
+const assert=require('node:assert/strict');
+const {estadioSala,ESTADIO_BASE}=require('../estadio');
+let now=100,scale=1,tx=960,ty=540,fail=false,bitmaps=[];
+global.performance={now:()=>now};global.matchMedia=()=>({matches:false});
+class Ctx{
+ constructor(canvas){this.canvas=canvas;this.images=[];this.globalAlpha=1;this.globalCompositeOperation='source-over';this.filter='none';this.imageSmoothingEnabled=true;this.imageSmoothingQuality='low';}
+ getTransform(){return {a:scale,b:0,c:0,d:scale,e:tx,f:ty,inverse:()=>({transformPoint:p=>({x:(p.x-tx)/scale,y:(p.y-ty)/scale})})};}
+ drawImage(...args){assert(!args[0].closed);this.images.push(args);}
+ createLinearGradient(){return {addColorStop(){}};}
+ createRadialGradient(){return {addColorStop(){}};}
+}
+for(const f of ['clearRect','fillText','save','restore','scale','translate','rotate','beginPath','roundRect','fill','stroke','ellipse','arc','moveTo','lineTo','quadraticCurveTo','closePath','clip','fillRect','rect','setTransform','transform','setLineDash'])Ctx.prototype[f]=()=>{};
+class Canvas{constructor(w=1,h=1){this.width=w;this.height=h;this.ctx=new Ctx(this);}getContext(){return this.ctx;}}
+class Offscreen extends Canvas{transferToImageBitmap(){if(fail)throw Error('simulado');const b={width:this.width,height:this.height,closed:false,close(){this.closed=true;}};bitmaps.push(b);return b;}}
+global.window={};global.document={createElement:()=>new Canvas()};global.OffscreenCanvas=Offscreen;
+const N={juego:'game',estadio:'stadium',limiteX:'width',limiteY:'height',segmentos:'segments',tiempo:'time',golesRojo:'red',golesAzul:'blue',jugadores:'players'};
+const state={game:{stadium:{width:400,height:200,segments:[]},time:0,red:0,blue:0},players:[]};
+estadioSala(N,ESTADIO_BASE);const re=window.__RE,c=new Canvas(1920,1080).ctx;
+const draw=()=>{c.images=[];c.globalAlpha=1;re.dibujar(c,state);assert.equal(re.estado().fallas,0);return c.images.length;};
+re.mirar(state,1);
+assert(draw()>1);now=130;assert.equal(draw(),1);
+const first=bitmaps.at(-1);assert(first&&!first.closed);
+now=131;assert.equal(draw(),1);assert.equal(c.images[0][0],first);assert.equal(re.cacheEstado().aciertos,1);
+now=166;assert.equal(draw(),1);assert(first.closed);assert.notEqual(bitmaps.at(-1),first);
+let before=re.cacheEstado().composiciones, hitsBefore=re.cacheEstado().aciertos;
+for(let i=0;i<100;i++){now+=1;draw();}
+const st=re.cacheEstado();assert(st.aciertos-hitsBefore>=90);assert(st.composiciones-before<10);assert.equal(st.aciertos-hitsBefore+st.composiciones-before,100);
+const old=bitmaps.at(-1);tx+=10;now++;assert(draw()>1);assert(old.closed);assert(!re.cacheEstado().activo);
+now+=25;assert.equal(draw(),1);assert(re.cacheEstado().activo);
+const old2=bitmaps.at(-1);c.canvas.width=1600;now++;draw();assert(old2.closed);
+now+=25;assert.equal(draw(),1);
+const old3=bitmaps.at(-1);re.ajustar({cacheEstadio:false});assert(old3.closed);now+=25;assert(draw()>1);now+=25;assert(draw()>1);
+re.ajustar({cacheEstadio:true});now++;draw();now+=25;assert.equal(draw(),1);
+const old4=bitmaps.at(-1);scale=6;tx=800;ty=540;now++;draw();assert(old4.closed);assert(!re.cacheEstado().activo);
+scale=1;now+=25;draw();now+=25;fail=true;assert(draw()>1);assert.equal(re.cacheEstado().fallos,1);assert(!re.cacheEstado().activo);
+now+=40;assert(draw()>1);fail=false;re.ajustar({cacheEstadio:true});now++;draw();now+=25;assert.equal(draw(),1);
+state.game.red=1;now++;re.mirar(state,1);assert.equal(draw(),1);assert.equal(re.cacheEstado().activo,true);
+re.ajustar({arenaT3A:false,estadio:'no'});assert.equal(draw(),0);assert(!re.cacheEstado().activo);
+assert(bitmaps.every(b=>b.closed));
+console.log('OK: caché panorámica, '+(st.aciertos-hitsBefore)+' reutilizaciones, '+(st.composiciones-before)+' composiciones nuevas en 100 dibujos; invalidación por cámara, tamaño y ajustes; fallback y liberación.');
