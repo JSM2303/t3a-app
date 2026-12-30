@@ -3,7 +3,9 @@ const assert=require("node:assert/strict"),fs=require("node:fs"),{presentar,pres
 const pkg=require("../package.json"),lock=require("../package-lock.json");
 assert.equal(pkg.version,"0.2.6");assert.equal(lock.version,pkg.version);assert.equal(lock.packages[""].version,pkg.version);
 for(const n of ["T3A-Visor-D3D11.exe","T3A-Presentador-D3D11.exe"])assert(pkg.build.extraResources.some(x=>x.from.endsWith(n)&&x.to==="t3a-native/"+n));
-const main=fs.readFileSync("main.js","utf8"),html=fs.readFileSync("interfaz.html","utf8");
+// Git puede entregar CRLF en Windows y LF en otros sistemas. Normalizar sólo el texto de verificación.
+const leerTexto=f=>fs.readFileSync(f,"utf8").replace(/\r\n/g,"\n");
+const main=leerTexto("main.js"),html=leerTexto("interfaz.html");
 assert(main.includes("rawMonitor.abrir(true);\n  acomodar();"));assert(main.includes("soloRaw:true,interval:250"));
 assert(main.includes("Object.assign(ajustes,cambios, RENDIMIENTO_FIJO)")||main.includes("Object.assign(ajustes, cambios, RENDIMIENTO_FIJO)"));
 assert(main.includes("cacheCancha:true,cacheEstadio:true,franjasCercanas:false,materialCercanoOrigen:true,cacheArcosCercanos:false,medirDibujo:false"));
