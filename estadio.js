@@ -846,7 +846,7 @@ function estadioSala(N, BASE) {
   // Sólo la decoración de T3A. No se incluye la cancha, sus discos, el HUD ni la entrada.
   // La caché es una textura del mismo tamaño que la salida; jamás se estira una cámara antigua.
   let fondo=null, vistaFondo=null, fondoNo=false, franjasNo=false;
-  const fondoStats={aciertos:0,composiciones:0,directos:0,activo:false,fallos:0,pixelesEvitados:0,vistasReutilizadas:0,vistasCalculadas:0,franjasReutilizadas:0,franjasCalculadas:0,franjasCompactas:false,pixelesCache:0,pixelesCacheCompleta:0,fallosFranjas:0};
+  const fondoStats={aciertos:0,composiciones:0,directos:0,activo:false,fallos:0,pixelesEvitados:0,vistasReutilizadas:0,vistasCalculadas:0,franjasReutilizadas:0,franjasCalculadas:0,franjasCompactas:false,pixelesCache:0,pixelesCacheCompleta:0,fallosFranjas:0,composicionesEvitadas:0,recortesComposicion:0};
   function soltarFondo(){
     try{fondo?.imagen?.close();}catch{}
     for(const b of fondo?.bandas||[])try{b.imagen?.close();}catch{}
@@ -888,12 +888,26 @@ function estadioSala(N, BASE) {
     const {franjas}=vistaFondo;
     if(!vistaFondo.elegible||t-vistaFondo.desde<24)return false;
     const fx=prepararEfectos(arena,anim,t,festeja);
+    ultimoAmbiente=fx.stats;
     // Una textura por franja visible, con dos píxeles de margen para el filtro.
     // Mantiene escala 1:1 y orden de dibujo. No toca la textura del césped.
     const compacta=aj.franjasCercanas&&!franjasNo&&!!franjas&&franjas.rects.length>0&&vistaFondo.omitidos>=35;
-    const valido=(fondo?.imagen||fondo?.bandas)&&fondo.vista===vistaFondo&&fondo.arena===arena&&fondo.aj===aj&&
-      fondo.anim===anim.imagen&&fondo.festeja===!!festeja&&
-      (fondo.fx===fx||(!fondo.fx.lista.length&&!fx.lista.length));
+    // En cámara cercana, los efectos que no intersectan el lienzo no obligan
+    // a recomponer el bitmap. Conservamos la animación de gradas y las vallas.
+    // Monumental usa una capa de efectos reescalada: no aplicamos esta prueba.
+    const cercana=!!franjas&&vistaFondo.omitidos>=35;
+    let sinFxVisible=false;
+    if(cercana&&arena.estilo!=="monumental"){
+      if(vistaFondo.fxVisibleEvaluado!==fx){
+        vistaFondo.fxVisibleEvaluado=fx;
+        vistaFondo.sinFxVisible=!fx.lista.some(q=>q.x+q.r>vx0&&q.x-q.r<vx1&&q.y+q.r>vy0&&q.y-q.r<vy1);
+      }
+      sinFxVisible=vistaFondo.sinFxVisible;
+    }
+    const mismaBase=(fondo?.imagen||fondo?.bandas)&&fondo.vista===vistaFondo&&fondo.arena===arena&&fondo.aj===aj&&
+      fondo.anim===anim.imagen&&fondo.festeja===!!festeja;
+    const valido=mismaBase&&(fondo.fx===fx||(!fondo.fx.lista.length&&!fx.lista.length)||(sinFxVisible&&fondo.sinFxVisible));
+    if(valido&&fondo.fx!==fx&&sinFxVisible&&fondo.sinFxVisible)fondoStats.composicionesEvitadas++;
     try{
       if(!valido){
         if(!fondo){
@@ -922,6 +936,13 @@ function estadioSala(N, BASE) {
           try{
             g.imageSmoothingEnabled=c.imageSmoothingEnabled;
             g.imageSmoothingQuality=c.imageSmoothingQuality;
+            if(cercana&&!compacta){
+              // Ya se omite el centro al leer el bitmap; omitirlo también al
+              // rasterizarlo, con margen de 2 px para los bordes de cada tira.
+              g.beginPath();
+              for(const [x,y,bw,bh] of franjas.rects)g.rect(x-2,y-2,bw+4,bh+4);
+              g.clip();fondoStats.recortesComposicion++;
+            }
             g.setTransform(tr.a,tr.b,tr.c,tr.d,tr.e-ox,tr.f-oy);
             pintarArena(g,m,t,festeja,tr,vx0,vx1,vy0,vy1,anim);
           }finally{g.restore();}
@@ -930,7 +951,7 @@ function estadioSala(N, BASE) {
         };
         if(fondo.bandas){for(const b of fondo.bandas)render(b,b.ox,b.oy);}
         else render(fondo,0,0);
-        Object.assign(fondo,{vista:vistaFondo,arena,aj,anim:anim.imagen,festeja:!!festeja,fx});
+        Object.assign(fondo,{vista:vistaFondo,arena,aj,anim:anim.imagen,festeja:!!festeja,fx,sinFxVisible});
         fondoStats.composiciones++;
       }else fondoStats.aciertos++;
       c.save();try{

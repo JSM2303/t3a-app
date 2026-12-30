@@ -513,15 +513,30 @@ function presentacionSala(N,reconocerVictoria) {
     const r=document.createElement("canvas");r.width=Math.max(1,Math.round(l.width*res));r.height=Math.max(1,Math.round(l.height*res));
     const g=r.getContext("2d");g.imageSmoothingEnabled=true;g.imageSmoothingQuality="high";g.drawImage(l,0,0,r.width,r.height);return r;
   }
+  // 0.2.7: congelar sólo el mosaico periódico, no los píxeles de la cancha.
+  // La superficie de origen es opaca; no cambia tamaño, fase ni filtro del patrón.
+  // Si el backend no puede producir un bitmap, se conserva el canvas original.
+  function mosaicoInmutable(tile){
+    let im=null;
+    try{
+      if(typeof OffscreenCanvas==="undefined")return tile;
+      const l=new OffscreenCanvas(tile.width,tile.height),g=l.getContext("2d",{alpha:false});
+      if(!g||typeof l.transferToImageBitmap!=="function")return tile;
+      g.imageSmoothingEnabled=false;g.drawImage(tile,0,0);
+      im=l.transferToImageBitmap();
+      if(im.width!==tile.width||im.height!==tile.height)throw Error("mosaico incompleto");
+      cacheCerca.mosaicosInmutables++;return im;
+    }catch{try{im?.close();}catch{}cacheCerca.mosaicosFallos++;return tile;}
+  }
   function texturaEn(c,estado,actual){
     const estilo=aj.pastoEstilo==="sintetico"?"sintetico":"natural",orient=["vertical","horizontal","no"].includes(aj.pastoFranjas)?aj.pastoFranjas:"vertical";
     if(!texturasPasto.has(estilo))texturasPasto.set(estilo,crearPasto(estilo==="sintetico"));
     const texturaPasto=texturasPasto.get(estilo),[rx,ry]=escalas(c,estado,actual);
     const limite=orient==="horizontal"?(estado.info.alto||180):(estado.info.ancho||370);
     const franja=limite*2/10,T=Math.max(64,Math.min(1024,Math.round(2*franja/.76)));
-    const calidad=calidadTextura(),tileKey=estilo+":"+orient+":"+T+":"+calidad,clave=tileKey+":"+limite+":"+rx+":"+ry,previo=patronesPasto.get(c);
+    const calidad=calidadTextura(),cerca=estado.rutaOrigenCerca===true,tileKey=estilo+":"+orient+":"+T+":"+calidad+(cerca?":inmutable":""),clave=tileKey+":"+limite+":"+rx+":"+ry,previo=patronesPasto.get(c);
     if(previo?.clave===clave)return previo.p;
-    let tile=mosaicosPasto.get(tileKey);
+    let entrada=mosaicosPasto.get(tileKey),tile=entrada?.tile;
     if(!tile){
       if(orient==="no")tile=texturaPasto;else{
         tile=document.createElement("canvas");tile.width=orient==="vertical"?T:512;tile.height=orient==="horizontal"?T:512;
@@ -530,9 +545,15 @@ function presentacionSala(N,reconocerVictoria) {
         if(orient==="vertical")g.fillRect(T/2,0,T/2,512);else g.fillRect(0,T/2,512,T/2);
       }
       tile=reducirTextura(tile,calidad);
-      if(mosaicosPasto.size>=(aj.cacheCompacta?3:8))mosaicosPasto.delete(mosaicosPasto.keys().next().value);mosaicosPasto.set(tileKey,tile);
+      entrada={tile,imagen:cerca?mosaicoInmutable(tile):tile};
+      if(mosaicosPasto.size>=(aj.cacheCompacta?3:8))mosaicosPasto.delete(mosaicosPasto.keys().next().value);mosaicosPasto.set(tileKey,entrada);
     }
-    const p=c.createPattern(tile,"repeat");
+    let p;
+    if(entrada.imagen!==tile){
+      try{p=c.createPattern(entrada.imagen,"repeat");if(!p)throw Error("patrón no disponible");}
+      catch{entrada.imagen=tile;cacheCerca.mosaicosFallos++;}
+    }
+    if(!p)p=c.createPattern(tile,"repeat");
     if(p?.setTransform && typeof DOMMatrix!=="undefined"){
       const sx=(orient==="vertical"?2*franja:512*.76)/tile.width,sy=(orient==="horizontal"?2*franja:512*.76)/tile.height;
       p.setTransform(new DOMMatrix().translate(orient==="vertical"?-limite/rx:0,orient==="horizontal"?-limite/ry:0).scale(sx/rx,sy/ry));
@@ -570,7 +591,7 @@ function presentacionSala(N,reconocerVictoria) {
   const materialesVista=new Map(), esperasMaterial=new Map();
   let materialNo=false, mapaMaterial=null, contextoMaterial=null, claveCamaraMaterial=null;
   const cacheCerca={materialHits:0,materialBuild:0,materialDirect:0,materialFallos:0,
-    origenHits:0,origenConsultas:0,origenCercano:0,lateralesHits:0,lateralesBuild:0,lateralesDirect:0,lateralesFallos:0,arcosUnidosHits:0,arcosUnidosBuild:0};
+    origenHits:0,origenConsultas:0,origenCercano:0,mosaicosInmutables:0,mosaicosFallos:0,lateralesHits:0,lateralesBuild:0,lateralesDirect:0,lateralesFallos:0,arcosUnidosHits:0,arcosUnidosBuild:0};
   function liberarMaterial(){
     for(const m of materialesVista.values())try{m.imagen?.close();}catch{}
     materialesVista.clear();esperasMaterial.clear();mapaMaterial=null;contextoMaterial=null;claveCamaraMaterial=null;
@@ -587,13 +608,13 @@ function presentacionSala(N,reconocerVictoria) {
   function guardarVista(c,t){return {w:c.canvas.width,h:c.canvas.height,q:c.imageSmoothingQuality,s:c.imageSmoothingEnabled,a:t.a,b:t.b,c:t.c,d:t.d,e:t.e,f:t.f,clave:claveVista(c,t)};}
   let revisionMaterial=0;
   function patronOrigen(c,estado,tr,slot,crear){
-    const b=estado.matriz, anterior=estado.origenes?.[slot];
+    const b=estado.matriz, anterior=estado.origenes?.[slot],cerca=slot==="pasto"&&estado.rutaOrigenCerca===true;
     // Exact comparison only. Origin pattern depends on relative scale, not translation.
-    if(anterior&&anterior.rev===revisionMaterial&&anterior.info===estado.info&&
+    if(anterior&&anterior.rev===revisionMaterial&&anterior.info===estado.info&&anterior.cerca===cerca&&
        anterior.a===tr.a&&anterior.b===tr.b&&anterior.c===tr.c&&anterior.d===tr.d&&
        anterior.ba===b.a&&anterior.bb===b.b&&anterior.bc===b.c&&anterior.bd===b.d){cacheCerca.origenHits++;return anterior.p;}
     cacheCerca.origenConsultas++;const p=crear(c,estado,tr);
-    if(p){if(!estado.origenes)estado.origenes=Object.create(null);estado.origenes[slot]={rev:revisionMaterial,info:estado.info,a:tr.a,b:tr.b,c:tr.c,d:tr.d,ba:b.a,bb:b.b,bc:b.c,bd:b.d,p};}
+    if(p){if(!estado.origenes)estado.origenes=Object.create(null);estado.origenes[slot]={rev:revisionMaterial,info:estado.info,cerca,a:tr.a,b:tr.b,c:tr.c,d:tr.d,ba:b.a,bb:b.b,bc:b.c,bd:b.d,p};}
     return p;
   }
   function materialEnPantalla(c,estado,patron,tr,slot="pasto"){

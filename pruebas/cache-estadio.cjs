@@ -52,7 +52,7 @@ console.log("Vista cercana: "+crop.pixelesEvitados+"% de píxeles transparentes 
 const compactBitmaps=c.images.map(a=>a[0]);
 re.ajustar({franjasCercanas:false});assert(compactBitmaps.every(b=>b.closed));
 now++;draw();now+=25;draw();
-assert(!re.cacheEstado().franjasCompactas);assert.equal(re.cacheEstado().pixelesCache,1920*1080);
+assert(!re.cacheEstado().franjasCompactas);assert.equal(re.cacheEstado().pixelesCache,1920*1080);assert(re.cacheEstado().recortesComposicion>0);
 assert.deepEqual(c.images.map(a=>a.slice(5,9)),rects);
 assert(c.images.every(a=>a[0]===c.images[0][0]));
 // Fallo tras completar la primera franja: cerrar cualquier resultado parcial y volver a la textura completa.
@@ -67,3 +67,16 @@ assert.deepEqual(c.images.map(a=>a.slice(5,9)),rects);
 re.ajustar({arenaT3A:false,estadio:'no'});assert.equal(draw(),0);assert(!re.cacheEstado().activo);
 assert(bitmaps.every(b=>b.closed));
 console.log('OK: caché panorámica, '+(st.aciertos-hitsBefore)+' reutilizaciones, '+(st.composiciones-before)+' composiciones nuevas en 100 dibujos; invalidación por cámara, tamaño y ajustes; fallback y liberación.');
+
+// 0.2.7: en una vista con la cancha ocupando gran parte del lienzo, comprobar
+// que se conservan exactamente las regiones de salida y no se cachea fuera de pantalla.
+re.ajustar({arenaT3A:true,franjasCercanas:false,movimientoTribuna:false,lucesTribuna:true,bengalasTribuna:false,humoTribuna:false,chispasTribuna:false,recibimientoTribuna:false});
+scale=3;tx=960;ty=540;c.canvas.width=1920;now+=10000;
+draw();assert(!re.cacheEstado().activo); // completamente dentro
+// desplazar apenas lo necesario para ver una franja exterior; los focos de gradas quedan fuera.
+ty=620+20;now+=25;draw();now+=25;draw();
+const nueva=re.cacheEstado();assert(nueva.activo&&nueva.recortesComposicion>0);
+for(let i=0;i<12;i++){now+=34;draw();}
+const final=re.cacheEstado();
+assert(final.aciertos>=nueva.aciertos);assert(final.composicionesEvitadas>nueva.composicionesEvitadas);
+console.log("OK: vista cercana conserva las franjas y evita reconstrucciones por efectos invisibles.");

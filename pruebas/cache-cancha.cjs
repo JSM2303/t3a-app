@@ -21,7 +21,7 @@ class Context{
 }
 for(const f of ['fillText','clearRect','beginPath','moveTo','quadraticCurveTo','stroke','translate','rotate','ellipse','arc','scale','clip','lineTo','closePath','strokeRect'])Context.prototype[f]=()=>{};
 class Canvas{constructor(w=1,h=1){this.width=w;this.height=h;this.ctx=new Context(this);}getContext(){return this.ctx;}}
-class Offscreen extends Canvas{transferToImageBitmap(){if(fail)throw Error('simulado');const b={width:this.width,height:this.height,closed:false,close(){this.closed=true;}};bitmaps.push(b);return b;}}
+class Offscreen extends Canvas{transferToImageBitmap(){if(fail)throw Error('simulado');const b={width:this.width,height:this.height,mosaico:this.ctx.imageSmoothingEnabled===false,closed:false,close(){this.closed=true;}};bitmaps.push(b);return b;}}
 global.CanvasRenderingContext2D=Context;global.document={createElement:()=>new Canvas()};global.OffscreenCanvas=Offscreen;
 const N={sinHooksCanvas:true,juego:'g',estadio:'est',limiteX:'X',limiteY:'Y',exportar:'exportar',jugadores:'js',disco:'d',pos:'p',radio:'r',fisica:'f',discos:'ds',id:'id',nombre:'n',equipo:'eq',kitEquipo:'i',golesRojo:'r',golesAzul:'a'};
 const gs={X:440,Y:230,exportar:()=>JSON.stringify({bg:{type:'grass',width:370,height:210},goals:[{p0:[-350,-65],p1:[-350,65]},{p0:[350,-65],p1:[350,65]}]})};
@@ -45,12 +45,12 @@ const prev=bitmaps.slice();c.setTransform(2.2,0,0,2.2,961,540);now++;assert.equa
 now+=41;assert.equal(drawGrass().repetition,'no-repeat');assert.equal(lateral(),3);
 tp.gol('rojo');now+=200;assert(lateral()>10);assert.equal(tp.cacheEstado().lateralesActivos,0);
 now+=3500;lateral();now+=41;assert.equal(lateral(),3);
-tp.ajustar({...opts,cacheCancha:false});assert.equal(drawGrass().repetition,'repeat');assert(lateral()>10);assert(bitmaps.every(b=>b.closed));
+tp.ajustar({...opts,cacheCancha:false});assert.equal(drawGrass().repetition,'repeat');assert(lateral()>10);assert(bitmaps.filter(b=>!b.mosaico).every(b=>b.closed));
 tp.ajustar(opts);now++;drawGrass();lateral();fail=true;now+=41;assert.equal(drawGrass().repetition,'repeat');assert(lateral()>10);assert.equal(tp.cacheEstado().materialFallos,1);assert.equal(tp.cacheEstado().lateralesFallos,1);
 tp.ajustar(opts);fail=false;now++;drawGrass();lateral();now+=41;assert.equal(drawGrass().repetition,'no-repeat');assert.equal(lateral(),3);
-c.canvas.width=1600;now++;assert.equal(drawGrass().repetition,'repeat');lateral();assert(bitmaps.every(b=>b.closed));
+c.canvas.width=1600;now++;assert.equal(drawGrass().repetition,'repeat');lateral();assert(bitmaps.filter(b=>!b.mosaico).every(b=>b.closed));
 tp.ajustar(opts);c.canvas.width=1920;c.setTransform(-2.2,0,0,2.2,960,540);drawGrass();lateral();now+=41;assert.equal(drawGrass().repetition,'no-repeat');assert.equal(lateral(),3);
-tp.ajustar({});assert(bitmaps.every(b=>b.closed));
+tp.ajustar({});assert(bitmaps.filter(b=>!b.mosaico).every(b=>b.closed));
 console.log('OK: material T3A 100 reutilizaciones; dos grupos laterales 200 reutilizaciones en 100 dibujos. Operaciones de decorado de '+directo+' a 3 (incluida sombra del balón). Zoom, espejo, festejo, resize, desactivación y fallback.');
 
 // Pista personalizada: dos rellenos distintos deben calentarse a la vez, no invalidarse mutuamente.
@@ -71,7 +71,7 @@ const old=bitmaps.slice();c.setTransform(-.9,0,0,.9,960,540);now++;
 assert(drawPista().every(p=>p.repetition==="repeat"));assert(old.every(b=>b.closed));
 now+=41;assert(drawPista().every(p=>p.repetition==="no-repeat"));assert.equal(tp.cacheEstado().materialCapas,2);
 tp.ajustar({pisoFutsal:"parquet",cacheCancha:true});now++;drawPista();now+=41;assert(drawPista().every(p=>p.repetition==="no-repeat"));
-tp.ajustar({pisoFutsal:"cemento",cacheCancha:false});assert(bitmaps.every(b=>b.closed));assert(drawPista().every(p=>p.repetition==="repeat"));
+tp.ajustar({pisoFutsal:"cemento",cacheCancha:false});assert(bitmaps.filter(b=>!b.mosaico).every(b=>b.closed));assert(drawPista().every(p=>p.repetition==="repeat"));
 tp.ajustar({pisoFutsal:"cemento",cacheCancha:true});now++;drawPista();now+=41;fail=true;assert(drawPista().every(p=>p.repetition==="repeat"));assert.equal(tp.cacheEstado().materialCapas,0);
 console.log("OK: cemento y parquet, 200 reutilizaciones en 100 cuadros; zoom panorámico, espejo, ajuste y fallback.");
 
@@ -117,10 +117,15 @@ console.log("OK: el monitor publica los resultados del perfil por cámara y capa
 // A/B: sólo la vista cercana de césped usa el patrón original, no realiza blit ni altera laterales.
 tp.ajustar({...opts,materialCercanoOrigen:true});
 c.setTransform(2.2,0,0,2.2,960,540);
-const cercaBase=tp.cacheEstado();for(let i=0;i<100;i++){now++;c.images=[];assert.equal(drawGrass().repetition,"repeat");assert.equal(c.images.length,0);}
+const cercaBase=tp.cacheEstado();let mosaicoCerca=null;
+for(let i=0;i<100;i++){now++;c.images=[];const p=drawGrass();assert.equal(p.repetition,"repeat");assert.equal(c.images.length,0);
+ assert(p.tile.mosaico);assert(p.tile.width<=1024&&p.tile.height<=1024);
+ if(mosaicoCerca)assert.equal(p.tile,mosaicoCerca);else mosaicoCerca=p.tile;
+}
+assert.equal(tp.cacheEstado().mosaicosInmutables-cercaBase.mosaicosInmutables,1);
 assert.equal(tp.cacheEstado().materialBuild,cercaBase.materialBuild);assert.equal(tp.cacheEstado().origenCercano-cercaBase.origenCercano,100);
 lateral();now+=41;assert.equal(lateral(),3);
-c.setTransform(1.8,0,0,1.8,960,540);now++;drawGrass();now+=41;assert.equal(drawGrass().repetition,"no-repeat");
+c.setTransform(1.8,0,0,1.8,960,540);now++;assert(!drawGrass().tile.mosaico);now+=41;assert.equal(drawGrass().repetition,"no-repeat");
 tp.ajustar({...opts,materialCercanoOrigen:false});c.setTransform(2.2,0,0,2.2,960,540);now++;drawGrass();now+=41;assert.equal(drawGrass().repetition,"no-repeat");
 console.log("OK: A/B del patrón sólo en césped cercano, caché lateral conservada, cámara media y ruta normal sin cambios.");
 
@@ -145,6 +150,21 @@ tp.gol('rojo');now+=200;assert(lateral()>10);assert.equal(tp.cacheEstado().arcos
 now+=4000;c.setTransform(1.3,0,0,1.3,960,540);lateral();now+=41;assert.equal(lateral(),5);assert.equal(tp.cacheEstado().arcosUnidosActivos,0);
 c.setTransform(-2.2,0,0,2.2,960,540);lateral();now+=41;assert.equal(lateral(),3);assert.equal(tp.cacheEstado().arcosUnidosActivos,2);
 c.setTransform(2.2,0,0,2.2,960,540);lateral();now+=41;fail=true;
-assert(lateral()>10);assert.equal(tp.cacheEstado().arcosUnidosActivos,0);assert(bitmaps.every(b=>b.closed));
+assert(lateral()>10);assert.equal(tp.cacheEstado().arcosUnidosActivos,0);assert(bitmaps.filter(b=>!b.mosaico).every(b=>b.closed));
 fail=false;tp.ajustar({...opts,redT3A:true,cacheArcosCercanos:false});lateral();now+=41;assert.equal(lateral(),5);
 console.log("OK: arcos cercanos de 5 a 3 draws incluyendo sombra, 200 reutilizaciones, presión, festejo, espejo, cámara media y fallback.");
+
+// 0.2.7: un fallo del mosaico no desactiva el pasto ni cambia la ruta de origen.
+tp.ajustar({...opts,materialCercanoOrigen:true,pastoFranjas:"no",pastoEstilo:"sintetico"});
+c.setTransform(2.2,0,0,2.2,960,540);fail=true;
+let fallosAntes=tp.cacheEstado().mosaicosFallos;
+let pFallback=drawGrass();assert.equal(pFallback.repetition,"repeat");assert(!pFallback.tile.mosaico);
+assert.equal(tp.cacheEstado().mosaicosFallos,fallosAntes+1);
+fail=false;for(let i=0;i<20;i++){now++;assert.equal(drawGrass(),pFallback);}
+assert.equal(tp.cacheEstado().mosaicosFallos,fallosAntes+1);
+// Fallback también si el contexto no admite ImageBitmap como origen de patrón.
+tp.ajustar({...opts,materialCercanoOrigen:true,pastoFranjas:"horizontal",pastoEstilo:"sintetico"});
+const patronReal=c.createPattern;c.createPattern=function(tile,...args){if(tile.mosaico)throw Error("origen simulado");return patronReal.call(this,tile,...args);};
+fallosAntes=tp.cacheEstado().mosaicosFallos;pFallback=drawGrass();assert.equal(pFallback.repetition,"repeat");assert(!pFallback.tile.mosaico);
+assert.equal(tp.cacheEstado().mosaicosFallos,fallosAntes+1);c.createPattern=patronReal;
+console.log("OK: mosaico inmutable cercano, una construcción, 100 usos, sin copia de pantalla; dos fallbacks sin perder patrón.");
