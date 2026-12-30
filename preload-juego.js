@@ -48,6 +48,13 @@ function ponerCapa() {
     webFrame.executeJavaScript(`window.__riverCapa=${JSON.stringify(capa)};window.__RC&&window.__RC.ajustar(window.__riverCapa);0`).catch(() => {});
   } catch { /* el marco se está cerrando */ }
 }
+let ultimaVistaPartido=null;
+function ponerVistaPartido(si){
+  si=!!si;if(si===ultimaVistaPartido)return;ultimaVistaPartido=si;
+  webFrame.executeJavaScript(`window.__t3aVistaPartido=${si};window.__RC?.vistaPartido?.(${si});0`).catch(()=>{ultimaVistaPartido=null;});
+}
+ipcRenderer.on("t3a-vista-partido",(e,si)=>ponerVistaPartido(si));
+try{ponerVistaPartido(ipcRenderer.sendSync("t3a-vista-partido-ya"));}catch{}
 ponerCapa();
 // si la capa guarda los últimos segundos (posiciones, no video), los clips y la repetición salen de ahí: no pesan mientras jugás
 let capaGraba = false, capaRepite=false;

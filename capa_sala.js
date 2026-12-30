@@ -152,8 +152,10 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
     if(ahora()>ancla+periodo*.92)return;
     agendar();pedirExtra();
   };
+  function recalibrar(){cancelarExtra();ultimo=null;muestras=[];lentos=[];periodo=16.67;estable=0;mediciones=0;}
   function principal(t){
     raf=null;cancelarExtra();ancla=ahora();intermedios=0;
+    if(!activo()){if(ultimo!==null)recalibrar();const lista=[...pendientes.keys()];dibujar(lista,t);agendar();return;}
     const delta=ultimo===null?0:t-ultimo;ultimo=t;
     if(delta>0){
       if(muestras.length>=8&&delta>periodo*1.50){
@@ -187,10 +189,10 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
     pedir(fn){const k=--id;pendientes.set(k,fn);agendar();return k;},
     cancelar(k){pendientes.delete(k);if(!pendientes.size){if(raf!==null){env.cancelAnimationFrame(raf);raf=null;}cancelarExtra();}},
     actualizar(){cancelarExtra();ultimo=null;muestras=[];lentos=[];periodo=16.67;coste=pico=.6;estable=0;frioHasta=0;fallos=0;entradas.length=0;ultimaTarde=-Infinity;proteccionesEntrada=0;entradaHasta=entradaFrenoHasta=0;factor=1;recuperacion=0;ultimoSalto=-Infinity;saltos=limites=pulsos=reservas=0;ultimaDOM=-Infinity;rawHasta=0;agendar();},
-    enfriar,entrada,estadoEntrada,pulsoNativo,
+    enfriar,entrada,estadoEntrada,pulsoNativo,recalibrar,
     congestión(ms,demora){if(extremo()&&demora<20){reducir();}else enfriar(extremo()?Math.min(700,ms):ms);},
     acelerando:()=>activo()&&ahora()>=frioHasta,
-    estado:()=>({hz:Math.round(1000/periodo),coste,pico,nativos,extras,cedidos,saltos,limites,factor,pulsos,reservas,acelerado:activo()&&ahora()>=frioHasta,frio:ahora()<frioHasta,pendientes:pendientes.size})
+    estado:()=>({hz:muestras.length>=8?Math.round(1000/periodo):null,muestrasHz:muestras.length,coste,pico,nativos,extras,cedidos,saltos,limites,factor,pulsos,reservas,acelerado:activo()&&ahora()>=frioHasta,frio:ahora()<frioHasta,pendientes:pendientes.size})
   };
 }
 
@@ -317,6 +319,8 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     try { return { para: k.para, rojo: uno(k.rojo), azul: uno(k.azul) }; } catch { return null; }
   }
   let diagnosticoHasta=0;
+  let vistaPartidoActiva=window.__t3aVistaPartido!==false;
+  const vistaDisponible=()=>vistaPartidoActiva&&!document.hidden;
   let dibujoInicio=null,dibujoDesde=0,dibujoSuma=0,dibujoMax=0,dibujoN=0,dibujoP95=null;
   const dibujoHist=new Uint32Array(129);
   function limpiarMedicion(){dibujoInicio=null;dibujoDesde=dibujoSuma=dibujoMax=dibujoN=0;dibujoP95=null;dibujoHist.fill(0);delete document.documentElement.dataset.t3aDibujo;}
@@ -356,19 +360,19 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     if(enPantalla!==dibujador){zoomManual=1;panoramaZoom=1;panorama=false;}
     enPantalla = dibujador; panoramaDibujo=false;
     aplicarEscalaCompetitiva(dibujador);
-    window.__TP?.perfilInicio?.(!!s[N.juego]&&!document.hidden);
-    if((aj.medirDibujo===true||(diagnosticoHasta&&diagnosticoHasta>performance.now()))&&s[N.juego])dibujoInicio=performance.now();else {diagnosticoHasta=0;if(dibujoN||dibujoInicio!==null||document.documentElement.dataset.t3aDibujo)limpiarMedicion();}
+    window.__TP?.perfilInicio?.(!!s[N.juego]&&vistaDisponible());
+    if((aj.medirDibujo===true||(diagnosticoHasta&&diagnosticoHasta>performance.now()))&&s[N.juego]&&vistaDisponible())dibujoInicio=performance.now();else {diagnosticoHasta=0;if(dibujoN||dibujoInicio!==null||document.documentElement.dataset.t3aDibujo)limpiarMedicion();}
     if (yo !== miId) { yo = miId; window.__TE?.identidad(miId);document.documentElement.dataset.rvYo = miId; }  // para el VOS de la lista: hay quien juega con tu mismo nick
     if (aj.graba) guardarCuadro(s, dibujador);
     const juego = s[N.juego];
-    if(juego&&!document.hidden)guardia.latido();else guardia.parar();
+    if(juego&&vistaDisponible())guardia.latido();else guardia.parar();
     if (window.__RE) window.__RE.mirar(s, miId);
     window.__TP?.observar(s);
     mirarLado(s);
     if (kits && kits.para === "mio") mirarEquipo(s);
-    if (juego == null) { if(fpsDesde){fpsDesde=0;fpsReal=0;histFPS.length=histPing.length=0;delete document.documentElement.dataset.t3aFpsReal;} sala = null; toque = null; rastro = []; intento = null; antesPelota=null;roll=0;giro=0; return; }
+    if (juego == null) { if(fpsDesde)resetIntervalo(); sala = null; toque = null; rastro = []; intento = null; antesPelota=null;roll=0;giro=0; return; }
     if (aj.falseo && N.teclas) mirarFalseo(s);
-    if (sala !== juego[N.fisica]) { sala = juego[N.fisica]; rastro = []; }
+    if (sala !== juego[N.fisica]) { if(sala===null && vistaDisponible())resetHistorial(); sala = juego[N.fisica]; rastro = []; }
     const pelota = pelotaDe(s), p = pos(pelota);
     if (aj.toque !== "no") mirarToque(s, pelota);
     if (aj.estela) {
@@ -555,7 +559,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     window.__TP?.perfilFin?.("pelota",tmPelota);
     if (dibujandoAparte) return;
     try {
-    contarFPSReal(c);
+    contarFPSReal(c,!!s[N.juego]);
     window.__TP?.principal(c);
     const tmRelieve=window.__TP?.perfilMarca?.();
     window.__TP?.arriba(c, s, enPantalla);
@@ -916,8 +920,8 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   let tarde=[], frenado=false, pausaHasta=0, dibujados=0, mostrados=0, contando=false, desdeCuenta=0, ultimoMonitor=0, intervaloMonitor=16.7, saltos=0;
   let enPantalla=null, contextoReal=null;
   const modoFluido=()=>aj.fps===5000||aj.fps===1100;
-  const manualRapido=()=>!!aj.fps&&!modoFluido()&&!frenado&&!document.hidden&&performance.now()>=pausaHasta;
-  const esFluido=()=>modoFluido()&&!document.hidden;
+  const manualRapido=()=>!!aj.fps&&!modoFluido()&&!frenado&&vistaDisponible()&&performance.now()>=pausaHasta;
+  const esFluido=()=>modoFluido()&&vistaDisponible();
   function contar(t) {
     if(!manualRapido()){contando=false;ultimoMonitor=0;return;}
     window.requestAnimationFrame(contar);
@@ -932,28 +936,33 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     if(saltos>=4 || (aj.fps>1000/intervaloMonitor*1.3 && dibujados<mostrados*1.18))pausaHasta=t+15000;
     dibujados=mostrados=saltos=0;desdeCuenta=t;
   }
-  let fpsReal=0,fpsDesde=0,fpsCuadros=0;
+  let fpsReal=0,fpsDesde=0,fpsCuadros=0,ultimaMuestra=null;
   const histFPS=[],histPing=[];
+  function resetIntervalo(){fpsDesde=0;fpsCuadros=0;delete document.documentElement.dataset.t3aFpsReal;}
+  function resetHistorial(){resetIntervalo();fpsReal=0;histFPS.length=histPing.length=0;ultimaMuestra=null;}
   function guardarMuestra(a,v){if(!Number.isFinite(v))return;a.push(v);if(a.length>60)a.shift();}
   function resumirMuestras(a){return a.length?{actual:a.at(-1),min:Math.min(...a),max:Math.max(...a),promedio:Math.round(a.reduce((s,v)=>s+v,0)/a.length),n:a.length}:null;}
   async function diagnostico(){
-    diagnosticoHasta=performance.now()+4500;
-    const activo=!!fpsDesde&&performance.now()-fpsDesde<3000;
-    if(!activo){histFPS.length=histPing.length=0;}
+    const activo=vistaDisponible()&&!!fpsDesde&&performance.now()-fpsDesde<3000;
+    if(activo)diagnosticoHasta=performance.now()+4500;
     const ping=resumirMuestras(histPing);
     const variacion=histPing.length>1?Math.round(histPing.slice(1).reduce((s,v,i)=>s+Math.abs(v-histPing[i]),0)/(histPing.length-1)*10)/10:null;
-    return {fps:resumirMuestras(histFPS),ping,variacion,dibujo:document.documentElement.dataset.t3aDibujo||null,local:guardia.estado(),entrada:activo?fluido.estadoEntrada():null,planificador:activo?fluido.estado():null,cacheEstadio:window.__RE?.cacheEstado?.()||null,cacheCancha:window.__TP?.cacheEstado?.()||null,tiempoP95:dibujoP95,perfilCapas:window.__TP?.perfilEstado?.()||null,red:await red()};
+    return {fps:resumirMuestras(histFPS),ping,variacion,muestraPartido:{activa:activo,edad:ultimaMuestra?Math.round((performance.now()-ultimaMuestra.t)/1000):null},
+      dibujo:activo?(document.documentElement.dataset.t3aDibujo||null):ultimaMuestra?.dibujo??null,
+      local:activo?guardia.estado():ultimaMuestra?.local??null,entrada:activo?fluido.estadoEntrada():ultimaMuestra?.entrada??null,planificador:activo?fluido.estado():ultimaMuestra?.planificador??null,
+      cacheEstadio:window.__RE?.cacheEstado?.()||null,cacheCancha:window.__TP?.cacheEstado?.()||null,tiempoP95:activo?dibujoP95:ultimaMuestra?.p95??null,perfilCapas:window.__TP?.perfilEstado?.()||null,red:await red()};
   }
-  function contarFPSReal(c){
-    if(!c.canvas?.isConnected||document.hidden)return;
+  function contarFPSReal(c,enJuego){
+    if(!enJuego||!c.canvas?.isConnected||!vistaDisponible())return;
     const t=performance.now();
-    if(!fpsDesde||t-fpsDesde>3000){fpsDesde=t;fpsCuadros=0;histFPS.length=histPing.length=0;}
+    if(!fpsDesde||t-fpsDesde>3000){fpsDesde=t;fpsCuadros=0;}
     fpsCuadros++;
     if(t-fpsDesde>=1000){fpsReal=Math.round(fpsCuadros*1000/(t-fpsDesde));fpsDesde=t;fpsCuadros=0;
       document.documentElement.dataset.t3aFpsReal=String(fpsReal);
       guardarMuestra(histFPS,fpsReal);
       const texto=document.querySelector('.stats-view [data-hook="ping"]')?.textContent;
       const coincidencia=texto?.match(/\d+/);if(coincidencia)guardarMuestra(histPing,Number(coincidencia[0]));
+      ultimaMuestra={t,planificador:fluido.estado(),entrada:fluido.estadoEntrada(),local:guardia.estado(),dibujo:document.documentElement.dataset.t3aDibujo||null,p95:dibujoP95};
     }
   }
   const infoCanvas=new WeakMap();
@@ -982,19 +991,21 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     return plan.pedir(fn);
   }
   function cancelar(id){if(id < -1000000000)fluido.cancelar(id);else plan.cancelar(id);}
-  document.addEventListener("visibilitychange",()=>{if(document.hidden){guardia.parar();fluido.enfriar(4000);plan.actualizar();}});
+  function cambiarVista(){resetIntervalo();guardia.parar();fluido.recalibrar();plan.actualizar();if(!vistaDisponible()){diagnosticoHasta=0;window.__TP?.perfilInicio?.(false);}}
+  function vistaPartido(si){si=!!si;if(si===vistaPartidoActiva)return;vistaPartidoActiva=si;cambiarVista();}
+  document.addEventListener("visibilitychange",()=>{cambiarVista();if(document.hidden)fluido.enfriar(4000);});
   function observarEntrada(e){
-    if(!aj.fps||frenado||e.repeat||!e.isTrusted)return;
+    if(!aj.fps||frenado||!vistaDisponible()||e.repeat||!e.isTrusted)return;
     const demora=performance.now()-e.timeStamp;if(demora<0||demora>10000)return;
     if(modoFluido()){
-      if(sala&&!document.hidden)fluido.entrada(demora,aj.protegerLatencia!==false);
+      if(sala&&vistaDisponible())fluido.entrada(demora,aj.protegerLatencia!==false);
       else if(demora<5)fluido.entrada();
       return;
     }
     tarde.push(demora);if(tarde.length>12)tarde.shift();
     if(tarde.filter(d=>d>45).length>=3){frenado=true;tarde=[];plan.actualizar();window.dispatchEvent(new CustomEvent("river-fps-frenado"));}
   }
-  document.addEventListener("t3a-prioridad-raw",()=>{if(sala&&!document.hidden&&document.hasFocus()&&modoFluido())fluido.pulsoNativo();});
+  document.addEventListener("t3a-prioridad-raw",()=>{if(sala&&vistaDisponible()&&document.hasFocus()&&modoFluido())fluido.pulsoNativo();});
   window.addEventListener("keydown",observarEntrada,true);
   window.addEventListener("keyup",observarEntrada,true);
   // La vista se modifica sólo localmente; Ctrl +/- no cambian la física ni el zoom de la página.
@@ -1076,7 +1087,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     return {hx,hy,rojo:d[d.length-3],azul:d[d.length-2],segundos:d[d.length-1],discos};
   }
   window.__RC = {
-    vistaNativa,
+    vistaNativa,vistaPartido,
     inicio, abajo, arriba, cuadro, cancelar, rapido, clip, repetir, red, diagnostico, espejo, entrada, pateo, camiseta, mapa,
     fondoReplay,
     repite:()=>aj.graba&&fallas<3,
@@ -1092,7 +1103,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
       const cambiaFPS=v.fps!==aj.fps||v.modoCompetitivo!==aj.modoCompetitivo;
       if(v.medirDibujo!==true&&aj.medirDibujo===true)limpiarMedicion();
       const pelotaAnterior=[aj.pelota,aj.pelColor,aj.pelColor2,aj.pelFoto].join("|");
-      if(cambiaFPS){frenado=false;tarde=[];pausaHasta=0;fpsDesde=0;fpsReal=0;histFPS.length=histPing.length=0;delete document.documentElement.dataset.t3aFpsReal;}
+      if(cambiaFPS){frenado=false;tarde=[];pausaHasta=0;resetHistorial();}
       if (!v.graba) { cuadros = []; molde = null; aparte = null;registroEnJuego=false; }
       aj = { ...v,
         toque: ["no", "aro", "cartel", "ambos"].includes(v.toque) ? v.toque : "no",

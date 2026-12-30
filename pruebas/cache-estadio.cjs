@@ -24,9 +24,9 @@ assert(draw()>1);now=130;assert.equal(draw(),1);
 const first=bitmaps.at(-1);assert(first&&!first.closed);
 now=131;assert.equal(draw(),1);assert.equal(c.images[0][0],first);assert.equal(re.cacheEstado().aciertos,1);
 now=166;assert.equal(draw(),1);assert(first.closed);assert.notEqual(bitmaps.at(-1),first);
-let before=re.cacheEstado().composiciones, hitsBefore=re.cacheEstado().aciertos;
+let before=re.cacheEstado().composiciones, hitsBefore=re.cacheEstado().aciertos;const geometriaAntes=re.cacheEstado();
 for(let i=0;i<100;i++){now+=1;draw();}
-const st=re.cacheEstado();assert(st.aciertos-hitsBefore>=90);assert(st.composiciones-before<10);assert.equal(st.aciertos-hitsBefore+st.composiciones-before,100);
+const st=re.cacheEstado();assert.equal(st.vistasCalculadas,geometriaAntes.vistasCalculadas);assert.equal(st.franjasCalculadas,geometriaAntes.franjasCalculadas);assert.equal(st.vistasReutilizadas-geometriaAntes.vistasReutilizadas,100);assert.equal(st.franjasReutilizadas-geometriaAntes.franjasReutilizadas,100);assert(st.aciertos-hitsBefore>=90);assert(st.composiciones-before<10);assert.equal(st.aciertos-hitsBefore+st.composiciones-before,100);
 const old=bitmaps.at(-1);tx+=10;now++;assert(draw()>1);assert(old.closed);assert(!re.cacheEstado().activo);
 now+=25;assert.equal(draw(),1);assert(re.cacheEstado().activo);
 const old2=bitmaps.at(-1);c.canvas.width=1600;now++;draw();assert(old2.closed);

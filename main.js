@@ -115,6 +115,10 @@ function colocarVista(vista, limites) {
   if(anteriores && ["x","y","width","height"].every(k=>anteriores[k]===limites[k]))return;
   vista.setBounds(limites);limitesVistas.set(vista,limites);
 }
+function vistaPartidoActual(){
+  return !!(ventana&&!ventana.isDestroyed?.()&&ventana.isFocused()&&!ventana.isMinimized()&&enCancha&&!cartelAbierto&&!visorAbierto&&!panelAbierto&&!entrenar.activo());
+}
+function notificarVistaPartido(){aLosMarcos("t3a-vista-partido",vistaPartidoActual());}
 function acomodar() {
   if (!ventana || ventana.isDestroyed?.() || !interfaz || !juego) return;  // cerrando la app: ya no hay nada que acomodar
   const [ancho, alto] = ventana.getContentSize();
@@ -131,6 +135,7 @@ function acomodar() {
   if (entrenar.activo()) { colocarVista(juego, { x: 0, y: arriba, width: 0, height: 0 }); entrenar.acomodar(zona); }
   else colocarVista(juego,zona);
   aLosMarcos("completa", pantallaCompleta);
+  notificarVistaPartido();
   presentador.actualizar();rawMonitor.actualizar();
 }
 const esHaxball = (url) => { try { return /(^|\.)haxball\.com$/i.test(new URL(url).hostname) || url.startsWith(HAXBALL); } catch { return false; } };
@@ -246,9 +251,10 @@ function crearVentana() {
   juego.webContents.loadURL(HAXBALL);
   acomodar();
   ventana.on("resize", acomodar);
-  ventana.on("focus", () => ventana?.flashFrame(false));
-  ventana.on("blur",()=>{presentador.actualizar();rawMonitor.actualizar();});
-  ventana.on("minimize",()=>{presentador.actualizar();rawMonitor.actualizar();});
+  ventana.on("focus", () => {ventana?.flashFrame(false);notificarVistaPartido();});
+  ventana.on("restore",notificarVistaPartido);
+  ventana.on("blur",()=>{notificarVistaPartido();presentador.actualizar();rawMonitor.actualizar();});
+  ventana.on("minimize",()=>{notificarVistaPartido();presentador.actualizar();rawMonitor.actualizar();});
   ventana.on("closed", () => {
     visorNativo.cerrar();
     presentador.cerrar();rawMonitor.cerrar();
@@ -368,6 +374,7 @@ ipcMain.handle("limpiar-cache-video",async(e)=>{
   try{fs.writeFileSync(MARCA_CACHE,"1");video.anduvo(MARCA_VIDEO);app.relaunch();app.exit(0);return {ok:true};}catch{return {ok:false,mensaje:"No se pudo preparar la limpieza."};}
 });
 ipcMain.handle("reiniciar-app", () => { video.anduvo(MARCA_VIDEO); app.relaunch(); app.exit(0); });
+ipcMain.on("t3a-vista-partido-ya",e=>{e.returnValue=!!(esDelJuego(e)&&vistaPartidoActual());});
 ipcMain.on("ajustes-ya", (e) => { e.returnValue = ajustesParaJuego(); });  // el juego, antes de que arranque Haxball
 ipcMain.handle("version", () => app.getVersion());
 ipcMain.handle("novedades",e=>e.sender===interfaz?.webContents?require("./novedades").obtenerNovedades(app.getVersion()):null);

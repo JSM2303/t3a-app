@@ -90,3 +90,13 @@ assert.equal(pulso.estado().pulsos,1);assert.equal(pulso.estado().reservas,1);
 pulso.pulsoNativo();assert.equal(pulso.estado().reservas,1);
 done=true;run(start+50);assert.equal(tasks.size,0);
 console.log('OK: señal anónima cede presupuesto, DOM reciente no duplica la reserva.');
+// El panel no contamina los intervalos de partida, ni permite dibujos extra.
+clock=0;tasks.clear();done=false;active=true;cost=.25;refresh=1000/144;
+const vistas=crearPlanificadorFluido(env,()=>active,()=>true,()=>true,()=>1100);
+function dv(){clock+=cost;if(!done)vistas.pedir(dv);}
+vistas.pedir(dv);run(500);assert.equal(vistas.estado().hz,144);
+active=false;vistas.recalibrar();refresh=1000/60;const prev=vistas.estado();run(1500);
+assert.equal(vistas.estado().hz,null);assert.equal(vistas.estado().extras,prev.extras);assert.equal(vistas.estado().saltos,prev.saltos);
+active=true;vistas.recalibrar();refresh=1000/144;run(2000);assert.equal(vistas.estado().hz,144);assert(vistas.estado().extras>prev.extras);
+done=true;run(2100);assert.equal(tasks.size,0);
+console.log("OK: menú a 60 Hz excluido, nueva calibración de partida a 144 Hz.");
