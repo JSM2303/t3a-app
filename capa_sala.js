@@ -356,6 +356,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     if(enPantalla!==dibujador){zoomManual=1;panoramaZoom=1;panorama=false;}
     enPantalla = dibujador; panoramaDibujo=false;
     aplicarEscalaCompetitiva(dibujador);
+    window.__TP?.perfilInicio?.(!!s[N.juego]&&!document.hidden);
     if((aj.medirDibujo===true||(diagnosticoHasta&&diagnosticoHasta>performance.now()))&&s[N.juego])dibujoInicio=performance.now();else {diagnosticoHasta=0;if(dibujoN||dibujoInicio!==null||document.documentElement.dataset.t3aDibujo)limpiarMedicion();}
     if (yo !== miId) { yo = miId; window.__TE?.identidad(miId);document.documentElement.dataset.rvYo = miId; }  // para el VOS de la lista: hay quien juega con tu mismo nick
     if (aj.graba) guardarCuadro(s, dibujador);
@@ -436,7 +437,9 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
       }
       return;
     }
+    const tmEstadio=window.__TP?.perfilMarca?.();
     if (window.__RE) window.__RE.dibujar(c, s);
+    window.__TP?.perfilFin?.("estadio",tmEstadio);
     window.__TP?.dibujar(c, s);  // el estadio (estadio.js)
     const pelota = pelotaDe(s), r = pelota[N.radio];
     const largo = rastro.length;
@@ -547,12 +550,16 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   // arriba de todo: el aro del último toque, el cartel y el minimapa
   const arriba = cuidado((c, s, marcador, chat) => {
     const pelota = pelotaDe(s);
+    const tmPelota=dibujandoAparte?null:window.__TP?.perfilMarca?.();
     if (aj.pelota !== "no") pintarPelota(c, pelota);  // también en los clips
+    window.__TP?.perfilFin?.("pelota",tmPelota);
     if (dibujandoAparte) return;
     try {
     contarFPSReal(c);
     window.__TP?.principal(c);
+    const tmRelieve=window.__TP?.perfilMarca?.();
     window.__TP?.arriba(c, s, enPantalla);
+    window.__TP?.perfilFin?.("relieve",tmRelieve);
     if (toque && (aj.toque === "aro" || aj.toque === "ambos")) {
       c.save();
       c.strokeStyle = toque.color; c.lineWidth = 3;
@@ -575,7 +582,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
       c.strokeRect(0, zona.desde, zona.w, zona.hasta - zona.desde);
     }
     c.restore();
-    } finally { if(dibujoInicio!==null)finMedicion(); }
+    } finally { window.__TP?.perfilCierre?.();if(dibujoInicio!==null)finMedicion(); }
   });
 
   function lugar(donde, w, h, zona) {
@@ -935,7 +942,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     if(!activo){histFPS.length=histPing.length=0;}
     const ping=resumirMuestras(histPing);
     const variacion=histPing.length>1?Math.round(histPing.slice(1).reduce((s,v,i)=>s+Math.abs(v-histPing[i]),0)/(histPing.length-1)*10)/10:null;
-    return {fps:resumirMuestras(histFPS),ping,variacion,dibujo:document.documentElement.dataset.t3aDibujo||null,local:guardia.estado(),entrada:activo?fluido.estadoEntrada():null,planificador:activo?fluido.estado():null,cacheEstadio:window.__RE?.cacheEstado?.()||null,cacheCancha:window.__TP?.cacheEstado?.()||null,tiempoP95:dibujoP95,red:await red()};
+    return {fps:resumirMuestras(histFPS),ping,variacion,dibujo:document.documentElement.dataset.t3aDibujo||null,local:guardia.estado(),entrada:activo?fluido.estadoEntrada():null,planificador:activo?fluido.estado():null,cacheEstadio:window.__RE?.cacheEstado?.()||null,cacheCancha:window.__TP?.cacheEstado?.()||null,tiempoP95:dibujoP95,perfilCapas:window.__TP?.perfilEstado?.()||null,red:await red()};
   }
   function contarFPSReal(c){
     if(!c.canvas?.isConnected||document.hidden)return;
