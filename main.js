@@ -6,6 +6,7 @@ const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
 const { crearVisorNativo } = require("./native-bridge.cjs");
+const { crearPresentador } = require("./native-present.cjs");
 const { Presencia, actividadDe } = require("./discord");
 
 const HAXBALL = process.env.RIVERHAX_URL || "https://www.haxball.com/play";  // RIVERHAX_URL solo para probar
@@ -130,6 +131,7 @@ function acomodar() {
   if (entrenar.activo()) { colocarVista(juego, { x: 0, y: arriba, width: 0, height: 0 }); entrenar.acomodar(zona); }
   else colocarVista(juego,zona);
   aLosMarcos("completa", pantallaCompleta);
+  presentador.actualizar();
 }
 const esHaxball = (url) => { try { return /(^|\.)haxball\.com$/i.test(new URL(url).hostname) || url.startsWith(HAXBALL); } catch { return false; } };
 
@@ -245,8 +247,11 @@ function crearVentana() {
   acomodar();
   ventana.on("resize", acomodar);
   ventana.on("focus", () => ventana?.flashFrame(false));
+  ventana.on("blur",()=>presentador.actualizar());
+  ventana.on("minimize",()=>presentador.actualizar());
   ventana.on("closed", () => {
     visorNativo.cerrar();
+    presentador.cerrar();
     // con BaseWindow, Electron no cierra solo lo de adentro: si no, Haxball seguiría en la sala de fondo
     try { entrenar.cerrar(); } catch { /* que el cierre nunca quede a medias */ }
     for (const vista of [juego, interfaz]) { try { vista?.webContents.close(); } catch { /* ya estaba cerrada */ } }
@@ -301,6 +306,26 @@ ipcMain.handle("monitor-t3a",async(e,medirGpu)=>{
   const s=await consultarMonitor(medirGpu===true&&!desdeJuego);
   return monitor.presentar(d,s);
 });
+// El presentador usa únicamente los píxeles que el cliente original ya dibujó.
+const presentador=crearPresentador({
+  ruta:()=>app.isPackaged?path.join(process.resourcesPath,"t3a-native","T3A-Presentador-D3D11.exe"):path.join(__dirname,"native","build","Release","T3A-Presentador-D3D11.exe"),
+  habilitado:()=>process.platform==="win32",
+  fuente:()=>{
+    if(!ventana||ventana.isDestroyed()||ventana.isMinimized()||!ventana.isFocused()||!juego||!enCancha||
+       cartelAbierto||panelAbierto||visorAbierto||entrenar.activo()||juego.webContents.isDestroyed())return null;
+    const b=limitesVistas.get(juego),[width,clientHeight]=ventana.getContentSize();
+    if(!b||b.width<1||b.height<1)return null;
+    const hwnd=ventana.getNativeWindowHandle();
+    if(hwnd.length!==8)return null;
+    return {hwnd:hwnd.readBigUInt64LE().toString(16),webContents:juego.webContents,top:b.y,clientHeight,width};
+  }
+});
+ipcMain.handle("presentador-t3a",(e,accion)=>{
+  if(e.sender!==interfaz?.webContents)return {ok:false,mensaje:"Origen no autorizado."};
+  if(accion==="abrir"){visorNativo.cerrar();return presentador.abrir();}
+  if(accion==="cerrar")return presentador.cerrar();
+  return presentador.info();
+});
 // Visor local opcional: el cliente oficial sigue visible y recibe sus teclas normalmente.
 const visorNativo = crearVisorNativo({
   ruta: () => app.isPackaged ? path.join(process.resourcesPath,"t3a-native","T3A-Visor-D3D11.exe") : path.join(__dirname,"native","build","Release","T3A-Visor-D3D11.exe"),
@@ -318,6 +343,7 @@ const visorNativo = crearVisorNativo({
 });
 ipcMain.handle("visor-nativo-t3a",(e,accion)=>{
   if(e.sender!==interfaz?.webContents)return {ok:false,mensaje:"Origen no autorizado."};
+  if(accion!=="cerrar")presentador.cerrar();
   return accion==="cerrar"?visorNativo.cerrar():visorNativo.abrir();
 });
 ipcMain.handle("video-ahora", async (e) => ({ ...videoAhora, volvio: arranqueVideo.volvio, resultadoCache,
@@ -1499,6 +1525,7 @@ if (!app.requestSingleInstanceLock()) {
   let saliendo = false;
   app.on("before-quit", (e) => {
     visorNativo.cerrar();
+    presentador.cerrar();
     video.anduvo(MARCA_VIDEO);  // se cerró bien
     presencia.cerrar();
     if (ventanaSala && !saliendo) {  // primero se guarda la rec de la sala
