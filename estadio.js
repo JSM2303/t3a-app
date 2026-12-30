@@ -3,7 +3,7 @@
 // Mira y dibuja: no toca la física ni lo que se manda. La arena visual se puede apagar; los sonidos están desactivados de fábrica. Si falla 3 veces se apaga solo.
 // Los sonidos se hacen en el momento con osciladores y ruido: la app no trae ninguna grabación.
 
-const ESTADIO_BASE = { arenaT3A: true, ciudadT3A:true, estacionamientosTribuna:true, arbolesTribuna:true, arenaPersonalizada:false, arenaHormigon:"#41484b", arenaAcento:"#a62436", hinchaLocal:"#bd3442", hinchaVisitante:"#386eab", hinchaNeutro:"#e2e1d9", distribucionTribuna:"dividida", ocupacionTribuna:1, banderasTribuna:true, banderaEstilo:"horizontal", banderaTexto:"T3A", papelTribuna:true, publicidadTribuna:true, publicidadColor:"#a62436", estadioNombre:"T3A", velocidadTribuna:1, arenaEstilo: "concreto", calidadArena:"alta", cacheCompacta:false, cacheEstadio:true, bengalasTribuna: true, lucesTribuna:true, humoTribuna:true, chispasTribuna:true, festejosTribuna:true, recibimientoTribuna:true, intensidadTribuna:"equilibrada", colorBengalas:"calida", movimientoTribuna: true, fuegosBienvenida: true, pirotecnia: true, estadio: "no", estTexto: "", sonPalo: false, sonGol: false, sonSilbato: false, sonTiros: false, sonVol: 0.5 };
+const ESTADIO_BASE = { arenaT3A: true, ciudadT3A:true, estacionamientosTribuna:true, arbolesTribuna:true, arenaPersonalizada:false, arenaHormigon:"#41484b", arenaAcento:"#a62436", hinchaLocal:"#bd3442", hinchaVisitante:"#386eab", hinchaNeutro:"#e2e1d9", distribucionTribuna:"dividida", ocupacionTribuna:1, banderasTribuna:true, banderaEstilo:"horizontal", banderaTexto:"T3A", papelTribuna:true, publicidadTribuna:true, publicidadColor:"#a62436", estadioNombre:"T3A", velocidadTribuna:1, arenaEstilo: "concreto", calidadArena:"alta", cacheCompacta:false, cacheEstadio:true, franjasCercanas:true, bengalasTribuna: true, lucesTribuna:true, humoTribuna:true, chispasTribuna:true, festejosTribuna:true, recibimientoTribuna:true, intensidadTribuna:"equilibrada", colorBengalas:"calida", movimientoTribuna: true, fuegosBienvenida: true, pirotecnia: true, estadio: "no", estTexto: "", sonPalo: false, sonGol: false, sonSilbato: false, sonTiros: false, sonVol: 0.5 };
 
 function estadioSala(N, BASE) {
   "use strict";
@@ -845,11 +845,13 @@ function estadioSala(N, BASE) {
   }
   // Sólo la decoración de T3A. No se incluye la cancha, sus discos, el HUD ni la entrada.
   // La caché es una textura del mismo tamaño que la salida; jamás se estira una cámara antigua.
-  let fondo=null, vistaFondo=null, fondoNo=false;
-  const fondoStats={aciertos:0,composiciones:0,directos:0,activo:false,fallos:0,pixelesEvitados:0,vistasReutilizadas:0,vistasCalculadas:0,franjasReutilizadas:0,franjasCalculadas:0};
+  let fondo=null, vistaFondo=null, fondoNo=false, franjasNo=false;
+  const fondoStats={aciertos:0,composiciones:0,directos:0,activo:false,fallos:0,pixelesEvitados:0,vistasReutilizadas:0,vistasCalculadas:0,franjasReutilizadas:0,franjasCalculadas:0,franjasCompactas:false,pixelesCache:0,pixelesCacheCompleta:0,fallosFranjas:0};
   function soltarFondo(){
     try{fondo?.imagen?.close();}catch{}
+    for(const b of fondo?.bandas||[])try{b.imagen?.close();}catch{}
     fondo=null;vistaFondo=null;fondoStats.activo=false;fondoStats.pixelesEvitados=0;
+    fondoStats.franjasCompactas=false;fondoStats.pixelesCache=fondoStats.pixelesCacheCompleta=0;
   }
   // La decoración T3A no ocupa el interior central; margen amplio para el
   // filtrado de la textura, bordes redondeados y efectos de grada.
@@ -886,39 +888,65 @@ function estadioSala(N, BASE) {
     const {franjas}=vistaFondo;
     if(!vistaFondo.elegible||t-vistaFondo.desde<24)return false;
     const fx=prepararEfectos(arena,anim,t,festeja);
-    const valido=fondo?.imagen&&fondo.vista===vistaFondo&&fondo.arena===arena&&fondo.aj===aj&&
+    // Una textura por franja visible, con dos píxeles de margen para el filtro.
+    // Mantiene escala 1:1 y orden de dibujo. No toca la textura del césped.
+    const compacta=aj.franjasCercanas&&!franjasNo&&!!franjas&&franjas.rects.length>0&&vistaFondo.omitidos>=35;
+    const valido=(fondo?.imagen||fondo?.bandas)&&fondo.vista===vistaFondo&&fondo.arena===arena&&fondo.aj===aj&&
       fondo.anim===anim.imagen&&fondo.festeja===!!festeja&&
       (fondo.fx===fx||(!fondo.fx.lista.length&&!fx.lista.length));
     try{
       if(!valido){
         if(!fondo){
-          const superficie=new OffscreenCanvas(w,h),g=superficie.getContext("2d",{alpha:true});
-          if(!g||typeof superficie.transferToImageBitmap!=="function")throw Error("caché no disponible");
-          fondo={superficie,g,imagen:null};
+          if(compacta){
+            fondo={bandas:[],imagen:null,pixeles:0};
+            // Cada banda sólo reserva los píxeles visibles, más un margen de filtro.
+            for(const [x,y,bw,bh] of franjas.rects){
+              const ox=Math.max(0,x-2),oy=Math.max(0,y-2);
+              const W=Math.min(w,x+bw+2)-ox,H=Math.min(h,y+bh+2)-oy;
+              const superficie=new OffscreenCanvas(W,H),g=superficie.getContext("2d",{alpha:true});
+              if(!g||typeof superficie.transferToImageBitmap!=="function")throw Error("franja no disponible");
+              fondo.bandas.push({superficie,g,x,y,bw,bh,ox,oy,imagen:null});fondo.pixeles+=W*H;
+            }
+          }else{
+            const superficie=new OffscreenCanvas(w,h),g=superficie.getContext("2d",{alpha:true});
+            if(!g||typeof superficie.transferToImageBitmap!=="function")throw Error("caché no disponible");
+            fondo={superficie,g,imagen:null};
+          }
         }
-        const {g,superficie}=fondo;
-        g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,w,h);
-        g.save();
-        try{
-          g.imageSmoothingEnabled=c.imageSmoothingEnabled;
-          g.imageSmoothingQuality=c.imageSmoothingQuality;
-          g.setTransform(tr.a,tr.b,tr.c,tr.d,tr.e,tr.f);
-          pintarArena(g,m,t,festeja,tr,vx0,vx1,vy0,vy1,anim);
-        }finally{g.restore();}
-        const imagen=superficie.transferToImageBitmap();
-        fondo.imagen?.close();
-        Object.assign(fondo,{imagen,vista:vistaFondo,arena,aj,anim:anim.imagen,festeja:!!festeja,fx});
+        // Renderizar exactamente el mismo decorado, trasladado en píxeles enteros.
+        // Los límites originales se conservan para no cambiar el muestreo de los sprites.
+        const render=(dest,ox,oy)=>{
+          const {g,superficie}=dest;
+          g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,superficie.width,superficie.height);
+          g.save();
+          try{
+            g.imageSmoothingEnabled=c.imageSmoothingEnabled;
+            g.imageSmoothingQuality=c.imageSmoothingQuality;
+            g.setTransform(tr.a,tr.b,tr.c,tr.d,tr.e-ox,tr.f-oy);
+            pintarArena(g,m,t,festeja,tr,vx0,vx1,vy0,vy1,anim);
+          }finally{g.restore();}
+          const imagen=superficie.transferToImageBitmap();
+          dest.imagen?.close();dest.imagen=imagen;
+        };
+        if(fondo.bandas){for(const b of fondo.bandas)render(b,b.ox,b.oy);}
+        else render(fondo,0,0);
+        Object.assign(fondo,{vista:vistaFondo,arena,aj,anim:anim.imagen,festeja:!!festeja,fx});
         fondoStats.composiciones++;
       }else fondoStats.aciertos++;
       c.save();try{
         c.setTransform(1,0,0,1,0,0);
-        if(franjas){for(const [x,y,w,h] of franjas.rects)c.drawImage(fondo.imagen,x,y,w,h,x,y,w,h);}
+        if(fondo.bandas){for(const b of fondo.bandas)c.drawImage(b.imagen,b.x-b.ox,b.y-b.oy,b.bw,b.bh,b.x,b.y,b.bw,b.bh);}
+        else if(franjas){for(const [x,y,w,h] of franjas.rects)c.drawImage(fondo.imagen,x,y,w,h,x,y,w,h);}
         else c.drawImage(fondo.imagen,0,0);
       }finally{c.restore();}
       fondoStats.activo=true;fondoStats.pixelesEvitados=vistaFondo.omitidos;
+      fondoStats.franjasCompactas=!!fondo.bandas;
+      fondoStats.pixelesCacheCompleta=w*h;
+      fondoStats.pixelesCache=fondo.bandas?fondo.pixeles:w*h;
       return true;
     }catch{
       // Sin lectura de píxeles, sin afectar el juego si el compositor no admite la textura.
+      if(compacta){fondoStats.fallosFranjas++;franjasNo=true;soltarFondo();return false;}
       fondoStats.fallos++;fondoNo=true;soltarFondo();return false;
     }
   }
@@ -987,8 +1015,8 @@ function estadioSala(N, BASE) {
     probar: cuidado((cual) => { if (Object.hasOwn(SONIDOS, cual)) sonar(cual); }),
     ajustar(n) {
       const v = { ...BASE, ...(n || {}) };
-      soltarFondo();fondoNo=false;
-      aj = { arenaT3A: v.arenaT3A !== false, ciudadT3A:v.ciudadT3A!==false, arenaEstilo:["arena","concreto","clasico","monumental"].includes(v.arenaEstilo)?v.arenaEstilo:"concreto", cacheCompacta:v.cacheCompacta===true, cacheEstadio:v.cacheEstadio!==false, calidadArena:["alta","media","baja"].includes(v.calidadArena)?v.calidadArena:"alta", bengalasTribuna: v.bengalasTribuna !== false, lucesTribuna:v.lucesTribuna!==false,humoTribuna:v.humoTribuna!==false,chispasTribuna:v.chispasTribuna!==false,festejosTribuna:v.festejosTribuna!==false,recibimientoTribuna:v.recibimientoTribuna!==false,intensidadTribuna:["suave","equilibrada","intensa"].includes(v.intensidadTribuna)?v.intensidadTribuna:"equilibrada",colorBengalas:["calida","roja","blanca"].includes(v.colorBengalas)?v.colorBengalas:"calida", movimientoTribuna:v.movimientoTribuna!==false,fuegosBienvenida:v.fuegosBienvenida!==false,pirotecnia:v.pirotecnia!==false, estadio: ["no", "carteles", "todo"].includes(v.estadio) ? v.estadio : "no", estTexto: String(v.estTexto || "").slice(0, 40), sonPalo: v.sonPalo === true, sonGol: v.sonGol === true,
+      soltarFondo();fondoNo=false;franjasNo=false;
+      aj = { arenaT3A: v.arenaT3A !== false, ciudadT3A:v.ciudadT3A!==false, arenaEstilo:["arena","concreto","clasico","monumental"].includes(v.arenaEstilo)?v.arenaEstilo:"concreto", cacheCompacta:v.cacheCompacta===true, cacheEstadio:v.cacheEstadio!==false, franjasCercanas:v.franjasCercanas!==false, calidadArena:["alta","media","baja"].includes(v.calidadArena)?v.calidadArena:"alta", bengalasTribuna: v.bengalasTribuna !== false, lucesTribuna:v.lucesTribuna!==false,humoTribuna:v.humoTribuna!==false,chispasTribuna:v.chispasTribuna!==false,festejosTribuna:v.festejosTribuna!==false,recibimientoTribuna:v.recibimientoTribuna!==false,intensidadTribuna:["suave","equilibrada","intensa"].includes(v.intensidadTribuna)?v.intensidadTribuna:"equilibrada",colorBengalas:["calida","roja","blanca"].includes(v.colorBengalas)?v.colorBengalas:"calida", movimientoTribuna:v.movimientoTribuna!==false,fuegosBienvenida:v.fuegosBienvenida!==false,pirotecnia:v.pirotecnia!==false, estadio: ["no", "carteles", "todo"].includes(v.estadio) ? v.estadio : "no", estTexto: String(v.estTexto || "").slice(0, 40), sonPalo: v.sonPalo === true, sonGol: v.sonGol === true,
              sonSilbato: v.sonSilbato === true, sonTiros: v.sonTiros === true, sonVol: Number.isFinite(+v.sonVol) ? Math.min(1, Math.max(0, +v.sonVol)) : 0.5 };
       const color=(k)=>/^#[0-9a-f]{6}$/i.test(v[k])?v[k]:BASE[k];
       personal={estacionamientosTribuna:v.estacionamientosTribuna!==false,arbolesTribuna:v.arbolesTribuna!==false,arenaPersonalizada:v.arenaPersonalizada===true,arenaHormigon:color("arenaHormigon"),arenaAcento:color("arenaAcento"),hinchaLocal:color("hinchaLocal"),hinchaVisitante:color("hinchaVisitante"),hinchaNeutro:color("hinchaNeutro"),distribucionTribuna:["dividida","local","mixta"].includes(v.distribucionTribuna)?v.distribucionTribuna:"dividida",ocupacionTribuna:Number.isFinite(+v.ocupacionTribuna)?Math.max(0,Math.min(1,+v.ocupacionTribuna)):1,banderasTribuna:v.banderasTribuna!==false,banderaEstilo:["horizontal","vertical","diagonal"].includes(v.banderaEstilo)?v.banderaEstilo:"horizontal",banderaTexto:String(v.banderaTexto??"T3A").slice(0,14),papelTribuna:v.papelTribuna!==false};

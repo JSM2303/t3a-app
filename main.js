@@ -22,7 +22,7 @@ const HEADLESS = process.env.RIVERHAX_HEADLESS || "https://www.haxball.com/headl
 // ---------- ajustes ----------
 const AJUSTES_BASE = {
   discordPresencia: true, discordAppId: "", discordMostrarSala: false, discordUnirse: false,
-  placaPotente:true,actualizacionesAutomaticas:true,prioridadVideo:"normal",pantallaActiva:false,medirDibujo:false,menuLigero:false,cacheCompacta:false,cacheEstadio:true,cacheCancha:true,zoomRueda:false,pasoZoom:20,calidadCancha:"alta",calidadArena:"alta",protegerLatencia:true, fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 0,
+  placaPotente:true,actualizacionesAutomaticas:true,prioridadVideo:"normal",pantallaActiva:false,medirDibujo:false,menuLigero:false,cacheCompacta:false,cacheEstadio:true,cacheCancha:true,franjasCercanas:true,materialCercanoOrigen:false,zoomRueda:false,pasoZoom:20,calidadCancha:"alta",calidadArena:"alta",protegerLatencia:true, fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 0,
   nickManual: "", marcarVos: true, salasRecientes: [], sinAnuncios: true,
   salasFavoritas: [], favoritasLista: [], perfiles: [], perfilActivo: "", limitesSala: "clasico", discordCuenta: null, fotosCancha: true, avisosPartido: true, clips: true, arrancarConWindows: false, tema: "noche", silenciados: [],
   estadisticas:true,estadisticasAvanzadas:true,mvpPartido:true,repeticionCine:true,repeticionLenta:true,perfilCompetitivo:true,modoCompetitivo:false,camaraPanoramica:true,
@@ -382,7 +382,7 @@ ipcMain.handle("novedades",e=>e.sender===interfaz?.webContents?require("./noveda
 function visualCancha() {
     const {CAPA_BASE}=require("./capa_sala"),{ESTADIO_BASE}=require("./estadio");
     const v={...CAPA_BASE,...ESTADIO_BASE,...ajustes.capa,calidadCancha:ajustes.calidadCancha,calidadArena:ajustes.calidadArena,
-      cacheCompacta:ajustes.cacheCompacta===true,cacheEstadio:ajustes.cacheEstadio!==false,cacheCancha:ajustes.cacheCancha!==false, escala:ajustes.escala, modoCompetitivo:ajustes.modoCompetitivo===true, pasoZoom:ajustes.pasoZoom, zoomRueda:ajustes.zoomRueda===true,
+      cacheCompacta:ajustes.cacheCompacta===true,cacheEstadio:ajustes.cacheEstadio!==false,cacheCancha:ajustes.cacheCancha!==false,franjasCercanas:ajustes.franjasCercanas!==false,materialCercanoOrigen:ajustes.materialCercanoOrigen===true, escala:ajustes.escala, modoCompetitivo:ajustes.modoCompetitivo===true, pasoZoom:ajustes.pasoZoom, zoomRueda:ajustes.zoomRueda===true,
       fuegosBienvenida:ajustes.fuegosBienvenida!==false,pirotecnia:ajustes.pirotecnia!==false,marcarVos:ajustes.marcarVos!==false,camisetasEntreno:camisetas.limpiar(ajustes.camisetas)};
     // Only visual options are used in the offline exercise. No profile credentials are sent.
     if(v.modoCompetitivo)Object.assign(v,{arenaT3A:false,estadio:"no",redT3A:false,sombraFichas:false,relieveFichas:false,pisadas:false,genteT3A:false,pastoRealista:false,pisoFutsal:"no",fuegosBienvenida:false,pirotecnia:false,camisetasEntreno:null,escala:Math.min(.75,Number(v.escala)||1)});

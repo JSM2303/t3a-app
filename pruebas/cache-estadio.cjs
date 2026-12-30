@@ -41,12 +41,29 @@ state.game.red=1;now++;re.mirar(state,1);assert.equal(draw(),1);assert.equal(re.
  // no overlap; at least 30% of the otherwise transparent decoration omitted.
 scale=2.1;c.canvas.width=1920;tx=960;ty=540;now+=25;draw();now+=25;
 assert(draw()>=2);const crop=re.cacheEstado();assert(crop.activo&&crop.pixelesEvitados>=30);
-const rects=c.images.map(args=>{assert.equal(args.length,9);assert.deepEqual(args.slice(1,5),args.slice(5));return args.slice(1,5);});
+assert(crop.franjasCompactas);assert(crop.pixelesCache<crop.pixelesCacheCompleta*.72);
+const rects=c.images.map(args=>{assert.equal(args.length,9);assert.deepEqual(args.slice(3,5),args.slice(7,9));assert(args[1]<=2&&args[2]<=2);assert(args[1]+args[3]<=args[0].width&&args[2]+args[4]<=args[0].height);return args.slice(5,9);});
 const area=rects.reduce((sum,r)=>sum+r[2]*r[3],0);assert.equal(Math.round((1-area/(1920*1080))*100),crop.pixelesEvitados);
 for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++){
  const [x,y,w,h]=rects[i],[u,v,a,b]=rects[j];assert(x+w<=u||u+a<=x||y+h<=v||v+b<=y);
 }
 console.log("Vista cercana: "+crop.pixelesEvitados+"% de píxeles transparentes omitidos (geometría simulada).");
+// Desactivar únicamente franjas vuelve a la textura completa, mismo destino.
+const compactBitmaps=c.images.map(a=>a[0]);
+re.ajustar({franjasCercanas:false});assert(compactBitmaps.every(b=>b.closed));
+now++;draw();now+=25;draw();
+assert(!re.cacheEstado().franjasCompactas);assert.equal(re.cacheEstado().pixelesCache,1920*1080);
+assert.deepEqual(c.images.map(a=>a.slice(5,9)),rects);
+assert(c.images.every(a=>a[0]===c.images[0][0]));
+// Fallo tras completar la primera franja: cerrar cualquier resultado parcial y volver a la textura completa.
+re.ajustar({franjasCercanas:true});now++;draw();now+=25;
+let llamadas=0;const transferir=Offscreen.prototype.transferToImageBitmap;
+Offscreen.prototype.transferToImageBitmap=function(){if(++llamadas===2)throw Error("franja simulada");return transferir.call(this);};
+const inicioFallo=bitmaps.length;draw();assert.equal(re.cacheEstado().fallosFranjas,1);assert(bitmaps.slice(inicioFallo).every(b=>b.closed));
+Offscreen.prototype.transferToImageBitmap=transferir;
+now++;draw();now+=25;draw();assert(re.cacheEstado().activo&&!re.cacheEstado().franjasCompactas);
+re.ajustar({franjasCercanas:true});scale=-2.1;now++;draw();now+=25;draw();assert(re.cacheEstado().franjasCompactas);
+assert.deepEqual(c.images.map(a=>a.slice(5,9)),rects);
 re.ajustar({arenaT3A:false,estadio:'no'});assert.equal(draw(),0);assert(!re.cacheEstado().activo);
 assert(bitmaps.every(b=>b.closed));
 console.log('OK: caché panorámica, '+(st.aciertos-hitsBefore)+' reutilizaciones, '+(st.composiciones-before)+' composiciones nuevas en 100 dibujos; invalidación por cámara, tamaño y ajustes; fallback y liberación.');

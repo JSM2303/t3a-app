@@ -113,3 +113,13 @@ const filas=presentar({perfilCapas:perf},{}).rendimiento;
 assert(filas.some(([k,v])=>k==="cercana · Fondo / material"&&v==="2.000 / 2.000 ms"));
 assert(filas.some(([k,v])=>k==="Perfil por capas"&&v.includes("1 de 32")));
 console.log("OK: el monitor publica los resultados del perfil por cámara y capa.");
+
+// A/B: sólo la vista cercana de césped usa el patrón original, no realiza blit ni altera laterales.
+tp.ajustar({...opts,materialCercanoOrigen:true});
+c.setTransform(2.2,0,0,2.2,960,540);
+const cercaBase=tp.cacheEstado();for(let i=0;i<100;i++){now++;c.images=[];assert.equal(drawGrass().repetition,"repeat");assert.equal(c.images.length,0);}
+assert.equal(tp.cacheEstado().materialBuild,cercaBase.materialBuild);assert.equal(tp.cacheEstado().origenCercano-cercaBase.origenCercano,100);
+lateral();now+=41;assert.equal(lateral(),3);
+c.setTransform(1.8,0,0,1.8,960,540);now++;drawGrass();now+=41;assert.equal(drawGrass().repetition,"no-repeat");
+tp.ajustar({...opts,materialCercanoOrigen:false});c.setTransform(2.2,0,0,2.2,960,540);now++;drawGrass();now+=41;assert.equal(drawGrass().repetition,"no-repeat");
+console.log("OK: A/B del patrón sólo en césped cercano, caché lateral conservada, cámara media y ruta normal sin cambios.");

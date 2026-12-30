@@ -570,7 +570,7 @@ function presentacionSala(N,reconocerVictoria) {
   const materialesVista=new Map(), esperasMaterial=new Map();
   let materialNo=false, mapaMaterial=null, contextoMaterial=null, claveCamaraMaterial=null;
   const cacheCerca={materialHits:0,materialBuild:0,materialDirect:0,materialFallos:0,
-    origenHits:0,origenConsultas:0,lateralesHits:0,lateralesBuild:0,lateralesDirect:0,lateralesFallos:0};
+    origenHits:0,origenConsultas:0,origenCercano:0,lateralesHits:0,lateralesBuild:0,lateralesDirect:0,lateralesFallos:0};
   function liberarMaterial(){
     for(const m of materialesVista.values())try{m.imagen?.close();}catch{}
     materialesVista.clear();esperasMaterial.clear();mapaMaterial=null;contextoMaterial=null;claveCamaraMaterial=null;
@@ -594,6 +594,13 @@ function presentacionSala(N,reconocerVictoria) {
   }
   function materialEnPantalla(c,estado,patron,tr,slot="pasto"){
     const w=c.canvas.width,h=c.canvas.height,base=estado.matriz;
+    // A/B sólo para césped cercano: usa su patrón original sobre el mismo path.
+    // No es un blit: mantiene la máscara, líneas y geometría nativas.
+    if(slot==="pasto"&&aj.materialCercanoOrigen===true&&matrizAxial(base)&&
+       Math.min(w,Math.abs(base.a)*2*estado.info.ancho)*Math.min(h,Math.abs(base.d)*2*estado.info.alto)>=w*h*.60){
+      if(materialesVista.size||esperasMaterial.size)liberarMaterial();
+      cacheCerca.origenCercano++;cacheCerca.materialDirect++;return patron;
+    }
     // Cemento/parquet tienen dos rellenos alternados; no pueden compartir un único slot.
     const pista=slot!=="pasto",maxPixeles=pista?2097152:4194304;
     if(aj.cacheCancha===false||aj.cacheCompacta||materialNo||typeof OffscreenCanvas==="undefined"||
