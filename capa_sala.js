@@ -295,7 +295,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     }
   }
   // ---------- las camisetas que elegiste (camisetas.js) ----------
-  // Haxball pregunta en cada cuadro qué camiseta tiene cada jugador: acá se le contesta con la tuya. `suya` es la de la sala.
+  // La sala manda: /colors tiene prioridad. Las camisetas locales sólo sustituyen el color original sin personalizar.
   let kits = null, miEquipo = 0, ultimaSala = null;
   // el mapa de la sala como texto .hbs, con la misma función con la que Haxball lo exporta. Si el que lo hizo no deja
   // guardarlo, Haxball lanza un error y acá tampoco se guarda.
@@ -304,10 +304,49 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     if (!e || !N.exportar) return { error: "sala" };
     try { return { texto: e[N.exportar]() }; } catch { return { error: "protegido" }; }
   }
+  const stockCamiseta = [0, 0xE56E56, 0x5689E5];
+  const nativoVisto = [false,false,false], kitReal = [null,null,null];
+  let codigoKits = null;
+  function reiniciarKits() {
+    nativoVisto[1] = nativoVisto[2] = false;
+    kitReal[1] = kitReal[2] = null;
+    const st = document.documentElement.style;
+    for (const lado of ["rojo","azul"]) {
+      st.removeProperty("--rv-kit-real-"+lado);
+      st.removeProperty("--rv-kit-real-tinta-"+lado);
+    }
+  }
+  function verificarSalaKits() {
+    const codigo = window.__rvSala?.c || null;
+    if (codigoKits !== null && codigo !== codigoKits) reiniciarKits();
+    codigoKits = codigo;
+  }
+  function mostrarKitReal(k,equipo) {
+    const c = k[N.kitColores], a = k[N.kitAngulo], t = k[N.kitLetra];
+    if (!c || !c.length) return;
+    const previo = kitReal[equipo];
+    if (previo && previo.a===a && previo.t===t && previo.c.length===c.length &&
+        previo.c[0]===c[0] && previo.c[1]===c[1] && previo.c[2]===c[2]) return;
+    kitReal[equipo] = {a,t,c:Array.from(c)};
+    const lado = equipo===1?"rojo":"azul", st = document.documentElement.style;
+    const fondo = c.length===1?color(c[0]):"linear-gradient("+(a*360/256+90)+"deg,"+
+      Array.from(c,(n,i)=>color(n)+" "+(i*100/c.length)+"% "+((i+1)*100/c.length)+"%").join(",")+")";
+    st.setProperty("--rv-kit-real-"+lado,fondo);
+    st.setProperty("--rv-kit-real-tinta-"+lado,color(c[c.length-1]));
+  }
   function camiseta(suya, equipo) {
-    if (!kits || fallas >= 3 || (equipo !== 1 && equipo !== 2)) return suya;
-    if (kits.para === "mio") return miEquipo ? (equipo === miEquipo ? kits.rojo : kits.azul) : suya;
-    return equipo === 1 ? kits.rojo : kits.azul;
+    if (!kits || fallas >= 3 || (equipo !== 1 && equipo !== 2) || !suya) return suya;
+    const c = suya[N.kitColores];
+    if (!c || !c.length) return suya;
+    const original = c.length===1 && c[0]===stockCamiseta[equipo] && suya[N.kitLetra]===0xffffff && suya[N.kitAngulo]===0;
+    if (!original && !dibujandoAparte) nativoVisto[equipo] = true;
+    let elegida = suya;
+    if (original && !nativoVisto[equipo]) {
+      if (kits.para === "mio") elegida = miEquipo ? (equipo === miEquipo ? kits.rojo : kits.azul) : suya;
+      else elegida = equipo === 1 ? kits.rojo : kits.azul;
+    }
+    if (!dibujandoAparte) mostrarKitReal(elegida,equipo);
+    return elegida;
   }
   function mirarEquipo(s) {
     const j = N.kitEquipo ? s[N.jugadores].find((x) => x[N.id] === yo) : null, eq = j && j[N.equipo] ? j[N.equipo][N.kitEquipo] : 0;
@@ -357,6 +396,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     if (dibujador !== aparte || !aparte) ultimaSala = s;
     if (dibujador && aj.modoCompetitivo!==true) marcarMio(dibujador, miId);
     if (dibujador === aparte) { window.__TP?.preparar(s); return; }  // sólo geometría, no el estado del partido
+    if(kits) verificarSalaKits();
     if(enPantalla!==dibujador){zoomManual=1;panoramaZoom=1;panorama=false;}
     enPantalla = dibujador; panoramaDibujo=false;
     aplicarEscalaCompetitiva(dibujador);
@@ -1087,7 +1127,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     return {hx,hy,rojo:d[d.length-3],azul:d[d.length-2],segundos:d[d.length-1],discos};
   }
   window.__RC = {
-    vistaNativa,vistaPartido,
+    vistaNativa,vistaPartido,reiniciarKits,
     inicio, abajo, arriba, cuadro, cancelar, rapido, clip, repetir, red, diagnostico, espejo, entrada, pateo, camiseta, mapa,
     fondoReplay,
     repite:()=>aj.graba&&fallas<3,
@@ -1119,7 +1159,9 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
       if(enPantalla)aplicarEscalaCompetitiva(enPantalla);
       if(cambiaFPS){plan.actualizar();fluido.actualizar();}
       SEGUNDOS = num(v.clipSeg, 10, 60, 30) + 8;
-      kits = armarKits(v.camisetas);
+      const nuevosKits = armarKits(v.camisetas);
+      if (kits && !nuevosKits) reiniciarKits();
+      kits = nuevosKits;
       if (aj.toque === "no") toque = null;
       if(pelotaAnterior!==[aj.pelota,aj.pelColor,aj.pelColor2,aj.pelFoto].join("|")){dibujoPelota=null;prepararEsfera();}
       fallas = 0;

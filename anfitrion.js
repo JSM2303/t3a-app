@@ -28,13 +28,13 @@ function riverCampHost(cfg) {
 
   // ---------- camisetas ----------
   const CAMISETA_RIVER = [60, 0x1A1A1A, [0xEFE5D6, 0xA54131]];  // T3A crema
-  const CAMISETA_BASE = { [ROJO]: [0, 0xFFFFFF, [0xE56E56]], [AZUL]: [0, 0xFFFFFF, [0x5689E5]] };  // las de siempre
+  const CAMISETA_RIVAL = [60, 0xD1B59F, [0x2E100C, 0x36120E, 0x36120E]];  // T3A azul
+  let camisetasIniciales = false;
   let ladoRiver = cfg.riverEs === "azul" ? AZUL : ROJO;
   function camisetas() {
-    if (modo !== "ofis" && modo !== "amis") return;
     room.setTeamColors(ladoRiver, ...CAMISETA_RIVER);
     const otro = ladoRiver === ROJO ? AZUL : ROJO;
-    room.setTeamColors(otro, ...CAMISETA_BASE[otro]);
+    room.setTeamColors(otro, ...CAMISETA_RIVAL);
   }
 
   // ---------- la rec ----------
@@ -213,7 +213,7 @@ function riverCampHost(cfg) {
 
   // ---------- eventos de la sala ----------
   const contar = () => enviar({ tipo: "jugadores", cantidad: room.getPlayerList().length });
-  room.onRoomLink = (link) => { enviar({ tipo: "link", link }); camisetas(); };
+  room.onRoomLink = (link) => { enviar({ tipo: "link", link }); if (!camisetasIniciales) { camisetas(); camisetasIniciales = true; } };
   room.onPlayerJoin = (p) => {
     contar();
     if (cfg.adminPrimero !== false && !room.getPlayerList().some((x) => x.admin && x.id !== p.id)) room.setPlayerAdmin(p.id, true);

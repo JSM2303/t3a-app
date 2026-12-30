@@ -8,7 +8,7 @@
     { n: "T3A oscura", a: 60, t: "#f3ebdd", c: ["#121212", "#3a2a24"] },
     { n: "T3A azul", a: 60, t: "#d1b59f", c: ["#2e100c", "#36120e", "#36120e"] },
   ];
-  const BASE = { para: "no", rojo: PRESETS[0], azul: PRESETS[3], mias: [] };
+  const BASE = { para: "lados", rojo: PRESETS[0], azul: PRESETS[3], mias: [] };
   const HEX = /^#[0-9a-f]{6}$/i, copia = (x) => JSON.parse(JSON.stringify(x));
   function camiseta(x) {
     if (!x || typeof x !== "object" || !Array.isArray(x.c)) return null;
@@ -20,7 +20,7 @@
   function limpiar(v) {
     v = v && typeof v === "object" ? { ...v } : {};
     for (const l of ["rojo", "azul"]) if (v[l] && ["Banda roja", "Rojo"].includes(v[l].n)) delete v[l];  // T3A: las de antes
-    return { para: ["no", "lados", "mio"].includes(v.para) ? v.para : "no", rojo: camiseta(v.rojo) || copia(BASE.rojo), azul: camiseta(v.azul) || copia(BASE.azul),
+    return { para: ["no", "lados", "mio"].includes(v.para) ? v.para : BASE.para, rojo: camiseta(v.rojo) || copia(BASE.rojo), azul: camiseta(v.azul) || copia(BASE.azul),
              mias: (Array.isArray(v.mias) ? v.mias : []).map(camiseta).filter(Boolean).slice(0, 60) };
   }
   const igual = (a, b) => a.a === b.a && a.t === b.t && a.c.join() === b.c.join();

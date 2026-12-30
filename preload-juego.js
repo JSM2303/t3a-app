@@ -868,8 +868,8 @@ const SALA_CSS_2 = `
 .game-state-view .bar.t3a-marcador-activo{position:relative!important;padding:0!important;border:0!important;border-radius:12px!important;background:transparent!important;box-shadow:none!important;overflow:visible!important}
 .game-state-view .bar.t3a-marcador-activo>.scoreboard{position:absolute!important;left:0;top:0;opacity:0!important;pointer-events:none!important}
 .t3a-marcador{position:relative;isolation:isolate;contain:layout paint style;box-sizing:border-box;width:min(324px,72vw);height:42px;border-radius:13px;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) 42px var(--t3a-centro) 42px minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-items:center;text-align:center;pointer-events:none;color:#fff8eb;font-family:var(--rv-titulo),Arial,sans-serif;font-weight:800;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000a;background:color-mix(in srgb,#191d26 var(--rv-mar-fondo,100%),transparent);box-shadow:0 3px 12px #0005,inset 0 0 0 1px #ffffff25;--t3a-tinta-rojo:#bd3444;--t3a-tinta-azul:#3480bd;--t3a-equipo-rojo:#bd3444;--t3a-equipo-azul:#3480bd;--t3a-centro:86px}
-html[data-rv-kits=lados] .t3a-marcador,html[data-rv-kits=mio][data-rv-equipo="1"] .t3a-marcador{--t3a-equipo-rojo:var(--rv-kit-rojo,#bd3444);--t3a-equipo-azul:var(--rv-kit-azul,#3480bd);--t3a-tinta-rojo:var(--rv-kit-tinta-rojo,#bd3444);--t3a-tinta-azul:var(--rv-kit-tinta-azul,#3480bd)}
-html[data-rv-kits=mio][data-rv-equipo="2"] .t3a-marcador{--t3a-equipo-rojo:var(--rv-kit-azul,#bd3444);--t3a-equipo-azul:var(--rv-kit-rojo,#3480bd);--t3a-tinta-rojo:var(--rv-kit-tinta-azul,#bd3444);--t3a-tinta-azul:var(--rv-kit-tinta-rojo,#3480bd)}
+html[data-rv-kits=lados] .t3a-marcador,html[data-rv-kits=mio][data-rv-equipo="1"] .t3a-marcador{--t3a-equipo-rojo:var(--rv-kit-real-rojo,var(--rv-kit-rojo,#bd3444));--t3a-equipo-azul:var(--rv-kit-real-azul,var(--rv-kit-azul,#3480bd));--t3a-tinta-rojo:var(--rv-kit-real-tinta-rojo,var(--rv-kit-tinta-rojo,#bd3444));--t3a-tinta-azul:var(--rv-kit-real-tinta-azul,var(--rv-kit-tinta-azul,#3480bd))}
+html[data-rv-kits=mio][data-rv-equipo="2"] .t3a-marcador{--t3a-equipo-rojo:var(--rv-kit-real-rojo,var(--rv-kit-azul,#bd3444));--t3a-equipo-azul:var(--rv-kit-real-azul,var(--rv-kit-rojo,#3480bd));--t3a-tinta-rojo:var(--rv-kit-real-tinta-rojo,var(--rv-kit-tinta-azul,#bd3444));--t3a-tinta-azul:var(--rv-kit-real-tinta-azul,var(--rv-kit-tinta-rojo,#3480bd))}
 .t3a-marcador::before,.t3a-marcador::after{content:"";position:absolute;top:0;bottom:0;width:50%;z-index:-1;opacity:var(--rv-mar-fondo,100%);box-sizing:border-box}
 .t3a-marcador::before{left:0;background:linear-gradient(105deg,color-mix(in srgb,var(--t3a-tinta-rojo) 57%,#171b23),#1b2029 84%);border-bottom:2px solid var(--t3a-tinta-rojo);box-shadow:inset 0 1px 0 #ffffff28}
 .t3a-marcador::after{right:0;background:linear-gradient(255deg,color-mix(in srgb,var(--t3a-tinta-azul) 57%,#171b23),#1b2029 84%);border-bottom:2px solid var(--t3a-tinta-azul);box-shadow:inset 0 1px 0 #ffffff28}
@@ -1366,8 +1366,10 @@ html[data-rv-para=mio][data-rv-equipo="2"] .game-state-view .bar>.scoreboard::af
 html[data-rv-marcador=izq] .game-state-view .bar-container{justify-content:flex-start!important;padding-left:14px!important;box-sizing:border-box!important}
 /* a la derecha está la barra de la sala */
 html[data-rv-marcador=der] .game-state-view .bar-container{justify-content:flex-end!important;padding-right:290px!important;box-sizing:border-box!important}
-html[data-rv-kits=lados] .scoreboard .teamicon.red,html[data-rv-kits=mio][data-rv-equipo="1"] .scoreboard .teamicon.red,html[data-rv-kits=mio][data-rv-equipo="2"] .scoreboard .teamicon.blue{background:var(--rv-kit-rojo)!important}
-html[data-rv-kits=lados] .scoreboard .teamicon.blue,html[data-rv-kits=mio][data-rv-equipo="1"] .scoreboard .teamicon.blue,html[data-rv-kits=mio][data-rv-equipo="2"] .scoreboard .teamicon.red{background:var(--rv-kit-azul)!important}
+html[data-rv-kits=lados] .scoreboard .teamicon.red,html[data-rv-kits=mio][data-rv-equipo="1"] .scoreboard .teamicon.red{background:var(--rv-kit-real-rojo,var(--rv-kit-rojo))!important}
+html[data-rv-kits=mio][data-rv-equipo="2"] .scoreboard .teamicon.red{background:var(--rv-kit-real-rojo,var(--rv-kit-azul))!important}
+html[data-rv-kits=lados] .scoreboard .teamicon.blue,html[data-rv-kits=mio][data-rv-equipo="1"] .scoreboard .teamicon.blue{background:var(--rv-kit-real-azul,var(--rv-kit-azul))!important}
+html[data-rv-kits=mio][data-rv-equipo="2"] .scoreboard .teamicon.blue{background:var(--rv-kit-real-azul,var(--rv-kit-rojo))!important}
 .game-state-view.restricted{background:var(--rv-fondo)!important}
 .game-state-view.restricted .bar{background:none!important;box-shadow:none}
 .stats-view{background:rgba(11,11,11,.55)!important;border-radius:8px;font-family:var(--rv-letra)}
@@ -1661,7 +1663,7 @@ function revisarSala() {
   sinSalaDesde = 0;
   nombreAvisado = "";
   avisar({ tipo: "salir" });
-  codigoAvisado = ""; proximaMiradaCodigo=0; enPartido = null; webFrame.executeJavaScript("window.__rvSala=null;0").catch(() => {});
+  codigoAvisado = ""; proximaMiradaCodigo=0; enPartido = null; webFrame.executeJavaScript("window.__rvSala=null;window.__RC?.reiniciarKits();0").catch(() => {});
   miEquipo = null;
   marcador = null;
   reiniciarGoles();

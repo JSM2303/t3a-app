@@ -880,7 +880,7 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
       <div class="cat" data-cat="camisetas" data-sub="Con qué camiseta ves a cada equipo.">
         <h3>En tu pantalla</h3>
       <div class="tarjeta" style="padding:0 16px">
-        <div class="opcion-col" id="camisetas"><span class="txt"><b>Qué camisetas ver</b><small>Sólo cambia lo que ves vos. Con «mi equipo y el rival», tu equipo siempre se ve igual, juegues de rojo o de azul.</small></span>
+        <div class="opcion-col" id="camisetas"><span class="txt"><b>Qué camisetas ver</b><small>Las camisetas locales se usan por defecto cuando la sala tiene colores originales. Los cambios de un administrador con /colors tienen prioridad.</small></span>
           <div class="elegir" id="kitPara" role="group" aria-label="Qué camisetas ver"><button class="chip" data-para="no">Las de la sala</button><button class="chip" data-para="lados">Rojo y azul</button><button class="chip" data-para="mio">Mi equipo y el rival</button></div>
           <p class="nota" id="kitNota" style="margin:10px 0 0" hidden></p></div>
         <div class="opcion"><span class="txt"><b>Colores fáciles de distinguir</b><small>Naranja contra azul oscuro: los dos equipos se separan bien aunque tengas daltonismo.</small></span><button class="btn chico" id="kitDaltonico">Ponerlos</button></div>
@@ -1404,7 +1404,7 @@ const CAPA = [
   { k: "marFondo", en: "marcadorOpciones", def: 1, t: "Fondo del marcador", d: "En 0% queda el marcador sin fondo sobre la cancha.", min: 0, max: 1, paso: 0.05, pct: true },
   { k: "marRojo", en: "marcadorOpciones", def: "", t: "Nombre del equipo rojo", texto: "RIV", d: "Aparece junto a la ficha del equipo; vacío, sólo aparece la ficha. Si en Camisetas elegiste «Mi equipo y el rival», este es el tuyo y el otro el del rival." },
   { k: "marAzul", en: "marcadorOpciones", def: "", t: "Nombre del equipo azul", texto: "RAC" },
-  { k: "marColores", en: "marcadorOpciones", def: true, t: "Fichas del marcador con tus camisetas", d: "Si elegiste camisetas propias, el marcador usa esos colores." },
+  { k: "marColores", en: "marcadorOpciones", def: true, t: "Fichas del marcador con tus camisetas", d: "El marcador usa las camisetas visibles, incluidos los cambios de la sala." },
   { k: "chatLetra", en: "chatOpciones", def: 1, t: "Tamaño de la letra del chat", min: 0.8, max: 1.8, paso: 0.05, pct: true },
   { k: "chatAncho", en: "chatOpciones", def: "no", t: "Ancho del chat", ops: [["no", "El de Haxball"], ["angosto", "Angosto"], ["medio", "Medio"], ["ancho", "Ancho"], ["todo", "Todo"]] },
   { k: "chatPos", en: "chatOpciones", def: "centro", t: "Dónde va el chat", ops: [["izq", "Izquierda"], ["centro", "Al medio"], ["der", "Derecha"]] },
