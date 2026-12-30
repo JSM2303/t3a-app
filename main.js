@@ -54,7 +54,7 @@ delete ajustes.fpsIlimitados; delete ajustes.preset; delete ajustes.fpsLimite;
 // El «Sin límite» experimental de antes (--disable-frame-rate-limit con D3D9) pasa a 240.
 if (ajustes.fpsSinLimite) ajustes.fps = 240;
 delete ajustes.fpsSinLimite;
-if (![0, 120, 144, 165, 240, 360, 480, 5000].includes(ajustes.fps)) ajustes.fps = 0;
+if (![0, 120, 144, 165, 240, 360, 480, 1100, 5000].includes(ajustes.fps)) ajustes.fps = 0;
 if (![1, 0.75, 0.5, 0.25].includes(ajustes.escala)) ajustes.escala = 1;
 if (!ajustes.t3aBaja) { ajustes.fps = 0; ajustes.t3aBaja = true; }  // T3A: FPS del monitor, para que Haxball use el canvas de baja latencia (una sola vez)
 // Lo recomienda la wiki del headless de Haxball: sin esto a algunos jugadores les cuesta conectarse a la sala que hostea la PC
@@ -306,18 +306,18 @@ ipcMain.handle("monitor-t3a",async(e,medirGpu)=>{
   const s=await consultarMonitor(medirGpu===true&&!desdeJuego);
   return monitor.presentar(d,s);
 });
-// El presentador usa únicamente los píxeles que el cliente original ya dibujó.
+// El presentador usa WGC y copia GPU→GPU; no lee píxeles en Electron.
 const presentador=crearPresentador({
   ruta:()=>app.isPackaged?path.join(process.resourcesPath,"t3a-native","T3A-Presentador-D3D11.exe"):path.join(__dirname,"native","build","Release","T3A-Presentador-D3D11.exe"),
   habilitado:()=>process.platform==="win32",
   fuente:()=>{
     if(!ventana||ventana.isDestroyed()||ventana.isMinimized()||!ventana.isFocused()||!juego||!enCancha||
        cartelAbierto||panelAbierto||visorAbierto||entrenar.activo()||juego.webContents.isDestroyed())return null;
-    const b=limitesVistas.get(juego),[width,clientHeight]=ventana.getContentSize();
+    const b=limitesVistas.get(juego);
     if(!b||b.width<1||b.height<1)return null;
     const hwnd=ventana.getNativeWindowHandle();
     if(hwnd.length!==8)return null;
-    return {hwnd:hwnd.readBigUInt64LE().toString(16),webContents:juego.webContents,top:b.y,clientHeight,width};
+    return {hwnd:hwnd.readBigUInt64LE().toString(16)};
   }
 });
 ipcMain.handle("presentador-t3a",(e,accion)=>{

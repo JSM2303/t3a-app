@@ -1,4 +1,4 @@
-name: T3A 0.2.6 - Presentador D3D11 Alpha 2
+name: T3A 0.2.6 - GPU D3D11 Alpha 3
 on:
   workflow_dispatch:
 permissions:
@@ -14,12 +14,13 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: node pruebas/native-bridge.cjs
       - run: node pruebas/native-present.cjs
+      - run: node pruebas/fps-fluido.cjs
       - run: cmake -S native -B native/build -A x64
       - run: cmake --build native/build --config Release --parallel
       - run: ctest --test-dir native/build -C Release --output-on-failure
       - run: npx electron-builder --config native/electron-builder-nativo.cjs --win portable --x64 --publish never
       - uses: actions/upload-artifact@v4
         with:
-          name: T3A-0.2.6-Native-Alpha2
+          name: T3A-0.2.6-Native-Alpha3
           path: dist-nativo/*.exe
           if-no-files-found: error

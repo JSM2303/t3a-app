@@ -38,7 +38,7 @@ function ponerCapa() {
         movimientoTribuna:false,lucesTribuna:false,bengalasTribuna:false,humoTribuna:false,chispasTribuna:false,
         arenaT3A:false,estadio:"no",redT3A:false,sombraFichas:false,relieveFichas:false,pastoRealista:false,pisoFutsal:"no",
         pisadas:false,genteT3A:false,estela:false,halo:false,mini:false,toque:"no",falseo:false,pelota:"no",pelFoto:"",
-        camisetas:null,calidadCancha:"baja",protegerLatencia:true,medirDibujo:false,sonPalo:false,sonGol:false,sonSilbato:false,sonTiros:false,graba:false,fps:5000});
+        camisetas:null,calidadCancha:"baja",protegerLatencia:true,medirDibujo:false,sonPalo:false,sonGol:false,sonSilbato:false,sonTiros:false,graba:false,fps:Number(ajustes.fps)===1100?1100:5000});
     }
     webFrame.executeJavaScript(`window.__riverCapa=${JSON.stringify(capa)};window.__RC&&window.__RC.ajustar(window.__riverCapa);0`).catch(() => {});
   } catch { /* el marco se está cerrando */ }
@@ -1083,7 +1083,7 @@ function mejorarStats() {
     const diagnostico=ajustes.medirDibujo===true,ms=document.documentElement.dataset.t3aDibujo;
     dibLabel.hidden=dibValor.hidden=!diagnostico;
     if(diagnostico){const texto=ms||"–";if(dibValor.textContent!==texto)dibValor.textContent=texto;}
-    const interno=(Number(ajustes.fps)===5000||ajustes.modoCompetitivo===true)?document.documentElement.dataset.t3aFpsReal:null;
+    const interno=([5000,1100].includes(Number(ajustes.fps))||ajustes.modoCompetitivo===true)?document.documentElement.dataset.t3aFpsReal:null;
     const f=interno||fps?.textContent.match(/\d+/)?.[0];
     const [p,max]=ping?.textContent.match(/\d+/g)||[],pico=maxNativo?.textContent.match(/\d+/)?.[0]||max;
     const extra=pico?"ms · máx "+pico:"ms";

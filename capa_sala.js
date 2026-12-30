@@ -62,7 +62,7 @@ function crearPlanificador(env, rapido, fps, alDibujar) {
 
 // Modo 5000: ancla la presentación al monitor, pero intercala trabajo en tareas independientes.
  // MessageChannel evita el mínimo de 4 ms de los timers encadenados en Chromium/Windows.
-function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false) {
+function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, objetivo=()=>0) {
   const pendientes=new Map(), canal=new env.MessageChannel();
   let id=-1000000000,raf=null,extra=null,epoca=0,ultimo=null,periodo=16.67,muestras=[],lentos=[],
       coste=.6,pico=.6,estable=0,frioHasta=0,fallos=0,nativos=0,extras=0,intermedios=0,ancla=0,mensaje=false,ultimaEntrada=-Infinity,cedidos=0,mediciones=0;
@@ -78,8 +78,12 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false) {
   }
   // Reserva tiempo para el compositor, el teclado y la próxima actualización.
   function margen(){return Math.max(.8,coste*1.22,pico*1.06)+Math.max(.65,periodo*.13);}
+  function limiteExtras(){
+    const n=Number(objetivo());
+    return n>0?Math.min(18,Math.max(0,Math.ceil(n*periodo/1000)-1)):(turbo()?6:2);
+  }
   function hayMargen(){return activo()&&canvasComun()&&estable>=8&&ahora()>=frioHasta&&
-    pendientes.size&&intermedios<(turbo()?6:2)&&ahora()+margen()<ancla+periodo;}
+    pendientes.size&&intermedios<limiteExtras()&&ahora()+margen()<ancla+periodo;}
   // isInputPending es una pista del navegador, nunca sustituye los manejadores del juego.
   function entradaPendiente(){
     try{return env.navigator?.scheduling?.isInputPending?.()===true;}catch{return false;}
@@ -860,8 +864,9 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   // Si igual empiezan a llegar tarde, vuelve solo al ritmo del monitor hasta que se elija otra vez en Ajustes.
   let tarde=[], frenado=false, pausaHasta=0, dibujados=0, mostrados=0, contando=false, desdeCuenta=0, ultimoMonitor=0, intervaloMonitor=16.7, saltos=0;
   let enPantalla=null, contextoReal=null;
-  const manualRapido=()=>!!aj.fps&&aj.fps!==5000&&!frenado&&!document.hidden&&performance.now()>=pausaHasta;
-  const esFluido=()=>aj.fps===5000&&!document.hidden;
+  const modoFluido=()=>aj.fps===5000||aj.fps===1100;
+  const manualRapido=()=>!!aj.fps&&!modoFluido()&&!frenado&&!document.hidden&&performance.now()>=pausaHasta;
+  const esFluido=()=>modoFluido()&&!document.hidden;
   function contar(t) {
     if(!manualRapido()){contando=false;ultimoMonitor=0;return;}
     window.requestAnimationFrame(contar);
@@ -911,17 +916,17 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     }
     return infoCanvas.get(ctx);
   }
-  const fluido=crearPlanificadorFluido(window,esFluido,frena,()=>aj.modoCompetitivo===true);
+  const fluido=crearPlanificadorFluido(window,esFluido,frena,()=>aj.modoCompetitivo===true||aj.fps===1100,()=>aj.fps===1100?1100:0);
   const rapido=()=>aj.arenaT3A!==false || !!aj.fps;
   const plan=crearPlanificador(window,()=>manualRapido()&&frena(),()=>aj.fps,()=>{dibujados++;});
   const guardia=crearGuardianLatencia(window,ms=>{
     if(aj.protegerLatencia===false||!aj.fps)return;
-    if(aj.fps===5000){fluido.enfriar(ms);return;}
+    if(modoFluido()){fluido.enfriar(ms);return;}
     const t=performance.now(),ya=t<pausaHasta;pausaHasta=Math.max(pausaHasta,t+ms);
     if(!ya)plan.actualizar();
   });
   function cuadro(fn){
-    if(aj.fps===5000)return fluido.pedir(fn);
+    if(modoFluido())return fluido.pedir(fn);
     if(manualRapido()&&frena()&&!contando)contar(performance.now());
     return plan.pedir(fn);
   }
@@ -930,7 +935,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   function observarEntrada(e){
     if(!aj.fps||frenado||e.repeat||!e.isTrusted)return;
     const demora=performance.now()-e.timeStamp;if(demora<0||demora>10000)return;
-    if(aj.fps===5000){if(demora>12)fluido.enfriar(650);else if(demora<5)fluido.entrada();return;}
+    if(modoFluido()){if(demora>12)fluido.enfriar(650);else if(demora<5)fluido.entrada();return;}
     tarde.push(demora);if(tarde.length>12)tarde.shift();
     if(tarde.filter(d=>d>45).length>=3){frenado=true;tarde=[];plan.actualizar();window.dispatchEvent(new CustomEvent("river-fps-frenado"));}
   }

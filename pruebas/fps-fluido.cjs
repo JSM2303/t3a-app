@@ -31,3 +31,15 @@ turbo.pedir(d);run(1000);const q=turbo.estado();assert(q.extras>q.nativos*2);ass
 inputPending=true;run(1200);assert.equal(turbo.estado().extras,q.extras);
 inputPending=false;done=true;run(1250);assert.equal(tasks.size,0);
 console.log("OK: modo competitivo, tareas cooperativas adicionales y prioridad de entrada.");
+
+// Objetivo 1100: nunca confundir el número elegido con cuadros reales; mantiene
+// límites de presupuesto, prioridad de entrada, y descenso bajo carga.
+clock=0;tasks.clear();active=true;done=false;common=true;cost=.25;refresh=1000/144;last=-1;
+const extremo=crearPlanificadorFluido(env,()=>active,()=>true,()=>true,()=>1100);
+function dx(t){clock+=cost;if(!done)extremo.pedir(dx);}
+extremo.pedir(dx);run(1000);
+const fast=extremo.estado();assert(fast.extras>fast.nativos*6);assert(fast.extras<=fast.nativos*7);
+inputPending=true;run(1200);const cede=extremo.estado();assert.equal(cede.extras,fast.extras);assert(cede.nativos>fast.nativos);
+inputPending=false;cost=6;run(1800);const lento=extremo.estado();assert(lento.extras-cede.extras<10);
+done=true;run(1900);assert.equal(tasks.size,0);
+console.log("Objetivo 1100 simulado a 144 Hz:",fast.nativos+fast.extras,"dibujos, no FPS medidos en Windows; prioridad y sobrecarga OK.");
