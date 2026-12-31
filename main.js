@@ -19,6 +19,7 @@ ipcMain.handle("grupos-t3a",async(e,accion,dato)=>{
       if(gruposLogin)return {error:"Ya hay una conexión en curso."};
       gruposLogin=true;
       try{
+        await gruposCliente.preparar();
         return await vincularDiscord("app",{permiso:PERMISO_ACCESO,usar:async llave=>({ok:true,...await gruposCliente.login(llave).catch(e=>({ok:false,mensaje:e.message}))})});
       }finally{gruposLogin=false;}
     }

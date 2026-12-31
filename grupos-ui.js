@@ -76,7 +76,7 @@
  }
  async function recibir(s){estado=s;await sincronizarVoz(s);render();}
  function programar(){clearTimeout(poll);if(!conectado)return;poll=setTimeout(async()=>{try{await comando("estado");fallos=0;}catch(e){msg(e.message);if(++fallos>=3){desconectar();msg("Conexión perdida. Vuelve a conectar.");return;}}programar();},1800);}
- async function conectar(){if(ocupado)return;ocupado=true;el("grupoConectar").disabled=true;msg("Esperando autorización de Discord…");try{
+ async function conectar(){if(ocupado)return;ocupado=true;el("grupoConectar").disabled=true;msg("Preparando servidor y autorización de Discord… (puede tardar un minuto)");try{
    const r=await river.grupo("conectar");if(!r?.ok||!r.estado)throw Error(r?.error||r?.mensaje||"No se pudo conectar.");
    ++gen;conectado=true;fallos=0;iceServers=Array.isArray(r.iceServers)?r.iceServers:[];await recibir(r.estado);msg("Discord conectado · "+estado.yo.nombre);programar();
  }catch(e){msg(e.message);}finally{ocupado=false;el("grupoConectar").disabled=false;}}

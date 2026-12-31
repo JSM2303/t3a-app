@@ -1,0 +1,24 @@
+"use strict";
+const assert=require("node:assert/strict");
+const {crearServicio}=require("../social/servidor.cjs");
+const {crearAlmacen}=require("../social/postgres.cjs");
+const {crearCliente}=require("../grupos-cliente.cjs");
+(async()=>{
+ const id1="123456789012345678",id2="123456789012345679";
+ const identificar=async id=>({id,nombre:id,usuario:id,foto:null});
+ let datos={amigos:{},solicitudes:{},perfiles:{}},writes=0;
+ const almacen={guardar:async d=>{writes++;datos=structuredClone(d);}};
+ const a=crearServicio({identificar,almacen,datosIniciales:datos});
+ const s1=await a.ejecutar("login",{token:id1}),s2=await a.ejecutar("login",{token:id2});
+ await a.ejecutar("solicitar",{id:id2},s1.sesion);
+ await a.ejecutar("aceptar",{id:id1},s2.sesion);
+ const w=writes;await a.ejecutar("estado",{},s1.sesion);await a.ejecutar("crear",{},s1.sesion);await a.ejecutar("mensaje",{texto:"hola"},s1.sesion);assert.equal(writes,w);
+ const b=crearServicio({identificar,almacen,datosIniciales:datos});const s=await b.ejecutar("login",{token:id1});assert.equal(s.estado.amigos[0].id,id2);assert.equal(s.estado.grupo,null);
+ const consultas=[];
+ let db={amigos:{},solicitudes:{},perfiles:{}};
+ const c={query:async(q,p)=>{consultas.push([q,p]);if(q.startsWith("SELECT"))return{rows:[{datos:structuredClone(db)}]};if(q.startsWith("UPDATE"))db=JSON.parse(p[1]);return{rows:[]};},release(){}};
+ const pool={query:c.query,connect:async()=>c,end:async()=>{}};
+ const pg=crearAlmacen(pool);await pg.iniciar();await pg.mutar(d=>d.amigos[id1]=[id2]);assert.equal(db.amigos[id1][0],id2);assert(consultas.some(k=>k[0].includes("FOR UPDATE")));
+ const calls=[];const cliente=crearCliente({url:"https://t3a.example",fetcher:async(url,o)=>{calls.push([url,o.method]);return{ok:true,json:async()=>({ok:true})};}});await cliente.preparar();assert.deepEqual(calls,[["https://t3a.example/health","GET"]]);
+ console.log("OK: persistencia tras reinicio, escritura transaccional simulada, chat/sondeo sin BD, preparación de arranque en frío.");
+})().catch(e=>{console.error(e);process.exitCode=1;});
