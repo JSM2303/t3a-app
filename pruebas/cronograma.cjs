@@ -8,3 +8,21 @@ assert.deepEqual(otro.filas,[{hora:"22:00",partido:"OFI VS NORTE"},{hora:"23:30"
 assert.equal(c.fechaLocal("2026-12-31T01:00:00Z"),"2026-12-30");
 assert.equal(c.validar({fecha:null,filas:[]}),null);
 console.log("OK: cronograma real, horario, fecha local, espacios vacíos, menciones y datos privados omitidos.");
+const sin={timestamp:"2026-12-31T12:06:00Z",content:"**HOY Y MAÑANA NADA DE ACTIVIDAD, FELIZ AÑO PARA TODOS** <@&123456789012345678>"};
+const vacio={fecha:"2026-12-31",hasta:"2027-01-01",filas:[],estado:"sin_actividad"};
+assert.deepEqual(c.extraer(sin),vacio);
+assert.deepEqual(c.validar(vacio),vacio);
+assert.deepEqual(c.seleccionar([sin],"2027-01-01T23:00Z"),vacio);
+const espera={fecha:"2027-01-02",filas:[],estado:"esperando"};
+assert.deepEqual(c.seleccionar([sin],"2027-01-02T12:00Z"),espera);
+assert.deepEqual(c.validar(espera),espera);
+assert.deepEqual(c.seleccionar([],"2027-01-02T12:00Z"),espera);
+assert.throws(()=>c.seleccionar([{content:""}],"2027-01-02T12:00Z"),/Message Content Intent/);
+const prueba={timestamp:"2026-12-31T18:00:00Z",content:"CRONOGRAMA\n22:00: OFI VS EXILED"};
+assert.deepEqual(c.seleccionar([sin,prueba],"2026-12-31T19:00Z"),c.extraer(prueba));
+assert.deepEqual(c.seleccionar([sin,prueba],"2026-12-31T19:00Z").filas,[{hora:"22:00",partido:"OFI VS EXILED"}]);
+assert.deepEqual(c.seleccionar([sin],"2026-12-31T19:00Z"),vacio); // borrar la prueba restaura el aviso
+assert.equal(c.validar({...vacio,hasta:"2027-02-01"}),null);
+assert.equal(c.validar({...vacio,fecha:"2026-13-01"}),null);
+assert.equal(c.extraer({timestamp:sin.timestamp,content:"¿HOY NO HAY PARTIDOS?"}),null);
+console.log("OK: aviso real, cambio de año, precedencia, eliminación de prueba, caducidad y permisos.");

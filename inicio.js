@@ -12,7 +12,17 @@
       if(!abierto||n!==turnoCronograma)return;
       const lista=$("lobbySchedule");lista.replaceChildren();
       $("lobbyScheduleDate").textContent=d?.fecha?(d.fecha===d.hoy?"HOY":d.fecha.split("-").reverse().join("/"))+(d.sinRed?" · sin conexión":""):"Discord";
-      if(!d?.filas?.length){const p=document.createElement("p");p.textContent="Sin cronograma disponible.";lista.append(p);return;}
+      const aviso=texto=>{const p=document.createElement("p");p.textContent=texto;lista.append(p);};
+      if(!d){aviso("Sin cronograma disponible.");return;}
+      if(d.fecha>d.hoy||(d.hasta||d.fecha)<d.hoy||d.estado==="esperando"){
+        $("lobbyScheduleDate").textContent="HOY"+(d.sinRed?" · sin conexión":"");
+        aviso("Esperando nuevo cronograma.");return;
+      }
+      if(d.estado==="sin_actividad"){
+        if(d.hasta!==d.fecha)$("lobbyScheduleDate").textContent=d.fecha.split("-").reverse().join("/")+" – "+d.hasta.split("-").reverse().join("/")+(d.sinRed?" · sin conexión":"");
+        aviso("No hay actividad programada para hoy.");return;
+      }
+      if(!d.filas?.length){aviso("Esperando nuevo cronograma.");return;}
       for(const item of d.filas){
         const fila=document.createElement("div");fila.className="lobby-schedule-row";
         const hora=document.createElement("time");hora.textContent=item.hora;

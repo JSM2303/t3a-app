@@ -6,3 +6,4 @@
 - Lobby, perfiles, camisetas y rendimiento de 0.3.0. Sin grupos, amigos, servidor social ni chat de voz.
 ## Lobby
 - Cronograma T3A sustituye las salas recientes y consulta horarios y rivales publicados por GitHub, bajo demanda.
+- Avisos explícitos de días sin actividad y espera de un cronograma vigente; sin mostrar encuentros caducados como actuales.

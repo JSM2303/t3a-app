@@ -1,6 +1,6 @@
 "use strict";
 const fs=require("node:fs/promises");
-const {extraer}=require("../cronograma.cjs");
+const {seleccionar}=require("../cronograma.cjs");
 async function main(){
  if(process.env.T3A_CRONOGRAMA_PUBLICO!=="si")throw Error("Activa la opción de publicación del cronograma antes de sincronizar.");
  const token=process.env.DISCORD_BOT_TOKEN, canal=process.env.DISCORD_CRONOGRAMA_CANAL;
@@ -9,8 +9,7 @@ async function main(){
  if(!r.ok)throw Error("Discord rechazó la lectura (HTTP "+r.status+").");
  const mensajes=await r.json();
  if(!Array.isArray(mensajes))throw Error("Respuesta inesperada.");
- const cronograma=mensajes.map(extraer).find(Boolean);
- if(!cronograma)throw Error("No se encontró un mensaje CRONOGRAMA con horarios. Revisa el canal y Message Content Intent.");
+ const cronograma=seleccionar(mensajes);
  await fs.writeFile("datos/cronograma.json",JSON.stringify(cronograma,null,2)+"\n");
  console.log("Cronograma preparado (solo fecha, horas y partidos).");
 }
