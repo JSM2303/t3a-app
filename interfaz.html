@@ -2450,7 +2450,7 @@ let kitLado = "rojo";
 const kitsAj = () => Camisetas.limpiar(aj.camisetas);
 const guardarKits = (cambios) => { aj.camisetas = { ...kitsAj(), ...cambios }; return guardar({ camisetas: aj.camisetas }); };
 const nombreLado = (l, para) => (para === "mio" ? (l === "rojo" ? "Mi equipo" : "El rival") : l === "rojo" ? "Equipo rojo" : "Equipo azul");
-function disco(k, tam, letra) { const c = document.createElement("canvas"); c.width = c.height = tam * 2; c.style.width = c.style.height = tam + "px"; Camisetas.dibujar(c.getContext("2d"), k, tam * 2, letra); return c; }
+function disco(k, tam, letra) { const c = document.createElement("canvas"); c.width = c.height = Math.ceil(tam * 3); c.style.width = c.style.height = tam + "px"; Camisetas.dibujarFichaHD(c.getContext("2d"), k, c.width, letra); return c; }
 // elegir una con «las de la sala» puesto no se vería: pasa a rojo y azul
 const ponerKit = (k) => { const l = kitsAj(); return guardarKits({ [kitLado]: k, para: l.para === "no" ? "lados" : l.para }); };
 function pintarKits() {

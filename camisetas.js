@@ -46,7 +46,58 @@
     g.fillStyle = k.t; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.font = "900 28px 'Arial Black','Arial Bold',Gadget,sans-serif"; g.fillText(letra, 32, 42);
     g.restore();
   }
+  // Vista estática HD del menú: la representación /colors y el dibujo del partido no cambian.
+  function dibujarFichaHD(g, k, tam, letra) {
+    k = camiseta(k);
+    if (!k) return;
+    const circulo = (x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.closePath(); };
+    const grad = (x0, y0, r0, x1, y1, r1, stops) => {
+      const v = g.createRadialGradient(x0, y0, r0, x1, y1, r1);
+      for (const [p, c] of stops) v.addColorStop(p, c);
+      return v;
+    };
+    g.save();
+    g.clearRect(0, 0, tam, tam);
+    g.scale(tam / 64, tam / 64);
+    // Base, canto biselado y borde fino con luz desde arriba.
+    circulo(32, 34, 29);
+    g.fillStyle = "#100a0a"; g.fill();
+    circulo(32, 31, 29);
+    g.fillStyle = grad(21, 10, 3, 32, 31, 35, [[0,"#e9d1a6"],[.47,"#8b6a53"],[.77,"#34201b"],[1,"#0f0808"]]);
+    g.fill();
+    circulo(32, 31, 27.3); g.fillStyle = "#130d0d"; g.fill();
+    g.save();
+    circulo(32, 31, 26); g.clip();
+    g.save(); g.translate(32, 31); g.rotate(k.a * Math.PI / 180);
+    const ancho = 64 / k.c.length;
+    k.c.forEach((c, i) => { g.fillStyle = c; g.fillRect(-32 + i * ancho, -32, ancho + 0.08, 64); });
+    g.restore();
+    // Sombreado sobre los colores elegidos, como una ficha de esmalte en relieve.
+    g.fillStyle = grad(20, 13, 0, 32, 31, 30, [[0,"rgba(255,247,222,.30)"],[.42,"rgba(255,255,255,.07)"],[.72,"rgba(0,0,0,.07)"],[1,"rgba(0,0,0,.47)"]]);
+    g.fillRect(0, 0, 64, 64);
+    // Un área central de 35 × 18 es totalmente interior al círculo:
+    // se mide el texto antes de dibujar y se ajusta sin deformarlo.
+    const texto = String(letra ?? "");
+    let talla = 19;
+    g.textAlign = "center"; g.textBaseline = "middle";
+    const fuente = () => { g.font = "900 " + talla + "px Arial, sans-serif"; };
+    fuente();
+    for (let i = 0; i < 3; i++) {
+      const m = g.measureText(texto);
+      const alto = (m.actualBoundingBoxAscent || talla * .67) + (m.actualBoundingBoxDescent || talla * .18);
+      const escala = Math.min(1, 35 / Math.max(1, m.width, (m.actualBoundingBoxLeft || 0) + (m.actualBoundingBoxRight || 0)), 17 / Math.max(1, alto));
+      if (escala >= .999) break;
+      talla *= escala; fuente();
+    }
+    g.shadowColor = "rgba(0,0,0,.45)"; g.shadowBlur = 1; g.shadowOffsetY = .65;
+    g.fillStyle = k.t; g.fillText(texto, 32, 32, 35);
+    g.shadowBlur = 0; g.shadowOffsetY = 0;
+    g.restore();
+    circulo(32, 31, 26.1);
+    g.lineWidth = .65; g.strokeStyle = "rgba(255,224,184,.36)"; g.stroke();
+    g.restore();
+  }
   const degrade = (k) => (k.c.length === 1 ? k.c[0] : `linear-gradient(${k.a + 90}deg,${k.c.map((x, i) => `${x} ${(i * 100) / k.c.length}% ${((i + 1) * 100) / k.c.length}%`).join(",")})`);
-  const todo = { PRESETS, BASE, camiseta, limpiar, igual, dePegado, aComando, paraCapa, dibujar, degrade };
+  const todo = { PRESETS, BASE, camiseta, limpiar, igual, dePegado, aComando, paraCapa, dibujar, dibujarFichaHD, degrade };
   if (typeof module !== "undefined" && module.exports) module.exports = todo; else raiz.Camisetas = todo;
 })(typeof self !== "undefined" ? self : this);

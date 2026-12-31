@@ -11,7 +11,7 @@ function pintarPerfil030(p,r){
   const k=kitsAj();
   $("perfilKits").replaceChildren(...["rojo","azul"].map(l=>{
     const b=document.createElement("button"); b.type="button"; b.className="perfil-kit"; b.title="Editar "+k[l].n;
-    b.append(disco(k[l],112,"T3A"));const t=document.createElement("small");t.textContent=k[l].n;b.append(t);
+    b.append(disco(k[l],108,"T3A"));const t=document.createElement("small");t.textContent=k[l].n;b.append(t);
     b.onclick=()=>{abrir("ajustes");irCat("camisetas");kitLado=l;pintarKits();};return b;
   }));
   $("perfilKitsNota").textContent=k.para==="no"?"Usas las camisetas de la sala.":"Camisetas locales configuradas para el juego.";

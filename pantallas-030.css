@@ -111,3 +111,28 @@
 #panel[data-pantalla=ajustes] .rend-acciones .rojo{background:linear-gradient(#f1d39b,#cfa45e);border-color:#eccb89;color:#2a1114}
 #panel[data-pantalla=ajustes] .rend-raw b{color:#dfdfc9}
 #panel[data-pantalla=ajustes] .rend-config select{background:#241113;border-color:#694347}
+
+/* Escala visual de los menús: no cambia la resolución ni el zoom de Haxball.
+   Mantener los contenedores fijos a tamaño completo evita alterar el área útil
+   y conservar la barra original evita desajustes con su altura nativa. */
+@media(min-width:761px){
+  #panel .seccion.activa,
+  #panel:not([data-pantalla=perfiles]) .cabeza > h2,
+  #panel:not([data-pantalla=perfiles]) .cabeza > p,
+  #inicio .lobby-left > *, #inicio .lobby-right > *,
+  #inicio .lobby-stage > *,
+  #replays:not(.rec-playing) .rec-head > *,
+  #replays:not(.rec-playing) #recLibrary,
+  #visor .cabeza-visor > *, #visor .cuerpo-visor{zoom:.9}
+}
+#panel[data-pantalla=perfiles] .perfil-hero{min-height:clamp(150px,21vh,225px)}
+#panel[data-pantalla=perfiles] .perfil-hero .lobby-avatar{width:clamp(100px,10.5vw,165px);height:clamp(100px,10.5vw,165px)}
+#panel[data-pantalla=perfiles] .perfil-jugador,#panel[data-pantalla=perfiles] .perfil-historial{min-height:325px}
+#panel .perfil-carta{max-width:230px}
+#panel .perfil-kits{gap:18px}
+#panel .perfil-kit{padding:6px 4px;gap:7px}
+#panel .perfil-kit canvas{max-width:100%;height:auto!important;filter:drop-shadow(0 4px 3px #0006)}
+#panel .perfil-kit:hover{background:#3b1b1d;border-radius:8px}
+#panel .perfil-kit small{line-height:1.2;text-align:center}
+/* Quitar la miniatura genérica antigua: la nueva tarjeta ya tiene su vista. */
+#replays:not(.rec-playing) #recList .rec-card::before{content:none;display:none}

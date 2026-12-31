@@ -82,3 +82,10 @@
 @media(max-width:850px){#ceEjercicios:not([hidden]){grid-template-columns:1fr}#ceCards{grid-template-columns:1fr}.ce-mode-list{grid-template-columns:repeat(2,minmax(0,1fr))}#centroInicio .ce-card-body{grid-template-columns:1fr}#centroInicio .ce-ilustra{max-height:none}}
 #centroInicio .ce-marca{position:relative;padding-left:82px}
 #centroInicio .ce-logo{display:block;width:66px;height:76px;left:0;top:0}
+
+/* Misma escala del menú principal, sin modificar #cePartida ni #ceLienzo. */
+@media(min-width:761px){
+  #centroInicio .ce-cab,#centroInicio .ce-contenido{zoom:.9}
+}
+#centroInicio .ce-cab{min-height:135px}
+#centroInicio .ce-mode-list button{min-height:clamp(60px,8.5vh,94px)}
