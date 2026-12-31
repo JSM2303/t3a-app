@@ -106,7 +106,7 @@ function crearPlanificador(env, rapido, fps, alDibujar) {
 
 // Modo 5000: ancla la presentación al monitor, pero intercala trabajo en tareas independientes.
  // MessageChannel evita el mínimo de 4 ms de los timers encadenados en Chromium/Windows.
-function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, objetivo=()=>0) {
+function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, objetivo=()=>0, factorRed=()=>1) {
   const pendientes=new Map(), canal=new env.MessageChannel();
   let id=-1000000000,raf=null,extra=null,epoca=0,ultimo=null,periodo=16.67,muestras=[],lentos=[],
       coste=.6,pico=.6,estable=0,frioHasta=0,fallos=0,nativos=0,extras=0,intermedios=0,ancla=0,mensaje=false,ultimaEntrada=-Infinity,cedidos=0,mediciones=0;
@@ -130,11 +130,12 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
     const n=Number(objetivo());
     const base=n>0?Math.min(18,Math.max(0,Math.ceil(n*periodo/1000)-1)):(turbo()?6:2);
     const adaptado=extremo()?Math.min(base,Math.max(1,Math.floor(base*factor))):base;
-    return ahora()<entradaHasta?Math.floor(adaptado/2):adaptado;
+    const presupuesto=Math.floor(adaptado*factorRed());
+    return ahora()<entradaHasta?Math.floor(presupuesto/2):presupuesto;
   }
   function hayMargen(){return activo()&&canvasComun()&&estable>=8&&ahora()>=frioHasta&&ahora()>=entradaFrenoHasta&&ahora()>=rawHasta&&
     pendientes.size&&(intermedios<limiteExtras()||
-      (!extraUrgente&&ahora()<urgenteHasta&&ahora()>=entradaHasta&&factor===1&&intermedios===limiteExtras()&&intermedios<18&&coste<periodo*.22&&pico<periodo*.35))&&ahora()+margen()<ancla+periodo;}
+      (!extraUrgente&&ahora()<urgenteHasta&&ahora()>=entradaHasta&&factor===1&&factorRed()===1&&intermedios===limiteExtras()&&intermedios<18&&coste<periodo*.22&&pico<periodo*.35))&&ahora()+margen()<ancla+periodo;}
   // isInputPending es una pista del navegador, nunca sustituye los manejadores del juego.
   function entradaPendiente(){
     try{return env.navigator?.scheduling?.isInputPending?.()===true;}catch{return false;}
@@ -271,6 +272,40 @@ function crearGuardianLatencia(env, alCongestion){
     estado:()=>({demora:Math.round(demora),pico:Math.round(pico),proteccion:ahora()<proteccionHasta,activo:timer!==null})};
 }
 
+// Prueba local acotada: reduce sólo dibujos extra si el ping del juego supera
+// repetidamente el RTT ICE. No modifica candidatos, tráfico, ni extrapolación.
+function crearProtectorRed(reloj){
+  let fase="normal",hasta=0,descanso=0,base=[],prueba=[],inicios=0,resultado=null;
+  const med=a=>{const v=a.slice().sort((x,y)=>x-y);return v[Math.floor(v.length/2)];};
+  function reset(){fase="normal";hasta=descanso=0;base=[];prueba=[];inicios=0;resultado=null;}
+  function actualizar(t){
+    if(fase!=="normal"&&t>=hasta){fase="normal";base=[];prueba=[];descanso=t+60000;}
+  }
+  function muestra(ping,rtt,habilitado){
+    const t=reloj.now();actualizar(t);
+    if(!habilitado){if(fase!=="normal"||base.length)reset();return;}
+    if(!Number.isFinite(ping)||!Number.isFinite(rtt)||rtt<=0||ping<0){base=[];return;}
+    if(fase==="prueba"){
+      // descartar el primer intervalo tras el cambio de presupuesto.
+      if(t<hasta-6000)return;
+      prueba.push({ping,rtt});
+      if(prueba.length<3)return;
+      const b=med(base.map(x=>x.ping)),a=med(prueba.map(x=>x.ping)),r0=med(base.map(x=>x.rtt)),r1=med(prueba.map(x=>x.rtt));
+      const mejora=b-a,estable=Math.abs(r0-r1)<=Math.max(12,r0*.2);
+      resultado={antes:b,despues:a,rttAntes:r0,rttDespues:r1,mejora,confirmada:estable&&mejora>=25};
+      if(resultado.confirmada){fase="protegido";hasta=t+30000;}
+      else {fase="normal";descanso=t+60000;base=[];prueba=[];}
+      return;
+    }
+    if(fase!=="normal"||t<descanso)return;
+    if(ping>=100&&ping-rtt>=40){base.push({ping,rtt});if(base.length>3)base.shift();}
+    else base=[];
+    if(base.length===3){fase="prueba";hasta=t+10000;prueba=[];inicios++;}
+  }
+  return {muestra,reset,factor(){actualizar(reloj.now());return fase==="normal"?1:.5;},
+    estado(){actualizar(reloj.now());return {fase,inicios,resultado,factor:fase==="normal"?1:.5};}};
+}
+
 // Lee el par seleccionado por el transporte; no envía datos de diagnóstico a la red.
 function resumirRuta(datos){
   const transporte=[...datos.values()].find(x=>x.type==="transport"&&x.selectedCandidatePairId);
@@ -294,7 +329,7 @@ function encuadrePanoramico(w,h,X,Y,arena=true,extX=X,extY=Y,ciudad=false){
   return {k,x:w/2,y:h*.48,bx,by};
 }
 
-function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuardianLatencia, resumirRuta, tiempoCine, encuadreCine, muestraCine, puntoCine, resolucionReplay, encuadrePanoramico) {
+function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuardianLatencia, resumirRuta, tiempoCine, encuadreCine, muestraCine, puntoCine, resolucionReplay, encuadrePanoramico, crearProtectorRed) {
   "use strict";
   if (window.__RC) return;
   let aj = { ...BASE }, fallas = 0, panorama=false, panoramaZoom=1, zoomManual=1, panoramaDibujo=false;
@@ -1031,8 +1066,22 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     if(saltos>=4 || (aj.fps>1000/intervaloMonitor*1.3 && dibujados<mostrados*1.18))pausaHasta=t+15000;
     dibujados=mostrados=saltos=0;desdeCuenta=t;
   }
+  const protectorRed=crearProtectorRed(performance);
   let fpsReal=0,fpsDesde=0,fpsCuadros=0,ultimaMuestra=null;
-  const histFPS=[],histPing=[];let histConexion=null;
+  const histFPS=[],histPing=[],histRTT=[],histBrecha=[];let histConexion=null,ultimaRuta=null,ultimoSondeo=-Infinity,consultandoRed=false,epocaRed=0;
+  function reiniciarRed(){epocaRed++;histRTT.length=histBrecha.length=0;ultimaRuta=null;ultimoSondeo=-Infinity;protectorRed.reset();}
+  function muestrearRed(peer,ping,t){
+    if(!peer||!Number.isFinite(ping)||consultandoRed||t-ultimoSondeo<1900)return;
+    ultimoSondeo=t;consultandoRed=true;const epoca=epocaRed;
+    // getStats lee contadores existentes; una consulta cada dos segundos, sin paquetes propios.
+    Promise.resolve().then(red).then(r=>{
+      if(epoca!==epocaRed||peer!==peerUnico()||!vistaDisponible()||performance.now()-t>1500||r?.conexiones!==1)return;
+      ultimaRuta=r;
+      if(!Number.isFinite(r.ms)||r.ms<=0)return;
+      guardarMuestra(histRTT,r.ms);guardarMuestra(histBrecha,ping-r.ms);
+      protectorRed.muestra(ping,r.ms,!!aj.fps&&aj.protegerLatencia!==false&&aj.priorizarRed!==false);
+    }).catch(()=>{}).finally(()=>{consultandoRed=false;});
+  }
   const pendientesEntradaDibujo=[],muestrasEntradaDibujo=[];
   function anotarEntradaDibujo(t){pendientesEntradaDibujo.push(t);if(pendientesEntradaDibujo.length>32)pendientesEntradaDibujo.shift();}
   function confirmarDibujoEntrada(t){
@@ -1056,7 +1105,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
       p95:k.length?Math.round(k[Math.ceil(k.length*.95)-1]*10)/10:null,max:k.length?Math.round(k.at(-1)*10)/10:null};
   }
   function resetIntervalo(){pendientesEntradaDibujo.length=0;fpsDesde=0;fpsCuadros=0;delete document.documentElement.dataset.t3aFpsReal;}
-  function resetHistorial(){resetIntervalo();muestrasEntradaDibujo.length=0;fpsReal=0;histFPS.length=histPing.length=0;histConexion=null;ultimaMuestra=null;plan.reiniciarEntrada();fluido.actualizar();}
+  function resetHistorial(){resetIntervalo();muestrasEntradaDibujo.length=0;fpsReal=0;histFPS.length=histPing.length=0;reiniciarRed();histConexion=null;ultimaMuestra=null;plan.reiniciarEntrada();fluido.actualizar();}
   function guardarMuestra(a,v){if(!Number.isFinite(v))return;a.push(v);if(a.length>60)a.shift();}
   function resumirMuestras(a){return a.length?{actual:a.at(-1),min:Math.min(...a),max:Math.max(...a),promedio:Math.round(a.reduce((s,v)=>s+v,0)/a.length),n:a.length}:null;}
   async function diagnostico(){
@@ -1068,7 +1117,8 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     return {fps:resumirMuestras(histFPS),historialFPS:histFPS.slice(-60),ping,variacion,muestraPartido:{activa:activo,edad:ultimaMuestra?Math.round((performance.now()-ultimaMuestra.t)/1000):null},
       dibujo:activo?(document.documentElement.dataset.t3aDibujo||null):ultimaMuestra?.dibujo??null,
       local:activo?guardia.estado():ultimaMuestra?.local??null,entrada:activo?estadoTeclado():ultimaMuestra?.entrada??null,planificador:activo?estadoPlan():ultimaMuestra?.planificador??null,respuestaDibujo:activo?estadoEntradaDibujo():ultimaMuestra?.respuestaDibujo??null,
-      cacheEstadio:window.__RE?.cacheEstado?.()||null,cacheCancha:window.__TP?.cacheEstado?.()||null,tiempoP95:activo?dibujoP95:ultimaMuestra?.p95??null,perfilCapas:window.__TP?.perfilEstado?.()||null,red:await red(),muestraRedValida:!!peer&&peer===histConexion&&peer===peerUnico()};
+      objetivoFPS:ultimaMuestra?.objetivoFPS??null,rtt:resumirMuestras(histRTT),brecha:resumirMuestras(histBrecha),proteccionRed:activo?protectorRed.estado():ultimaMuestra?.proteccionRed??protectorRed.estado(),
+      cacheEstadio:window.__RE?.cacheEstado?.()||null,cacheCancha:window.__TP?.cacheEstado?.()||null,tiempoP95:activo?dibujoP95:ultimaMuestra?.p95??null,perfilCapas:window.__TP?.perfilEstado?.()||null,red:ultimaRuta&&peer&&peer===histConexion?ultimaRuta:await red(),muestraRedValida:!!peer&&peer===histConexion&&peer===peerUnico()};
   }
   function contarFPSReal(c,enJuego){
     if(!enJuego||!c.canvas?.isConnected||!vistaDisponible())return;
@@ -1083,10 +1133,10 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
         prueba.fps.push(fpsReal);
         if((prueba.fps.length>=30&&prueba.entradas.length>=25)||prueba.fps.length>=60)prueba.fin=true;
       }
-      const peer=peerUnico();if(peer!==histConexion){histPing.length=0;histConexion=peer;}
+      const peer=peerUnico();if(peer!==histConexion){histPing.length=0;reiniciarRed();histConexion=peer;}
       const texto=document.querySelector('.stats-view [data-hook="ping"]')?.textContent;
-      const coincidencia=texto?.match(/\d+/);if(coincidencia)guardarMuestra(histPing,Number(coincidencia[0]));
-      ultimaMuestra={t,respuestaDibujo:estadoEntradaDibujo(),planificador:estadoPlan(),entrada:estadoTeclado(),local:guardia.estado(),dibujo:document.documentElement.dataset.t3aDibujo||null,p95:dibujoP95};
+      const coincidencia=texto?.match(/\d+/);if(coincidencia){const ping=Number(coincidencia[0]);guardarMuestra(histPing,ping);muestrearRed(peer,ping,t);}
+      ultimaMuestra={t,objetivoFPS:aj.fps,proteccionRed:protectorRed.estado(),respuestaDibujo:estadoEntradaDibujo(),planificador:estadoPlan(),entrada:estadoTeclado(),local:guardia.estado(),dibujo:document.documentElement.dataset.t3aDibujo||null,p95:dibujoP95};
     }
   }
   const infoCanvas=new WeakMap();
@@ -1100,9 +1150,9 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     }
     return infoCanvas.get(ctx);
   }
-  const fluido=crearPlanificadorFluido(window,esFluido,frena,()=>aj.modoCompetitivo===true||aj.fps===1100,()=>aj.fps===1100?1100:0);
+  const fluido=crearPlanificadorFluido(window,esFluido,frena,()=>aj.modoCompetitivo===true||aj.fps===1100,()=>aj.fps===1100?1100:0,()=>aj.priorizarRed===false||aj.protegerLatencia===false?1:protectorRed.factor());
   const rapido=()=>aj.arenaT3A!==false || !!aj.fps;
-  const plan=crearPlanificador(window,()=>manualRapido()&&frena(),()=>aj.fps,()=>{dibujados++;});
+  const plan=crearPlanificador(window,()=>manualRapido()&&frena(),()=>aj.fps?Math.min(aj.fps,Math.max(1000/intervaloMonitor,aj.fps*(aj.priorizarRed===false||aj.protegerLatencia===false?1:protectorRed.factor()))):0,()=>{dibujados++;});
   const estadoTeclado=()=>modoFluido()?fluido.estadoEntrada():plan.estadoEntrada();
   const estadoPlan=()=>modoFluido()?fluido.estado():{...plan.estado(),hz:Math.round(1000/intervaloMonitor),factor:plan.estadoEntrada().reducido?.5:1,saltos,limites:plan.estadoEntrada().protecciones};
   const guardia=crearGuardianLatencia(window,(ms,demora)=>{
@@ -1117,7 +1167,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     return plan.pedir(fn);
   }
   function cancelar(id){if(id < -1000000000)fluido.cancelar(id);else plan.cancelar(id);}
-  function cambiarVista(){resetIntervalo();guardia.parar();pausaHasta=0;ultimoMonitor=0;fluido.recalibrar();plan.reiniciarEntrada();plan.actualizar();if(!vistaDisponible()){diagnosticoHasta=0;window.__TP?.perfilInicio?.(false);}}
+  function cambiarVista(){epocaRed++;ultimoSondeo=-Infinity;protectorRed.reset();resetIntervalo();guardia.parar();pausaHasta=0;ultimoMonitor=0;fluido.recalibrar();plan.reiniciarEntrada();plan.actualizar();if(!vistaDisponible()){diagnosticoHasta=0;window.__TP?.perfilInicio?.(false);}}
   function vistaPartido(si){si=!!si;if(si===vistaPartidoActiva)return;vistaPartidoActiva=si;cambiarVista();}
   document.addEventListener("visibilitychange",()=>{cambiarVista();if(document.hidden)fluido.enfriar(4000);});
   function observarEntrada(e){
@@ -1177,7 +1227,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   // los caminos IPv6 (en algunos proveedores andan peor). Vale desde la próxima sala. `red` dice por dónde está conectado.
   const Original = window.RTCPeerConnection, conexiones = new Map();
   const esIPv6 = c=>String(c?.address||String(c?.candidate||"").trim().split(/\s+/)[4]||"").includes(":");
-  const filtrar = (pc,c) => conexiones.get(pc)==="ipv4"&&esIPv6(c);
+  const filtrar = (pc,c) => (conexiones.get(pc)==="ipv4"||conexiones.get(pc)==="ipv4principal")&&esIPv6(c);
   if (typeof Original === "function") {
     window.RTCPeerConnection = class extends Original {
       constructor(...a) { super(...a); conexiones.set(this,aj.conexion); }
@@ -1235,6 +1285,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
       if(v.medirDibujo!==true&&aj.medirDibujo===true)limpiarMedicion();
       const pelotaAnterior=[aj.pelota,aj.pelColor,aj.pelColor2,aj.pelFoto].join("|");
       if(cambiaFPS){pausaHasta=0;resetHistorial();}
+      if(v.priorizarRed===false||v.protegerLatencia===false)protectorRed.reset();
       if (!v.graba) { cuadros = []; molde = null; aparte = null;registroEnJuego=false; }
       aj = { ...v,
         toque: ["no", "aro", "cartel", "ambos"].includes(v.toque) ? v.toque : "no",
@@ -1245,7 +1296,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
         haloTam: num(v.haloTam, 16, 60, 25), miniTam: num(v.miniTam, 120, 480, 220), miniOpacidad: num(v.miniOpacidad, 0.2, 1, 0.75), miniZoom: num(v.miniZoom, 1, 4, 1),
         pelota: ["no", "lisa", "clasica", "estrellas", "banda","3d","personalizada"].includes(v.pelota) ? v.pelota : "no", pelColor: /^#[0-9a-f]{6}$/i.test(v.pelColor) ? v.pelColor : BASE.pelColor, pelColor2: /^#[0-9a-f]{6}$/i.test(v.pelColor2) ? v.pelColor2 : BASE.pelColor2,
         pelFoto:typeof v.pelFoto==="string"&&v.pelFoto.length<500000&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(v.pelFoto)?v.pelFoto:"",
-        fps: v.fps ? num(v.fps, 60, 5000, 0) : 0, graba: v.graba === true, conexion: ["ipv4","principal"].includes(v.conexion) ? v.conexion : "auto",
+        fps: v.fps ? num(v.fps, 60, 5000, 0) : 0, graba: v.graba === true, conexion: ["ipv4","principal","ipv4principal"].includes(v.conexion) ? v.conexion : "auto",
         lineas: num(v.lineas, 1, 8, 3), borde: num(v.borde, 0.5, 6, 2), flechas: num(v.flechas, 0.5, 3, 1) };
       if(enPantalla)aplicarEscalaCompetitiva(enPantalla);
       if(cambiaFPS){plan.actualizar();fluido.actualizar();}
@@ -1295,4 +1346,4 @@ function encontrarNombres(js) {
   return N;
 }
 
-module.exports = { capaSala, encontrarNombres, CAPA_BASE, crearPlanificador, crearPlanificadorFluido,crearGuardianLatencia,resumirRuta,encuadrePanoramico };
+module.exports = { capaSala, encontrarNombres, CAPA_BASE, crearPlanificador, crearPlanificadorFluido,crearGuardianLatencia,resumirRuta,encuadrePanoramico,crearProtectorRed };

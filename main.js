@@ -22,7 +22,7 @@ const HEADLESS = process.env.RIVERHAX_HEADLESS || "https://www.haxball.com/headl
 // ---------- ajustes ----------
 const AJUSTES_BASE = {
   discordPresencia: true, discordAppId: "", discordMostrarSala: false, discordUnirse: false,
-  placaPotente:true,actualizacionesAutomaticas:true,prioridadVideo:"normal",pantallaActiva:false,medirDibujo:false,menuLigero:false,cacheCompacta:false,cacheEstadio:true,cacheCancha:true,franjasCercanas:false,materialCercanoOrigen:true,cacheArcosCercanos:false,zoomRueda:false,pasoZoom:20,calidadCancha:"alta",calidadArena:"alta",camaraCercanaRapida:true,protegerLatencia:true, fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 0,
+  placaPotente:true,actualizacionesAutomaticas:true,prioridadVideo:"normal",pantallaActiva:false,medirDibujo:false,menuLigero:false,cacheCompacta:false,cacheEstadio:true,cacheCancha:true,franjasCercanas:false,materialCercanoOrigen:true,cacheArcosCercanos:false,zoomRueda:false,pasoZoom:20,calidadCancha:"alta",calidadArena:"alta",camaraCercanaRapida:true,protegerLatencia:true,priorizarRed:true, fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 0,
   nickManual: "", marcarVos: true, salasRecientes: [], sinAnuncios: true,
   salasFavoritas: [], favoritasLista: [], perfiles: [], perfilActivo: "", limitesSala: "clasico", discordCuenta: null, fotosCancha: true, avisosPartido: true, clips: true, arrancarConWindows: false, tema: "noche", silenciados: [],
   estadisticas:true,estadisticasAvanzadas:true,mvpPartido:true,repeticionCine:true,repeticionLenta:true,perfilCompetitivo:true,modoCompetitivo:false,camaraPanoramica:true,
@@ -219,7 +219,7 @@ function aLosMarcos(canal, dato) {
 // «Sólo la red principal»: que Haxball no use los adaptadores de VPN, Hamachi, Radmin, máquinas virtuales, etc.
 function ponerConexion() {
   if(partido.enSala)return; // aplicar sólo entre salas, no renegociar una conexión en juego
-  try { juego?.webContents.setWebRTCIPHandlingPolicy(ajustes.conexion === "principal" ? "default_public_interface_only" : "default"); }
+  try { juego?.webContents.setWebRTCIPHandlingPolicy(["principal","ipv4principal"].includes(ajustes.conexion) ? "default_public_interface_only" : "default"); }
   catch (e) { console.error("conexión:", e.message); }
 }
 function crearVentana() {
@@ -329,7 +329,7 @@ try{const r=JSON.parse(fs.readFileSync(ARCHIVO_PRUEBAS,"utf8"));if(Array.isArray
 const confPrueba=()=>({
   grafica:videoAhora.grafica,placaPotente:videoAhora.placaPotente,escala:videoAhora.escala,
   fps:ajustes.fps,prioridad:ajustes.prioridadVideo||"normal",competitivo:ajustes.modoCompetitivo===true,
-  protección:ajustes.protegerLatencia!==false,cercana:ajustes.camaraCercanaRapida!==false,calidadCancha:ajustes.calidadCancha,calidadArena:ajustes.calidadArena,
+  protección:ajustes.protegerLatencia!==false,red:ajustes.priorizarRed!==false,cercana:ajustes.camaraCercanaRapida!==false,calidadCancha:ajustes.calidadCancha,calidadArena:ajustes.calidadArena,
   // Comparar efectos y resolución bajo las mismas condiciones.
   capa:require("crypto").createHash("sha256").update(JSON.stringify(ajustes.capa||{})).digest("hex").slice(0,16)
 });

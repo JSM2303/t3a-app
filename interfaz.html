@@ -1024,13 +1024,13 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
         <details class="rend-diagnostico"><summary>Diagnóstico y conexión</summary><div class="fila-btns"><button id="monitorIniciar" class="btn chico rojo">Iniciar monitor</button><button id="monitorGPU" class="btn chico" disabled>Medir uso GPU</button></div>
         <p class="nota" id="monitorEstado">Inicia el monitor para consultar datos reales de la última partida.</p><div id="monitorDatos" class="video-grid"></div><p id="monitorConsejo" class="nota"></p><p id="monitorNota" class="nota"></p>
         <h3>Comparar conexión</h3>
-        <p class="nota">Juega al menos 30 segundos en la misma sala y guarda una referencia. Cambia el modo de conexión, sal y vuelve a entrar, juega otros 30 segundos y compara. Los datos se conservan sólo mientras la app está abierta.</p>
+        <p class="nota">Juega al menos 30 segundos en la misma sala y guarda una referencia. Cambia el modo de conexión o los FPS objetivo (sólo uno a la vez), sal y vuelve a entrar, juega otros 30 segundos y compara. Los datos se conservan sólo mientras la app está abierta.</p>
         <div class="fila-btns"><button class="btn chico" id="redBase" disabled>Guardar referencia A</button><button class="btn chico" id="redComparar" disabled>Comparar con A</button><button class="btn chico" id="redBorrar" disabled>Borrar referencia</button></div>
         <p id="redResultado" class="nota" role="status"></p></details>
       </article>
-      <h3>Conexión</h3><div class="tarjeta" style="padding:0 16px">        <div class="opcion-col"><span class="txt"><b>Conexión con las salas</b><small>Si en algunos hosts te va mal y no es por el ping ni por ellos, probá las otras dos. «Sólo IPv4» filtra candidatos IPv6 de la conexión; «Red principal» limita las interfaces ofrecidas por WebRTC (puede no funcionar con ciertas VPN). Sal de la sala y vuelve a entrar para aplicar los cambios; no se cambia la ruta durante un partido. Tocá el cuadro FPS/ping para abrir el diagnóstico de rendimiento y conexión en vivo.</small></span>
+      <h3>Conexión</h3><div class="tarjeta" style="padding:0 16px">        <div class="opcion-col"><span class="txt"><b>Conexión con las salas</b><small>Si una sala tiene ping alto, compara los modos en el mismo host. «Sólo IPv4» filtra candidatos IPv6 de la conexión; «Red principal» limita las interfaces ofrecidas por WebRTC (puede no funcionar con ciertas VPN). Sal de la sala y vuelve a entrar para aplicar los cambios; no se cambia la ruta durante un partido. Tocá el cuadro FPS/ping para abrir el diagnóstico de rendimiento y conexión en vivo.</small></span>
           <div class="elegir" id="conexionModo" role="group" aria-label="Conexión con las salas">
-            <button class="chip" data-conexion="auto">Automática</button><button class="chip" data-conexion="ipv4">Sólo IPv4</button><button class="chip" data-conexion="principal">Red principal</button></div></div>
+            <button class="chip" data-conexion="auto">Automática</button><button class="chip" data-conexion="ipv4">Sólo IPv4</button><button class="chip" data-conexion="principal">Red principal</button><button class="chip" data-conexion="ipv4principal">IPv4 + red principal</button></div></div><label class="opcion"><span class="txt"><b>Priorizar conexión y respuesta</b><small>Si el ping del juego supera repetidamente al RTT WebRTC, prueba menos dibujos extra y conserva la reducción sólo si observa una mejora. No cambia rutas ni extrapolación. Requiere Priorizar estabilidad y latencia.</small></span><span class="switch"><input type="checkbox" id="optPriorizarRed"><span></span></span></label>
 </div></div>
       <div class="cat" data-cat="juego" data-sub="Ajustes de la jugabilidad y compensación del ping.">
       <h3>Juego</h3><div class="tarjeta" style="padding:0 16px">        <div class="opcion-col"><span class="txt"><b>Extrapolación <span class="hx-valor" data-hx-ver="extrapolation"></span></b><small>Adelanta lo que ves para compensar el ping. Compara cambios pequeños de 5–10 ms si el ping es estable; si ves que los jugadores «saltan», vuelve atrás. También se cambia por perfil.</small></span>
@@ -1588,6 +1588,7 @@ const CALIDADES = {  // como la «calidad gráfica» de otros clientes: Media sa
 function pintarAjustes() {
   $("optAutoActualizar").checked=aj.actualizacionesAutomaticas!==false;
   $("optProtegerLatencia").checked=aj.protegerLatencia!==false;
+  $("optPriorizarRed").checked=aj.priorizarRed!==false;
   $("optCercanaRapida").checked=aj.camaraCercanaRapida!==false;
   $("optVos").checked = aj.marcarVos; $("optAnuncios").checked = aj.sinAnuncios !== false;
   $("optDiscord").checked = aj.discordPresencia; $("optSalaDiscord").checked = aj.discordMostrarSala; $("optUnirseDiscord").checked = aj.discordUnirse === true; $("optUnirseDiscord").disabled = $("optSalaDiscord").disabled = !aj.discordPresencia; $("unirseNota").hidden = !(aj.discordUnirse && aj.parchesJuego === false);
@@ -2215,6 +2216,7 @@ $("optFotos").onchange = (e) => guardar({ fotosCancha: e.target.checked });
 document.querySelectorAll("#conexionModo .chip").forEach((b) => (b.onclick = () => guardar({ conexion: b.dataset.conexion })));
 document.querySelectorAll("#fpsModo .chip").forEach((b) => (b.onclick = () => guardar({ fps: Number(b.dataset.fps) })));
 $("optProtegerLatencia").onchange=e=>guardar({protegerLatencia:e.target.checked});
+$("optPriorizarRed").onchange=e=>guardar({priorizarRed:e.target.checked});
 $("optCercanaRapida").onchange=e=>guardar({camaraCercanaRapida:e.target.checked});
 
 /* Aviso de novedades: una vez al instalar cada versión y acceso desde el número de versión. */
@@ -2701,7 +2703,7 @@ $("formCrearSala").addEventListener("click",actualizarVistaSala);
 <script src="inicio.js"></script>
 <script src="teclado-ui.js"></script>
 <script src="pantallas-030.js"></script>
-<script>// Monitor explícito: no se consulta hardware ni red si el usuario no lo abre.
+<script>// Monitor explícito de hardware; durante el partido se consultan contadores WebRTC locales cada 2 s.
 let redReferencia=null,redActual=null;
 let pruebaRendOcupada=false;
 const etiquetaGrafica=m=>({auto:"Automático",d3d11:"DirectX 11",d3d11on12:"D3D11 sobre D3D12",vulkan:"Vulkan",gl:"OpenGL"}[m]||m);
@@ -2720,20 +2722,22 @@ async function consultarPruebaRendimiento(accion){
 $("pruebaRendIniciar").onclick=()=>consultarPruebaRendimiento("iniciar");
 $("pruebaRendVer").onclick=()=>consultarPruebaRendimiento("estado");
 $("pruebaRendBorrar").onclick=()=>consultarPruebaRendimiento("borrar");
-const redEtiqueta=m=>({auto:"Automática",ipv4:"Sólo IPv4",principal:"Red principal"}[m]||"N/D");
+const redEtiqueta=m=>({auto:"Automática",ipv4:"Sólo IPv4",principal:"Red principal",ipv4principal:"IPv4 + red principal"}[m]||"N/D");
+const mismaConfigRed=(a,b)=>a.modo===b.modo&&a.objetivoFPS===b.objetivoFPS;
+const detalleRed=a=>redEtiqueta(a.modo)+(a.objetivoFPS==null?"":" · "+(a.objetivoFPS||"Monitor")+" FPS objetivo")+(a.rtt==null?"":" · RTT "+a.rtt+" ms");
 function pintarComparacionRed(){
   $("redBase").disabled=!redActual;
-  $("redComparar").disabled=!redReferencia||!redActual||redReferencia.modo===redActual.modo;
+  $("redComparar").disabled=!redReferencia||!redActual||mismaConfigRed(redReferencia,redActual);
   $("redBorrar").disabled=!redReferencia;
 }
 $("redBase").onclick=()=>{
   if(!redActual)return;
-  redReferencia={...redActual};$("redResultado").textContent="Referencia A: "+redEtiqueta(redReferencia.modo)+" · promedio "+redReferencia.promedio+" ms · P95 "+redReferencia.p95+" ms · "+redReferencia.picos+"/"+redReferencia.n+" picos.";pintarComparacionRed();
+  redReferencia={...redActual};$("redResultado").textContent="Referencia A: "+detalleRed(redReferencia)+" · promedio "+redReferencia.promedio+" ms · P95 "+redReferencia.p95+" ms · "+redReferencia.picos+"/"+redReferencia.n+" picos.";pintarComparacionRed();
 };
 $("redComparar").onclick=()=>{
-  if(!redReferencia||!redActual||redReferencia.modo===redActual.modo)return;
+  if(!redReferencia||!redActual||mismaConfigRed(redReferencia,redActual))return;
   const a=redReferencia,b=redActual,d=b.p95-a.p95;
-  $("redResultado").textContent="A ("+redEtiqueta(a.modo)+"): promedio "+a.promedio+" ms, P95 "+a.p95+" ms, picos "+a.picos+"/"+a.n+". B ("+redEtiqueta(b.modo)+"): promedio "+b.promedio+" ms, P95 "+b.p95+" ms, picos "+b.picos+"/"+b.n+". Diferencia P95 B − A: "+(d>0?"+":"")+d+" ms. Compara en la misma sala; no garantiza el mejor resultado en otros hosts.";
+  $("redResultado").textContent="A ("+detalleRed(a)+"): promedio "+a.promedio+" ms, P95 "+a.p95+" ms, picos "+a.picos+"/"+a.n+". B ("+detalleRed(b)+"): promedio "+b.promedio+" ms, P95 "+b.p95+" ms, picos "+b.picos+"/"+b.n+". Diferencia P95 B − A: "+(d>0?"+":"")+d+" ms. Compara en la misma sala; no garantiza el mejor resultado en otros hosts.";
 };
 $("redBorrar").onclick=()=>{redReferencia=null;$("redResultado").textContent="";pintarComparacionRed();};
 function pararMonitorT3A(){

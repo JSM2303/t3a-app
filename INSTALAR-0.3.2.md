@@ -12,3 +12,8 @@ Base: T3A 0.3.1 con cronograma y recs con rival y horario.
 - En Rendimiento → Encontrar el mejor rendimiento, inicia una prueba dentro de una sala, juega 30–60 s con el teclado y vuelve a Ver resultado. Repite con otra configuración en la misma cancha/jugadores y compara. Conserva escala, calidad, efectos y condiciones al comparar motores. Los resultados quedan en el perfil local.
 - Comprueba cronograma y subida de recs, perfiles y acceso Discord. Si algo falla, reinstala la versión pública 0.3.1; no publiques la 0.3.2 todavía.
 - Para cámara cercana, mantén «Optimizar cámara cercana» y «Priorizar latencia» activados. Compara el mismo zoom con el nuevo ajuste apagado/encendido, durante 30–60 s, con movimientos, giros y patadas. En Rendimiento revisa también «Tecla → próximo dibujo P95 / máx.» (no equivale a latencia física).
+## Probar el ping frente a Fluxball
+1. Entra al mismo host con T3A y Fluxball por separado, misma red y sin VPN diferente. En T3A selecciona Automática y FPS Monitor, juega 30–60 s. Abre Diagnóstico y conexión y guarda referencia A.
+2. Repite con 1100 FPS, sin cambiar red ni gráficos. Compara RTT y ping, y mira «Última prueba de reducción».
+3. En caso de RTT alto, prueba Sólo IPv4, Red principal y luego IPv4 + red principal (sal y vuelve a entrar para cada modo). Conserva el que mida mejor y vuelva a conectar; si falla, vuelve a Automática. Algunas rutas pueden no estar disponibles.
+4. No se verificó el resultado en Windows ni la conectividad real con Fluxball; no publiques hasta probar.

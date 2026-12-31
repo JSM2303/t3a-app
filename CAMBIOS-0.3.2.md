@@ -20,3 +20,8 @@
 - Las teclas reales pueden adelantar el siguiente dibujo si existe margen, con límite y protección contra sobrecarga. No se simulan teclas, no se cambia la extrapolación ni se altera la física de la sala.
 - El panel mide «Tecla → próximo dibujo» P95/máx. (desde el evento DOM hasta el dibujo de los jugadores; no mide el movimiento efectivo ni la presentación física).
 - Nuevo ajuste Video «Optimizar cámara cercana», activado inicialmente: patrón de piso sin copia de pantalla y reutilización de decorados estáticos al desplazar la cámara; se omiten bloques fuera de pantalla. El detalle estático puede variar ligeramente por muestreo subpíxel. Se puede desactivar para comparar.
+## Protección de conexión (comparación Fluxball / T3A)
+- Nuevo modo manual «IPv4 + red principal»: combina el filtro de candidatos IPv6 y la política de interfaz principal. Si no conecta o empeora, volver a Automática. No promete forzar una familia en todos los escenarios ICE ni una ruta mejor.
+- Muestreo local del RTT WebRTC cada dos segundos en partida visible y de su diferencia con el ping nativo. No se generan paquetes propios, no se registran IP y no se altera la cifra nativa.
+- «Priorizar conexión y respuesta» (activado inicialmente) prueba una reducción acotada de dibujos extra ante tres muestras de ping >=100 ms y diferencia >=40 ms. Recupera el objetivo si no se observa mejora suficiente, si falta muestra o tras una protección temporal. Los resultados son observacionales: una mejora no prueba causalidad.
+- Comparación A/B también entre FPS objetivo distintos, con promedio de RTT cuando está disponible. La conexión de una sala activa no se renegocia.

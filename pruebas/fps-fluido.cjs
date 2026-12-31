@@ -113,3 +113,15 @@ active=true;regreso.recalibrar();run(480);assert(regreso.estado().extras>e0);ass
 regreso.entrada(14,true);const e1=regreso.estado().extras;run(540);assert.equal(regreso.estado().extras,e1);
 done=true;run(600);assert.equal(tasks.size,0);
 console.log("OK: retorno limpio de vista y protección de una entrada nueva.");
+
+// La prueba de conexión reduce extras, no interrumpe los rAF de monitor.
+clock=0;tasks.clear();done=false;active=true;common=true;cost=.25;refresh=1000/144;
+let factorRed=1;
+const conRed=crearPlanificadorFluido(env,()=>true,()=>true,()=>true,()=>1100,()=>factorRed);
+function dibujoConRed(){clock+=cost;if(!done)conRed.pedir(dibujoConRed);}
+conRed.pedir(dibujoConRed);run(1000);const ra=conRed.estado();
+factorRed=.5;run(2000);const rb=conRed.estado();
+assert(rb.nativos-ra.nativos>=140);assert(rb.extras-ra.extras<ra.extras*.75);
+factorRed=1;run(3000);const rc=conRed.estado();assert(rc.extras-rb.extras>rb.extras-ra.extras);
+done=true;run(3100);assert.equal(tasks.size,0);
+console.log("OK: protección de red reduce sólo extras y recupera objetivo.");
