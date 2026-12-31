@@ -1,1 +1,21 @@
-{"fecha":null,"filas":[]}
+{
+  "fecha": "2026-12-31",
+  "filas": [
+    {
+      "hora": "22:00",
+      "partido": "POR CONFIRMAR"
+    },
+    {
+      "hora": "22:30",
+      "partido": ""
+    },
+    {
+      "hora": "23:00",
+      "partido": ""
+    },
+    {
+      "hora": "23:30",
+      "partido": ""
+    }
+  ]
+}
