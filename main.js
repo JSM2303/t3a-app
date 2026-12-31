@@ -321,6 +321,20 @@ ipcMain.handle("monitor-t3a",async(e,medirGpu)=>{
   const s=await consultarMonitor(medirGpu===true&&!desdeJuego);
   return monitor.presentarPublico(d,{...s,rawT3A:rawMonitor.info()});
 });
+// Keyboard repeat is an optional Windows session setting; no polling or game-side work.
+const {crearTeclado}=require("./teclado-windows.cjs");
+const tecladoWindows=crearTeclado({
+  ruta:()=>app.isPackaged?path.join(process.resourcesPath,"t3a-native","T3A-Teclado.exe"):path.join(__dirname,"native","build","Release","T3A-Teclado.exe"),
+  archivo:path.join(app.getPath("userData"),"teclado-respaldo.json")
+});
+ipcMain.handle("teclado-windows",(e,accion,delay,repeat)=>{
+  if(e.sender!==interfaz?.webContents||e.senderFrame!==interfaz.webContents.mainFrame||!panelAbierto)return {ok:false,mensaje:"Abre Ajustes para configurar el teclado."};
+  if(accion==="estado")return tecladoWindows.estado();
+  if(accion==="activar")return tecladoWindows.activar(delay,repeat);
+  if(accion==="restaurar")return tecladoWindows.restaurar(false);
+  if(accion==="restaurar-confirmado")return tecladoWindows.restaurar(true);
+  return {ok:false,mensaje:"Acción desconocida."};
+});
 // El presentador usa WGC y copia GPU→GPU; no lee píxeles en Electron.
 const opcionesPresentador={
   ruta:()=>app.isPackaged?path.join(process.resourcesPath,"t3a-native","T3A-Presentador-D3D11.exe"):path.join(__dirname,"native","build","Release","T3A-Presentador-D3D11.exe"),
@@ -1552,6 +1566,8 @@ if (!app.requestSingleInstanceLock()) {
   });
   let saliendo = false;
   app.on("before-quit", (e) => {
+    const tecladoRestaurado=tecladoWindows.cerrar();
+    if(!tecladoRestaurado.ok)console.warn(tecladoRestaurado.mensaje);
     visorNativo.cerrar();
     presentador.cerrar();rawMonitor.cerrar();
     video.anduvo(MARCA_VIDEO);  // se cerró bien

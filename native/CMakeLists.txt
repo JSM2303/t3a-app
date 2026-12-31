@@ -24,3 +24,13 @@ endif()
 add_executable(t3a_gpu_test tests/gpu.cpp)
 target_include_directories(t3a_gpu_test PRIVATE src)
 add_test(NAME t3a_gpu COMMAND t3a_gpu_test)
+
+# Standalone keyboard helper, called only on explicit settings actions.
+add_executable(T3A-Teclado src/keyboard.cpp)
+target_compile_definitions(T3A-Teclado PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(T3A-Teclado PRIVATE user32)
+if(MSVC)
+ target_compile_options(T3A-Teclado PRIVATE /utf-8 /EHsc /W4)
+endif()
+# Safe CI smoke test: reads state only; never modifies the build runner.
+add_test(NAME t3a_teclado_lectura COMMAND T3A-Teclado read)

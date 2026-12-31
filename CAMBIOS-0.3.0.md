@@ -7,3 +7,6 @@
 ## Rendimiento
 - Lobby sin simulación, temporizador de animación ni canvas de fondo; el render de partido y Raw Input de 0.2.9 permanecen intactos.
 - Los videos de la biblioteca se liberan al cerrarla.
+## Teclado
+- Repetición de teclas configurable de Windows, opcional desde Controles; respaldo y restauración.
+- Raw Input y motor de juego independientes, sin procesos adicionales permanentes durante la partida.

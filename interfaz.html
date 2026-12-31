@@ -1012,6 +1012,28 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
       <div class="tarjeta" style="padding:0 16px" id="hxTeclas"></div>
       <div class="fila-btns" style="margin-top:12px"><button class="btn" id="hxTeclasHaxball">Volver a las de Haxball</button></div>
       <div class="hx-aplicar"></div>
+      <h3>Respuesta del teclado (Windows)</h3>
+      <div class="tarjeta" style="padding:12px 16px">
+        <div class="opcion-col"><span class="txt"><b>Repetición rápida · FilterKeys</b><small>Opcional. Cambia la repetición de teclas mantenidas en todo Windows, no la latencia física ni el primer pulso. Raw Input permanece independiente.</small></span>
+          <div class="fila-btns" style="margin-top:10px;align-items:center">
+            <label>Inicio de repetición (ms) <input class="entrada" id="fkDelay" type="number" min="50" max="1000" step="1" value="150" style="width:90px"></label>
+            <label>Intervalo de repetición (ms) <input class="entrada" id="fkRepeat" type="number" min="15" max="200" step="1" value="30" style="width:90px"></label>
+          </div>
+          <p class="nota" style="margin:8px 0">Aceptación: 1 ms; rebote: 0 ms. Se guarda tu configuración anterior y se intenta restaurar al cerrar T3A por completo. Si Windows cambia por fuera de T3A, se conserva la copia para evitar sobrescribir tus ajustes.</p>
+          <label class="opcion" style="padding:8px 0"><span class="txt">Acepto activar temporalmente una opción de accesibilidad de Windows para todos los programas.</span><input id="fkConsent" type="checkbox"></label>
+          <div class="fila-btns" style="margin-top:9px">
+            <button class="btn chico" id="fkRead">Consultar estado</button>
+            <button class="btn chico rojo" id="fkApply" disabled>Activar repetición</button>
+            <button class="btn chico" id="fkRestore" disabled>Restaurar configuración</button>
+          </div>
+          <p class="nota" id="fkEstado" role="status" aria-live="polite" style="margin:10px 0 0">Consulta el estado antes de activar.</p>
+          <div id="fkConflicto" hidden>
+            <p class="nota">Hay una copia anterior, pero Windows cambió sus valores. Restaurarla sobrescribirá la configuración actual de FilterKeys.</p>
+            <label><input type="checkbox" id="fkForceConsent"> Confirmo restaurar mi copia anterior.</label>
+            <button class="btn chico" id="fkForce" disabled>Restaurar copia anterior</button>
+          </div>
+        </div>
+      </div>
       </div>
       <div class="cat" data-cat="chat" data-sub="Tu nick en la lista, atajos de texto y silenciados.">
         <h3>Chat de Haxball</h3>
@@ -2550,6 +2572,7 @@ $("formCrearSala").addEventListener("input",actualizarVistaSala);
 $("formCrearSala").addEventListener("click",actualizarVistaSala);
 </script>
 <script src="inicio.js"></script>
+<script src="teclado-ui.js"></script>
 <script>// Monitor explícito: no se consulta hardware ni red si el usuario no lo abre.
 function pararMonitorT3A(){
   clearInterval(relojMonitorT3A);relojMonitorT3A=null;monitorSesion++;

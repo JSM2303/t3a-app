@@ -75,7 +75,9 @@
       "replays.css",
       "gigliotti.js",
       "native-bridge.cjs",
-      "native-present.cjs"
+      "native-present.cjs",
+      "teclado-windows.cjs",
+      "teclado-ui.js"
     ],
     "asarUnpack": [
       "ia/**",
@@ -114,6 +116,10 @@
       {
         "from": "native/build/Release/T3A-Presentador-D3D11.exe",
         "to": "t3a-native/T3A-Presentador-D3D11.exe"
+      },
+      {
+        "from": "native/build/Release/T3A-Teclado.exe",
+        "to": "t3a-native/T3A-Teclado.exe"
       }
     ]
   },

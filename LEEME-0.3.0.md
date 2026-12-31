@@ -20,3 +20,10 @@ Código fuente completo de la app, sobre 0.2.9. No es un instalador Windows ni u
 - Invitar copia un enlace; no existe sistema de grupos sincronizados.
 - Vista previa de sala ilustrativa; configuración del mapa/límites dentro de Haxball.
 - El motor original, Raw Input y controles de partido no se modificaron. Los archivos base se mantienen.
+
+## Repetición rápida del teclado (Windows)
+- Ajustes → Controles → Respuesta del teclado (Windows). Consulta el estado, acepta el cambio temporal global y activa si quieres probarlo.
+- Perfil inicial: aceptación 1 ms, inicio de repetición 150 ms, intervalo 30 ms, sin filtro de rebotes. Puedes ajustar los dos últimos dentro de sus límites.
+- Esta función es de accesibilidad y afecta todo Windows, no solo Haxball. No reduce por sí sola el tiempo físico de una pulsación; si el juego usa estado de tecla o Raw Input, la repetición puede ser irrelevante. Compara pulsaciones cortas y mantenidas, cambios de dirección y disparos; restaura si notas teclas perdidas o peor respuesta.
+- No hay modificación al iniciar T3A. Se guarda una copia de los valores antes de aplicar. Al cerrar completamente la app se intenta restaurarlos; tras un cierre forzado, conserva la copia y usa Restaurar configuración al volver. Si Windows ha cambiado por fuera de T3A, tendrás que confirmar una restauración explícita.
+- Implementación propia mediante SystemParametersInfoW; no contiene el ejecutable FilterKeysSetter ni modifica permanentemente el registro. El auxiliar nativo termina tras cada consulta/cambio. No se ha comprobado la aplicación real del perfil en Windows ni su impacto sobre latencia/FPS. Prueba antes de publicar.
