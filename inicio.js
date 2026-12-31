@@ -3,6 +3,26 @@
 (() => {
   const ini=$("inicio"); let abierto=false, turno=0;
   function navActivo(){ $("navLobby").classList.toggle("activo",abierto&&!abierta&&$("replays").hidden&&$("visor").hidden); }
+  let turnoCronograma=0;
+  async function cargarCronograma(forzar){
+    const n=++turnoCronograma;
+    $("lobbyScheduleRefresh").disabled=true;
+    try{
+      const d=await river.cronograma(forzar);
+      if(!abierto||n!==turnoCronograma)return;
+      const lista=$("lobbySchedule");lista.replaceChildren();
+      $("lobbyScheduleDate").textContent=d?.fecha?(d.fecha===d.hoy?"HOY":d.fecha.split("-").reverse().join("/"))+(d.sinRed?" · sin conexión":""):"Discord";
+      if(!d?.filas?.length){const p=document.createElement("p");p.textContent="Sin cronograma disponible.";lista.append(p);return;}
+      for(const item of d.filas){
+        const fila=document.createElement("div");fila.className="lobby-schedule-row";
+        const hora=document.createElement("time");hora.textContent=item.hora;
+        const partido=document.createElement("b");partido.textContent=item.partido||"Por definir";partido.className=!item.partido?"lobby-schedule-empty":/^OFI/.test(item.partido)?"lobby-schedule-ofi":"";
+        fila.append(hora,partido);lista.append(fila);
+      }
+    }catch{if(abierto&&n===turnoCronograma)$("lobbyScheduleDate").textContent="Sin conexión";}
+    finally{if(n===turnoCronograma)$("lobbyScheduleRefresh").disabled=false;}
+  }
+  $("lobbyScheduleRefresh").onclick=()=>cargarCronograma(true);
   async function actualizarLobby(){
     if(!abierto)return;
     const n=++turno, p=(aj.perfiles||[]).find(x=>x.id===aj.perfilActivo);
@@ -10,12 +30,7 @@
     $("lobbyName").textContent=$("lobbyCenterName").textContent=nombre;
     const ava=p?avatarHtml(p):$("yoAva").innerHTML||"?";
     $("lobbyAvatar").innerHTML=$("lobbyDisc").innerHTML=ava;
-    const recientes=$("lobbyRecent"); recientes.replaceChildren();
-    for(const r of (aj.salasRecientes||[]).slice(0,3)){
-      const b=document.createElement("button");b.textContent=r.nombre||r.codigo;b.title="Abrir "+b.textContent;
-      b.onclick=()=>{if(abierta!=="jugar")abrir("jugar");entrarDesdePanel(r.codigo,b,r.nombre);};recientes.append(b);
-    }
-    if(!recientes.children.length){const el=document.createElement("p");el.textContent="No hay salas recientes.";recientes.append(el);}
+    void cargarCronograma(false);
     $("lobbyRank").textContent="Perfil local";$("lobbyPoints").textContent="—";$("lobbyProgress").style.width="0%";
     for(const id of ["lobbyGames","lobbyGoals","lobbyMvp"])$(id).textContent="—";
     if(!p)return;

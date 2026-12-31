@@ -1,0 +1,10 @@
+const assert=require("node:assert/strict"),c=require("../cronograma.cjs");
+const data=c.extraer({timestamp:"2026-12-30T16:09:00Z",content:"**CRONOGRAMA**\n```H O Y```\n1️⃣ 22:00: **AMIS/INTERNO**\n2️⃣ 22:30: **OFI VS EXILED** <@&123456789123456789>\n3️⃣ 23:00:\n4️⃣ 23:30:"});
+assert.deepEqual(data,{fecha:"2026-12-30",filas:[{hora:"22:00",partido:"AMISTOSO / INTERNO"},{hora:"22:30",partido:"OFI VS EXILED"},{hora:"23:00",partido:""},{hora:"23:30",partido:""}]});
+assert.deepEqual(c.validar(data),data);
+assert.equal(c.extraer({timestamp:"2026-12-30T16:09:00Z",content:"23:00: OFI vs A"}),null);
+const otro=c.extraer({timestamp:"2026-12-30T16:09:00Z",content:"# CRONOGRAMA\n22:00: OFI VS NORTE | PW: 1234\n23:30: https://discord.gg/secret"});
+assert.deepEqual(otro.filas,[{hora:"22:00",partido:"OFI VS NORTE"},{hora:"23:30",partido:""}]);
+assert.equal(c.fechaLocal("2026-12-31T01:00:00Z"),"2026-12-30");
+assert.equal(c.validar({fecha:null,filas:[]}),null);
+console.log("OK: cronograma real, horario, fecha local, espacios vacíos, menciones y datos privados omitidos.");

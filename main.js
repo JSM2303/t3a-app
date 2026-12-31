@@ -734,6 +734,26 @@ function ponerBarraDeTareas() {
   ]);
 }
 
+// Cronograma público: una lectura al abrir el lobby o pulsar actualizar, sin suscripción ni bucle.
+const cronograma=require("./cronograma.cjs");
+let cacheCronograma=null, consultaCronograma=0, pendienteCronograma=null;
+ipcMain.handle("cronograma",async(e,forzar)=>{
+ if(e.sender!==interfaz?.webContents)throw Error("Origen no autorizado");
+ if(pendienteCronograma)return pendienteCronograma;
+ if(Date.now()-consultaCronograma<(forzar?3000:60000))return cacheCronograma?{...cacheCronograma,hoy:cronograma.fechaLocal(Date.now())}:null;
+ consultaCronograma=Date.now();
+ pendienteCronograma=(async()=>{
+  try{
+   const r=await fetch("https://raw.githubusercontent.com/JSM2303/t3a-app/main/datos/cronograma.json",{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(6000)});
+   if(!r.ok)throw Error("Sin datos");
+   const texto=await r.text();if(texto.length>20000)throw Error("Datos no válidos");
+   const d=cronograma.validar(JSON.parse(texto));
+   cacheCronograma=d?{...d,hoy:cronograma.fechaLocal(Date.now()),sinRed:false}:null;
+   return cacheCronograma;
+  }catch{if(cacheCronograma)cacheCronograma={...cacheCronograma,hoy:cronograma.fechaLocal(Date.now()),sinRed:true};return cacheCronograma;}
+  finally{pendienteCronograma=null;}
+ })();return pendienteCronograma;
+});
 // ---------- avisos antes de los partidos (30 y 5 minutos antes) ----------
 const CLUB_VACIO = { invitacion: "https://discord.gg/595ndgbZE", resultados: [], noticias: [] };
 let proximos = [], datosClub = null;

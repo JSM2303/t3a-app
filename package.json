@@ -80,7 +80,8 @@
       "teclado-ui.js",
       "pantallas-030.css",
       "pantallas-030.js",
-      "discord-publicar.cjs"
+      "discord-publicar.cjs",
+      "cronograma.cjs"
     ],
     "asarUnpack": [
       "ia/**",

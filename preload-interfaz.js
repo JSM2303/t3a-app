@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld("river", {
   paginaClub: () => ipcRenderer.invoke("pagina-club"),
   probarFestejo: (tipo) => ipcRenderer.invoke("probar-festejo", tipo),
   diagnostico: () => ipcRenderer.invoke("diagnostico"),
+  cronograma:forzar=>ipcRenderer.invoke("cronograma",forzar===true),
   discordPublicaciones:(accion,tipo,valor)=>ipcRenderer.invoke("discord-publicaciones",accion,tipo,valor),
   anunciarSala:()=>ipcRenderer.invoke("anunciar-sala"),
   alRecPublicada:fn=>ipcRenderer.on("rec-publicada",(e,m)=>fn(m)),

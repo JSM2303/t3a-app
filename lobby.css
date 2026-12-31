@@ -91,3 +91,13 @@ body[data-tema=claro] .lobby-stage{--l-cream:#f4e4c6}body[data-tema=claro] .lobb
 body[data-tema=claro] .lobby-footer{color:#654b42}
 body[data-tema=claro] .lobby-left .lobby-link{color:#7e2529}
 body[data-tema=claro] .perfil-layout .comp-kpi,body[data-tema=claro] .perfil-layout .comp-rango{background:#f0dfc8;border-color:#cdb193}
+
+/* Cronograma: solo DOM estático, sin animaciones ni trabajo durante el partido. */
+.lobby-schedule-date{color:var(--l-gold);font-size:11px;letter-spacing:.12em;margin:5px 0 8px;text-transform:uppercase}
+.lobby-schedule-rows{display:grid;margin-bottom:12px}
+.lobby-schedule-rows p{color:var(--l-muted);font-size:13px}
+.lobby-schedule-row{display:grid;grid-template-columns:48px minmax(0,1fr);align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #4b302b}
+.lobby-schedule-row time{font-variant-numeric:tabular-nums;color:var(--l-gold);font-size:14px}
+.lobby-schedule-row b{font-size:13px;line-height:1.3;overflow-wrap:anywhere;color:var(--l-cream)}
+.lobby-schedule-row .lobby-schedule-empty{color:var(--l-muted);font-weight:400}
+.lobby-schedule-row .lobby-schedule-ofi{color:#ffd69a}
