@@ -7,10 +7,22 @@ function stop(){
  cancelAnimationFrame(raf);raf=0;pintor?.finalizar();pintor=null;reloj=null;estado=null;destino=null;resizeObserver?.disconnect();resizeObserver=null;rep?.destroy();rep=null;seeking=false;resumeSummary=0;renderDirty=true;lastPaint=-1;lastPaintAt=0;
  $("recOverlay").hidden=true;$("recOpenSummary").setAttribute("aria-expanded","false");$("recOverlayBody").replaceChildren();$("recGoalMarks").replaceChildren();$("recPlayer").hidden=true;$("recLibrary").hidden=false;root.classList.remove("rec-playing");
 }
-function showList(){const list=$("recList"),q=$("recSearch").value.toLowerCase();list.replaceChildren();for(const f of datos.filter(x=>x.nombre.toLowerCase().includes(q))){const b=el("button");b.setAttribute("aria-selected",String(f.id===selected?.id));b.append(el("b",f.nombre),el("small",new Date(f.fecha).toLocaleString()+"  ·  "+time(f.duration)));b.onclick=()=>select(f);list.append(b);}if(!list.children.length)list.append(el("p","No se encontraron archivos .hbr2.","rec-muted"));}
+const vistas=new Map(),clave=f=>f.id+":"+f.fecha+":"+f.size;
+function showList(){
+ const list=$("recList"),q=$("recSearch").value.toLowerCase(),orden=$("recSort").value;
+ const items=datos.filter(x=>x.nombre.toLowerCase().includes(q)).sort((a,b)=>orden==="old"?a.fecha-b.fecha:orden==="name"?a.nombre.localeCompare(b.nombre):orden==="duration"?(b.duration||0)-(a.duration||0):b.fecha-a.fecha);
+ $("recCount").textContent=items.length+" replays";list.replaceChildren();
+ for(const f of items){const b=el("button",null,"rec-card");b.setAttribute("aria-selected",String(f.id===selected?.id));const area=el("div",null,"rec-card-preview"),v=vistas.get(clave(f));
+  if(v?.preview){const canvas=el("canvas");canvas.width=320;canvas.height=182;draw(canvas,v.preview);area.append(canvas);}else area.append(el("span","Vista al seleccionar","rec-card-placeholder"));
+  if(v?.score)area.append(el("span","●  "+v.score.rojo+" – "+v.score.azul+"  ●","rec-card-score"));
+  area.append(el("span","▣ "+time(f.duration),"rec-card-duration"));
+  b.append(area,el("b",f.nombre.replace(/\.hbr2$/i,"")),el("small",new Date(f.fecha).toLocaleString()));b.onclick=()=>select(f);list.append(b);
+ }
+ if(!items.length)list.append(el("p","No se encontraron archivos .hbr2.","rec-muted"));
+}
 function apply(l){if(!l)return;datos=l.archivos||[];$("recPaths").textContent=l.carpetas.join("\n");const f=datos.find(x=>x.id===(l.seleccion||selected?.id))||datos[0];if(f)select(f);else{selected=null;detalle=null;$("recTitle").textContent="Selecciona una grabación";$("recDetail").hidden=true;showList();msg("");}}
 async function refresh(accion="lista"){const n=++token;msg("Buscando grabaciones…");try{const l=await river.replays(accion);if(n===token&&!root.hidden){if(l)apply(l);else msg("");}}catch(e){if(n===token)msg(e.message);}}
-async function select(f){stop();selected=f;detalle=null;const n=++token;showList();$("recTitle").textContent=f.nombre;$("recDetail").hidden=false;$("recMeta").textContent=time(f.duration)+" · "+new Date(f.fecha).toLocaleString();$("recPlay").disabled=true;$("recReport").replaceChildren();const c=$("recPreview").getContext("2d");c.clearRect(0,0,960,452);msg("Analizando grabación…");try{const d=await river.replays("detalle",f.id);if(n!==token||root.hidden)return;detalle=d;draw($("recPreview"),d.preview);report(d);$("recPlay").disabled=false;msg("");}catch(e){if(n===token)msg("No se pudo analizar: "+e.message);}}
+async function select(f){stop();selected=f;detalle=null;const n=++token;showList();$("recTitle").textContent=f.nombre;$("recDetail").hidden=false;$("recMeta").textContent=time(f.duration)+" · "+new Date(f.fecha).toLocaleString();$("recPlay").disabled=true;$("recPlayPreview").disabled=true;$("recAnalyze").disabled=true;$("recReportDetails").open=false;$("recPreviewTime").textContent="0:00 / "+time(f.duration);$("recReport").replaceChildren();const c=$("recPreview").getContext("2d");c.clearRect(0,0,960,452);msg("Analizando grabación…");try{const d=await river.replays("detalle",f.id);if(n!==token||root.hidden)return;detalle=d;vistas.set(clave(f),{preview:d.preview,score:d.stats?.score});if(vistas.size>18)vistas.delete(vistas.keys().next().value);showList();draw($("recPreview"),d.preview);report(d);if(d.stats?.score)$("recMeta").textContent+=" · "+d.stats.score.rojo+" – "+d.stats.score.azul;$("recPlay").disabled=false;$("recPlayPreview").disabled=false;$("recAnalyze").disabled=false;msg("");}catch(e){if(n===token)msg("No se pudo analizar: "+e.message);}}
 function report(d){const r=$("recReport"),s=d.stats;r.replaceChildren();if(!s){r.append(el("p","No se detectó un partido en esta grabación.","rec-note"));return;}
  const score=el("div",null,"rec-score");score.append(el("span",s.score.rojo,"red"),el("span","–"),el("span",s.score.azul,"blue"));r.append(score,el("p",`Último partido detectado · ${d.partidos} partido(s) en la grabación · ${s.estado==="finalizado"?"Finalizado":"Detenido o incompleto"}`,"rec-note"));
  const m=s.mvp||s.mvpProvisional; if(m)r.append(el("p",(s.mvp?"MVP local: ":"Destacado provisional: ")+m.nombre+" · "+m.nota.toFixed(1)+"/10"));
@@ -61,7 +73,7 @@ function draw(canvas,m,state,scale=1){
   cached={surface,map:m,w,h,k};fondos.set(canvas,cached);
  }
  c.setTransform(1,0,0,1,0,0);c.drawImage(cached.surface,0,0);c.setTransform(k,0,0,k,w/2,h/2);
- if(!state?.gameState)return;
+ if(!state?.gameState){for(const d of m.fichas||[]){c.beginPath();c.fillStyle=d[3];c.arc(d[0],d[1],d[2],0,Math.PI*2);c.fill();c.strokeStyle="#151014";c.lineWidth=1.4;c.stroke();}return;}
  const ps=state.players.filter(p=>p.disc&&p.team.id),byDisc=new Map(ps.map(p=>[p.disc,p]));
  for(const d of state.gameState.physicsState.discs){if(!d?.pos||!(d.radius>0))continue;const p=byDisc.get(d),r=d.radius,x=d.pos.x,y=d.pos.y,kit=p?state.teamColors?.[p.team.id]:null,colors=kit?.inner?.map(color).filter(Boolean)||[],fill=p?(colors[0]||(p.team.id===1?"#c84543":"#407ecc")):color(d.color);if(!fill)continue;
   c.fillStyle="#0005";c.beginPath();c.arc(x+r*.13,y+r*.2,r,0,Math.PI*2);c.fill();
@@ -112,7 +124,7 @@ async function play(ms=0){
 }
 window.abrirReplays=()=>{if(abierta)cerrar();if(!document.getElementById("visor").hidden)cerrarVisor();window.cerrarInicio?.();root.hidden=false;$("navReplays").classList.add("activo");river.visor(true);refresh();};
 window.cerrarReplays=()=>{token++;stop();root.hidden=true;$("navReplays").classList.remove("activo");river.replays("cancelar").catch(()=>{});river.visor(false);};
-$("navReplays").onclick=()=>root.hidden?abrirReplays():cerrarReplays();$("recClose").onclick=cerrarReplays;$("recRefresh").onclick=()=>refresh();$("recFolder").onclick=()=>refresh("carpeta");$("recFile").onclick=()=>refresh("archivo");$("recSearch").oninput=showList;$("recPlay").onclick=()=>play();$("recBack").onclick=()=>{token++;stop();msg("");};
+$("navReplays").onclick=()=>root.hidden?abrirReplays():cerrarReplays();$("recClose").onclick=cerrarReplays;$("recRefresh").onclick=()=>refresh();$("recFolder").onclick=()=>refresh("carpeta");$("recFile").onclick=()=>refresh("archivo");$("recSearch").oninput=showList;$("recSort").onchange=showList;$("recClips").onclick=$("recAllClips").onclick=()=>abrirVisor();$("recPlayPreview").onclick=()=>play();$("recAnalyze").onclick=()=>{$("recReportDetails").open=true;$("recReportDetails").scrollIntoView({block:"nearest"});};$("recOpenFolder").onclick=async()=>{if(selected)try{await river.replays("abrir-carpeta",selected.id);}catch(e){msg(e.message);}};$("recPlay").onclick=()=>play();$("recBack").onclick=()=>{token++;stop();msg("");};
 function toggle(){if(!rep)return;if(rep.getSpeed()>0)rep.setSpeed(0);else{if(actualTime()>=rep.length()-1)seek(0);rep.setSpeed(Number($("recSpeed").value));}setButton();}
 $("recToggle").onclick=toggle;$("recPrev").onclick=()=>jumpAdjacent(-1);$("recNext").onclick=()=>jumpAdjacent(1);
 $("recSpeed").onchange=()=>{if(rep?.getSpeed()>0)rep.setSpeed(Number($("recSpeed").value));};

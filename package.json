@@ -77,7 +77,9 @@
       "native-bridge.cjs",
       "native-present.cjs",
       "teclado-windows.cjs",
-      "teclado-ui.js"
+      "teclado-ui.js",
+      "pantallas-030.css",
+      "pantallas-030.js"
     ],
     "asarUnpack": [
       "ia/**",

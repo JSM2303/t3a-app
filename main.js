@@ -799,6 +799,7 @@ ipcMain.handle("replays",async(e,accion,id,q)=>{
  }
  const item=indiceReplays.get(id);if(!item)throw Error("Selecciona una grabación de la biblioteca.");
  const st=await fs.promises.lstat(item.ruta);if(!st.isFile()||st.size!==item.size||st.mtimeMs!==item.fecha)throw Error("El archivo cambió. Actualiza la lista.");
+ if(accion==="abrir-carpeta"){shell.showItemInFolder(item.ruta);return true;}
  const key=id+":"+item.fecha+":"+item.size;
  if(accion==="coach"){const data=replayCache.get(key);return require("./gigliotti").gigliotti(data?.stats,q?.id,String(q?.pregunta||"").slice(0,350),Array.isArray(q?.historial)?q.historial.slice(-8).filter(x=>typeof x==="string").map(x=>x.slice(0,350)):[]);}
  if(accion!=="detalle"&&accion!=="datos")throw Error("Acción no válida");

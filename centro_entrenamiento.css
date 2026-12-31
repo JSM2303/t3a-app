@@ -51,3 +51,34 @@
 #ceStartSelected{background:linear-gradient(145deg,#eac782,#c6984c);color:#251010;border:1px solid #e8c582;white-space:normal}
 @media(max-width:850px){#ceEjercicios:not([hidden]){grid-template-columns:1fr}#ceCards{grid-template-columns:minmax(140px,30%) 1fr}}
 @media(max-width:550px){#ceCards{grid-template-columns:1fr}}
+
+/* 0.3.0 — selección fiel al diseño T3A, sin alterar pantalla de juego */
+#centroInicio{padding:0 14px 28px;background:#160909;--ce-crema:#f8e7ca}
+#centroInicio .ce-cab{max-width:none;margin:0 -14px 12px;padding:30px 34px 26px;min-height:155px;background:linear-gradient(90deg,#160909e0,#16090930),url("recursos/pantallas-estadio.webp") center 37%/cover}
+#centroInicio .ce-marca{padding-left:0;display:flex;flex-direction:column}
+#centroInicio .ce-logo{display:none}
+#centroInicio .ce-marca h1{font:800 clamp(34px,4vw,64px)/1.08 var(--f-cancha);font-style:italic;margin:0 0 6px;border-left:12px solid #ac1726;padding-left:14px;color:var(--ce-crema)}
+#centroInicio .ce-marca p{font:500 25px var(--f-cancha);color:#d0bdb0;padding-left:26px}
+#centroInicio .ce-contenido{max-width:none}
+#centroInicio .ce-tabs{margin:0 0 12px}
+#ceEjercicios:not([hidden]){grid-template-columns:minmax(0,1fr) minmax(200px,22%);gap:12px;align-items:stretch}
+#ceCards{grid-template-columns:minmax(180px,30%) minmax(0,1fr);gap:12px;align-items:stretch}
+#centroInicio .ce-mode-list,#centroInicio .ce-card,#centroInicio .ce-opciones{background:#251113;border:1px solid #5e3338;border-radius:14px;padding:12px}
+#centroInicio .ce-mode-list{gap:10px;align-content:start}
+#centroInicio .ce-mode-list button{display:flex;align-items:center;gap:15px;min-height:clamp(65px,9.4vh,104px);padding:12px 16px;background:linear-gradient(135deg,#371719,#261112);border:1px solid #5f3539;border-radius:10px;white-space:normal;text-align:left}
+#centroInicio .ce-mode-list button[aria-pressed=true]{background:linear-gradient(115deg,#a71928,#66131b);border-color:#c04047}
+.ce-mode-icon{font-size:clamp(25px,3vw,46px);color:#f3dfb9;flex:none}.ce-mode-text{flex:1;min-width:0}.ce-mode-text b,.ce-mode-text small{display:block}.ce-mode-text b{font:800 italic clamp(18px,2vw,30px) var(--f-cancha);text-transform:uppercase}.ce-mode-text small{font:500 clamp(13px,1.2vw,18px) var(--f-cancha);color:#dabfb0}.ce-chevron{font-size:28px}
+#centroInicio .ce-card{padding:12px 16px 16px;gap:10px}
+#centroInicio .ce-card-body{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:12px;align-items:center;padding:4px 1px 14px;border-bottom:1px solid #674042;flex:none}
+#centroInicio .ce-card h2{font:800 italic clamp(21px,2.25vw,37px) var(--f-cancha);text-transform:uppercase;border-left:7px solid #aa1b2b;padding-left:10px}
+#centroInicio .ce-card p{font:500 italic clamp(14px,1.35vw,20px) var(--f-cancha);min-height:0;color:#d6c1b1}
+#centroInicio .ce-ilustra{flex:1;min-height:0;max-height:66vh;aspect-ratio:1.65;object-fit:contain;border:2px solid #988b68;background:#183522;border-radius:5px}
+#centroInicio .ce-opciones{align-content:start;gap:0;padding:14px 17px}
+#centroInicio .ce-opciones h2{font:800 italic clamp(17px,1.7vw,28px) var(--f-cancha);text-transform:uppercase;border-left:6px solid #a51d2a;padding-left:9px;padding-bottom:4px;margin:5px 0 12px}
+#centroInicio .ce-opciones label{font:600 21px var(--f-cancha);padding:13px 0;border-top:1px solid #60383b;color:var(--ce-crema)}
+#centroInicio .ce-opciones select,#ceRecord{font:600 21px var(--f-cancha);min-height:42px;background:#1c0e10;border:1px solid #784248;border-radius:7px;color:var(--ce-crema);padding:7px 11px;width:100%}
+#centroInicio .ce-opciones>span{font-size:12px;margin:8px 0 12px;overflow-wrap:anywhere}
+#ceStartSelected{padding:14px 12px;font:800 italic clamp(25px,2.7vw,43px) var(--f-cancha)!important;background:linear-gradient(#f5dca4,#d3a24f);border-radius:9px;color:#2c1112}
+@media(max-width:850px){#ceEjercicios:not([hidden]){grid-template-columns:1fr}#ceCards{grid-template-columns:1fr}.ce-mode-list{grid-template-columns:repeat(2,minmax(0,1fr))}#centroInicio .ce-card-body{grid-template-columns:1fr}#centroInicio .ce-ilustra{max-height:none}}
+#centroInicio .ce-marca{position:relative;padding-left:82px}
+#centroInicio .ce-logo{display:block;width:66px;height:76px;left:0;top:0}

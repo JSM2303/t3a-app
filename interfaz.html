@@ -406,6 +406,7 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
 <link rel="stylesheet" href="pantallas.css">
 <link rel="stylesheet" href="replays.css">
 <link rel="stylesheet" href="lobby.css">
+<link rel="stylesheet" href="pantallas-030.css">
 <style>.opcion:has(#kitDaltonico){display:none!important}</style>
 <style>#paginaClub{display:none!important}</style>
 </head>
@@ -465,11 +466,14 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
 </section>
 
 <section id="replays" hidden aria-label="Biblioteca de replays">
- <div class="rec-head"><div><h1>Repeticiones</h1><small>Grabaciones locales · T3A</small></div><div class="rec-actions"><button id="recRefresh">Actualizar</button><button id="recFolder">Cambiar carpeta</button><button id="recFile">Abrir archivo</button><button id="recClose">Volver ×</button></div></div>
+ <div class="rec-head"><div><h1>Biblioteca de replays</h1><small>Revisa, reproduce y analiza tus partidos. También puedes ver y gestionar tus clips.</small></div><button id="recClose">Volver ×</button></div>
  <div id="recStatus" role="status"></div>
  <div class="rec-grid" id="recLibrary">
-  <div class="rec-panel"><h2>Mis grabaciones</h2><p class="rec-folder" id="recPaths"></p><input class="rec-search" id="recSearch" placeholder="Buscar grabación…" aria-label="Buscar grabación"><div id="recList"></div></div>
-  <div class="rec-panel"><h2 id="recTitle">Selecciona una grabación</h2><div id="recDetail" hidden><div class="rec-preview"><canvas id="recPreview" width="960" height="452" aria-label="Vista previa del mapa"></canvas></div><div class="rec-controls"><small id="recMeta"></small><span style="flex:1"></span><button class="rec-primary" id="recPlay">▶ Ver replay</button></div><div id="recReport"></div></div></div>
+  <div class="rec-browser"><div class="rec-tabs"><button class="rec-active" aria-current="page">▶ Replays</button><button id="recClips">✂ Clips</button></div>
+   <div class="rec-filters"><input class="rec-search" id="recSearch" placeholder="Buscar replays…" aria-label="Buscar grabación"><label>Ordenar por: <select id="recSort"><option value="recent">Más recientes</option><option value="old">Más antiguos</option><option value="name">Nombre</option><option value="duration">Duración</option></select></label><small id="recCount"></small></div>
+   <div id="recList"></div><div class="rec-actions"><button id="recRefresh">Actualizar</button><button id="recFolder">Cambiar carpeta</button><button id="recFile">Abrir archivo</button></div><p class="rec-folder" id="recPaths"></p>
+  </div>
+  <div class="rec-panel"><h2 id="recTitle">Selecciona una grabación</h2><div id="recDetail" hidden><div class="rec-meta" id="recMeta"></div><div class="rec-preview"><canvas id="recPreview" width="960" height="452" aria-label="Vista previa del partido"></canvas><div class="rec-preview-footer"><button id="recPlayPreview" title="Reproducir grabación">▶</button><span id="recPreviewTime"></span></div></div><div class="rec-controls"><button class="rec-primary" id="recPlay">▶ Reproducir</button><button id="recAnalyze">▥ Analizar partido</button><button id="recOpenFolder">▱ Abrir carpeta</button></div><details id="recReportDetails"><summary>Estadísticas y análisis</summary><div id="recReport"></div></details></div><div class="rec-clips-link"><h3>Clips guardados</h3><p>Consulta tus jugadas guardadas en la biblioteca de clips.</p><button id="recAllClips">Ver clips ›</button></div></div>
  </div>
  <div id="recPlayer" class="rec-player" hidden aria-label="Reproductor de partidos">
   <canvas id="recCanvas" width="1440" height="680" aria-label="Reproducción de la cancha"></canvas>
@@ -510,7 +514,7 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
 <div class="visor" id="visor" hidden>
   <div class="caja-visor" role="dialog" aria-modal="true" aria-labelledby="visorTitulo">
     <header class="cabeza-visor">
-      <h2 id="visorTitulo">Clips</h2>
+      <h2 id="visorTitulo">Clips</h2><button class="btn" id="visorReplays">Replays</button>
       <div class="pestanas-visor" role="tablist">
         <button data-vp="recientes" role="tab">Últimas 24 h<b id="cuentaRecientes"></b></button>
         <button data-vp="todos" role="tab">Todos<b id="cuentaTodos"></b></button>
@@ -610,17 +614,20 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
     <!-- SALA (script de host de T3A) -->
     <!-- PERFILES -->
     <section class="seccion" data-seccion="perfiles" data-titulo="Perfiles" data-sub="Tus nicks, con avatar, bandera y clave, para cambiar con un clic.">
-      <div class="perfil-layout"><div class="perfil-edicion"><div class="perfil-hero lobby-card"><span class="lobby-avatar" id="perfilHeroAvatar">?</span><div><div class="lobby-label">PERFIL ACTIVO</div><h2 id="perfilHeroName">Tu perfil</h2><small>Estadísticas locales de T3A</small></div></div><div class="cuenta-discord" id="cuentaDiscord"></div>
-      <ul class="perfiles" id="listaPerfiles"></ul>
-      <div class="fila-btns" style="margin-top:10px">
-        <button class="btn" id="crearPerfil"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Crear perfil</button>
-        <button class="btn" id="importarPerfil">Traer el de Haxball</button>
-      </div>
-      </div><div class="tarjeta t3a-comp" id="perfilCompetitivo" style="margin-top:0">
-        <div class="comp-head"><h3>Perfil competitivo</h3><select class="entrada" id="compPerfil" aria-label="Seleccionar perfil competitivo"></select></div>
-        <label class="opcion"><span class="txt"><b>Modo competitivo</b><small>Máximo rendimiento: FPS adaptativos, resolución al 75 % o menos, sin estadio, efectos ni clips. Recupera tus ajustes al desactivarlo.</small></span><span class="switch"><input type="checkbox" id="compModo"><span></span></span></label>
-        <div id="compDatos"><p class="nota">Selecciona un perfil para ver su rendimiento.</p></div>
-      </div>
+      <div class="perfil-layout perfil030">
+        <header class="perfil-hero"><span class="lobby-avatar" id="perfilHeroAvatar">?</span><div><h2 id="perfilHeroName">Tu perfil</h2><small>Perfil competitivo</small></div></header>
+        <div id="perfilKpis" class="perfil-kpis" aria-label="Estadísticas del perfil"></div>
+        <article class="tarjeta perfil-jugador"><div class="perfil-carta-col"><h3>Mi jugador</h3><div class="perfil-carta"><div class="perfil-carta-inner"><img src="recursos/logo.png" alt="Escudo T3A"><span id="perfilCartaAvatar" class="perfil-carta-avatar">?</span><strong id="perfilCartaNombre">Tu perfil</strong><small>— T3A —</small></div></div></div>
+        <div class="perfil-detalles"><h3>Detalles del perfil</h3>
+          <div class="perfil-fila"><span>Apodo</span><b id="perfilApodo">—</b><button class="btn chico" id="perfilEditarNombre">Cambiar apodo</button></div>
+          <div class="perfil-fila"><span>Avatar</span><span id="perfilMiniAvatar" class="ava">?</span><button class="btn chico" id="perfilEditarAvatar">Avatar</button></div>
+          <div class="perfil-fila"><span>Camisetas</span><span></span><button class="btn chico" id="perfilEditarKits">Camisetas</button></div>
+          <h3>Mis camisetas T3A</h3><div id="perfilKits" class="perfil-kits"></div><small class="nota" id="perfilKitsNota"></small>
+        </div></article>
+        <article class="tarjeta perfil-historial"><h3>Historial de partidos</h3><div id="perfilHistorial"><p class="nota">Aún no hay partidos registrados.</p></div></article>
+        <details class="tarjeta perfil-gestion"><summary>Gestionar perfiles y cuenta</summary><div class="cuenta-discord" id="cuentaDiscord"></div><ul class="perfiles" id="listaPerfiles"></ul><div class="fila-btns" style="margin-top:10px"><button class="btn" id="crearPerfil">Crear perfil</button><button class="btn" id="importarPerfil">Traer el de Haxball</button></div></details>
+        <details class="tarjeta t3a-comp perfil-gestion" id="perfilCompetitivo"><summary>Estadísticas avanzadas y modo competitivo</summary><div class="comp-head"><h3>Perfil competitivo</h3><select class="entrada" id="compPerfil" aria-label="Seleccionar perfil competitivo"></select></div>
+        <label class="opcion"><span class="txt"><b>Modo competitivo</b><small>Máximo rendimiento: FPS adaptativos, resolución al 75 % o menos, sin estadio, efectos ni clips. Recupera tus ajustes al desactivarlo.</small></span><span class="switch"><input type="checkbox" id="compModo"><span></span></span></label><div id="compDatos"><p class="nota">Selecciona un perfil para ver su rendimiento.</p></div></details>
       <p class="nota" id="avisoPerfil" style="margin:10px 0 0" hidden></p>
       <div class="editor-perfil" id="editorPerfil" hidden>
         <h3 id="editorTitulo">Perfil</h3>
@@ -966,11 +973,18 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
       <div class="hx-aplicar"></div>
       </div>
       <div class="cat" data-cat="rendimiento" data-sub="Conexión y opciones de estabilidad de red.">
-      <div class="tarjeta" style="padding:16px;margin-bottom:16px">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h3 style="margin:0">Diagnóstico en vivo</h3><div class="fila-btns"><button id="monitorIniciar" class="btn chico rojo">Iniciar monitor</button><button id="monitorGPU" class="btn chico" disabled>Medir uso GPU</button></div></div>
-        <p class="nota" id="monitorEstado">Consulta FPS, CPU, GPU, RAM y conexión. Inicia el monitor durante un partido para comparar los datos. Mide GPU preferentemente fuera de un partido.</p>
-        <div id="monitorDatos" class="video-grid"></div><p id="monitorConsejo" class="nota"></p><p id="monitorNota" class="nota"></p>
-      </div>
+      <article class="tarjeta rendimiento030">
+        <h2>Rendimiento</h2><p class="nota">Rendimiento del juego y calidad gráfica.</p>
+        <div class="rend-kpis" id="rendKpis"></div>
+        <div class="rend-grafico"><div><b>Tiempo por cuadro estimado</b><span id="rendFrameAvg">—</span></div><canvas id="rendFrameChart" width="960" height="110" aria-label="Tiempo estimado por cuadro a partir de las muestras de FPS"></canvas><small class="nota">1000 / FPS de cada muestra; no mide el tiempo real de GPU.</small></div>
+        <div class="rend-config"><h3>Configuración</h3>
+          <label><span><b>FPS objetivo</b><small>Límite de dibujos del juego.</small></span><select class="entrada" id="rendFps"><option value="0">Monitor (sincronizado)</option><option>120</option><option>144</option><option>165</option><option>240</option><option>360</option><option>480</option><option>1100</option><option value="5000">Sin límite adaptativo</option></select></label>
+          <label><span><b>Perfil gráfico</b><small>Calidad de las texturas de cancha y estadio.</small></span><select class="entrada" id="rendCalidad"><option value="actual">Personalizado / conservar</option><option value="alta">Alto</option><option value="media">Medio</option><option value="baja">Bajo</option></select></label>
+          <div class="rend-acciones"><button id="rendCancelar" class="btn">Cancelar</button><button id="rendAplicar" class="btn rojo">Aplicar cambios</button></div>
+        </div>
+        <details class="rend-diagnostico"><summary>Diagnóstico y conexión</summary><div class="fila-btns"><button id="monitorIniciar" class="btn chico rojo">Iniciar monitor</button><button id="monitorGPU" class="btn chico" disabled>Medir uso GPU</button></div>
+        <p class="nota" id="monitorEstado">Inicia el monitor para consultar datos reales de la última partida.</p><div id="monitorDatos" class="video-grid"></div><p id="monitorConsejo" class="nota"></p><p id="monitorNota" class="nota"></p></details>
+      </article>
       <h3>Conexión</h3><div class="tarjeta" style="padding:0 16px">        <div class="opcion-col"><span class="txt"><b>Conexión con las salas</b><small>Si en algunos hosts te va mal y no es por el ping ni por ellos, probá las otras dos. «Sólo IPv4» evita el camino IPv6; «Red principal» no usa los adaptadores de VPN, Hamachi, Radmin o máquinas virtuales. Vale desde la próxima sala a la que entres. Tocá el cuadro FPS/ping para abrir el diagnóstico de rendimiento y conexión en vivo.</small></span>
           <div class="elegir" id="conexionModo" role="group" aria-label="Conexión con las salas">
             <button class="chip" data-conexion="auto">Automática</button><button class="chip" data-conexion="ipv4">Sólo IPv4</button><button class="chip" data-conexion="principal">Red principal</button></div></div>
@@ -1248,7 +1262,9 @@ function abrir(nombre, lado) {
   $("panel").classList.toggle("derecha", ladoPanel === "der");
   document.body.classList.toggle("panel-der", ladoPanel === "der");
   ponerGrande();
+  if(nombre!=="ajustes"&&relojMonitorT3A)pararMonitorT3A();
   abierta = nombre;
+  $("panel").dataset.pantalla=nombre;
   $("navLobby").classList.remove("activo");
   document.querySelectorAll(".nav[data-panel]").forEach((b) => b.classList.toggle("activo", b.dataset.panel === nombre));
   const sec = document.querySelector(`[data-seccion="${nombre}"]`);
@@ -1262,7 +1278,7 @@ function abrir(nombre, lado) {
   river.panel(true);
   if (nombre === "jugar") { pintarProximo(); setTimeout(() => $("link").focus(), 30); }
   if (nombre === "ajustes") { claveVisible = false; pintarClave(); }
-  if (nombre === "perfiles") { avisoPerfil(""); pintarPerfiles(); }
+  if (nombre === "perfiles") { compSeleccion=aj.perfilActivo; avisoPerfil(""); pintarPerfiles(); }
   if(nombre==="sala") actualizarVistaSala();
 }
 // los temas de Ajustes (General, Cancha, Rendimiento…)
@@ -1274,6 +1290,7 @@ function irCat(k) {
   if ($("buscarAj").value) { $("buscarAj").value = ""; buscarAj(); }
   if(k!=="rendimiento"&&relojMonitorT3A)pararMonitorT3A();
   catAjustes = k;
+  if(k==="rendimiento"){sincronizarRendimiento030();consultarResumen030();}
   document.querySelectorAll(".cats [data-ir]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.ir === k)));
   document.querySelectorAll(".cat").forEach((c) => c.classList.toggle("activa", c.dataset.cat === k));
   if (abierta === "ajustes") $("panelSub").textContent = document.querySelector(`.cat[data-cat="${k}"]`).dataset.sub;
@@ -1899,6 +1916,7 @@ function cerrarVisor() {
 }
 $("navClips").onclick = abrirVisor;
 $("visorCerrar").onclick = cerrarVisor;
+$("visorReplays").onclick = ()=>{cerrarVisor();abrirReplays();};
 $("visor").addEventListener("mousedown", (e) => { if (e.target === $("visor")) cerrarVisor(); });
 $("visorCarpeta").onclick = () => river.abrirClips();
 $("ajVerClips").onclick = () => { cerrar(); abrirVisor(); };
@@ -1981,13 +1999,14 @@ function nombrePais(c) { return c === "auto" ? "Bandera automática" : (paises.f
 let compConsulta=0,compSeleccion=null;
 async function pintarCompetitivo(){
   const lista=perfilesDe(),select=$("compPerfil"),cont=$("compDatos"),turno=++compConsulta; $("compModo").checked=aj.modoCompetitivo===true;
-  if(!lista.length){select.hidden=true;cont.innerHTML='<p class="nota">Crea o importa un perfil y actívalo para registrar tus partidos.</p>';return;}
+  if(!lista.length){pintarPerfil030(null,null);select.hidden=true;cont.innerHTML='<p class="nota">Crea o importa un perfil y actívalo para registrar tus partidos.</p>';return;}
   select.hidden=false;
   const id=lista.some(p=>p.id===compSeleccion)?compSeleccion:(aj.perfilActivo||lista[0].id);
   select.innerHTML=lista.map(p=>`<option value="${esc(p.id)}">${esc(p.nombre)}${p.id===aj.perfilActivo?" · activo":""}</option>`).join("");
   select.value=lista.some(p=>p.id===id)?id:lista[0].id;
   try{
-    const r=await river.competitivo(select.value);if(turno!==compConsulta||!r)return;
+    const r=await river.competitivo(select.value);if(turno!==compConsulta||!r||abierta!=="perfiles")return;
+    pintarPerfil030(lista.find(p=>p.id===select.value),r);
     const colores={"Bronce":"#b47847","Plata":"#c4d3df","Oro":"#e4b952","Platino":"#76cfca","Diamante":"#8da8f7","Aguja Élite":"#e66b7b"};
     const tono=colores[r.rango]||colores.Bronce,progreso=r.meta?Math.max(0,Math.min(100,100*(r.puntos-r.desde)/(r.meta-r.desde))):100;
     const kpis=[["Partidos",r.partidos],["Victorias",r.victorias],["Derrotas",r.derrotas],["Win rate",r.victoriasPct+"%"],["Goles",r.goles],["Asistencias",r.asistencias],["Atajadas",r.partidosAtajadas?r.atajadas:"—"],["MVP",r.mvps],["Nota media",r.notaMedia===null?"—":r.notaMedia.toFixed(1)],["Precisión",r.pasesPct===null?"—":r.pasesPct+"%"],["Racha",r.racha>0?r.racha+" V":r.racha<0?-r.racha+" D":"—"],["Mejor racha",r.mejorRacha]];
@@ -2005,7 +2024,7 @@ $("compPerfil").onchange=e=>{compSeleccion=e.target.value;pintarCompetitivo();};
 river.alCompetitivo(()=>{if(abierta==="perfiles")pintarCompetitivo();});
 function pintarPerfiles() {
   const lista = perfilesDe();
-  const activo=lista.find(p=>p.id===aj.perfilActivo); $("perfilHeroAvatar").innerHTML=avatarHtml(activo); $("perfilHeroName").textContent=activo?.nombre||"Tu perfil";
+  const activo=lista.find(p=>p.id===(compSeleccion||aj.perfilActivo))||lista.find(p=>p.id===aj.perfilActivo); if(abierta==="perfiles")pintarPerfil030(activo,null);
   $("listaPerfiles").innerHTML = lista.length ? lista.map((p) => `<li data-perfil="${esc(p.id)}" class="${perfilEditado?.id === p.id ? "elegido" : ""}">
       <span class="ava">${avatarHtml(p)}</span>
       <span class="datos"><b>${esc(p.nombre)}</b><small>${esc([nombrePais(p.bandera || "auto"), p.extrapolacion !== null && p.extrapolacion !== undefined ? `${p.extrapolacion} ms` : "", p.nota].filter(Boolean).join(" · "))}</small></span>
@@ -2573,6 +2592,7 @@ $("formCrearSala").addEventListener("click",actualizarVistaSala);
 </script>
 <script src="inicio.js"></script>
 <script src="teclado-ui.js"></script>
+<script src="pantallas-030.js"></script>
 <script>// Monitor explícito: no se consulta hardware ni red si el usuario no lo abre.
 function pararMonitorT3A(){
   clearInterval(relojMonitorT3A);relojMonitorT3A=null;monitorSesion++;
@@ -2589,6 +2609,7 @@ async function consultarMonitorT3A(gpu=false){
     if(id!==monitorSesion||!relojMonitorT3A)return;
     if(!d)throw Error("sin datos");
     const grupo=(titulo,filas)=>'<div class="tarjeta video-tarjeta"><h3>'+esc(titulo)+'</h3>'+filas.map(([k,v])=>'<div class="opcion" style="gap:12px"><span class="txt"><small>'+esc(k)+'</small></span><b style="text-align:right;max-width:56%;overflow-wrap:anywhere;font-size:13px">'+esc(v)+'</b></div>').join("")+'</div>';
+    pintarRendimiento030(d);
     $("monitorDatos").innerHTML=grupo("Rendimiento",d.rendimiento)+grupo("Conexión",d.conexion);
     $("monitorConsejo").textContent="Recomendación: "+d.consejo;$("monitorNota").textContent=d.nota;
     $("monitorEstado").textContent="En vivo · cada 2 segundos. La consulta GPU es manual y puede tardar unos segundos.";

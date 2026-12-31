@@ -993,7 +993,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     if(activo)diagnosticoHasta=performance.now()+4500;
     const ping=resumirMuestras(histPing);
     const variacion=histPing.length>1?Math.round(histPing.slice(1).reduce((s,v,i)=>s+Math.abs(v-histPing[i]),0)/(histPing.length-1)*10)/10:null;
-    return {fps:resumirMuestras(histFPS),ping,variacion,muestraPartido:{activa:activo,edad:ultimaMuestra?Math.round((performance.now()-ultimaMuestra.t)/1000):null},
+    return {fps:resumirMuestras(histFPS),historialFPS:histFPS.slice(-60),ping,variacion,muestraPartido:{activa:activo,edad:ultimaMuestra?Math.round((performance.now()-ultimaMuestra.t)/1000):null},
       dibujo:activo?(document.documentElement.dataset.t3aDibujo||null):ultimaMuestra?.dibujo??null,
       local:activo?guardia.estado():ultimaMuestra?.local??null,entrada:activo?fluido.estadoEntrada():ultimaMuestra?.entrada??null,planificador:activo?fluido.estado():ultimaMuestra?.planificador??null,
       cacheEstadio:window.__RE?.cacheEstado?.()||null,cacheCancha:window.__TP?.cacheEstado?.()||null,tiempoP95:activo?dibujoP95:ultimaMuestra?.p95??null,perfilCapas:window.__TP?.perfilEstado?.()||null,red:await red()};

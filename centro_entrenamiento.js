@@ -78,7 +78,7 @@ function encuadrar(d,e,c,previa=false){
   if(!previa)d.zoomCoeff*=zoomManual*(camara===2?1.25:1);
 }
 function ilustrar(c,modo){
-  c.width=520;c.height=168;const g=c.getContext("2d");g.fillStyle="#20282d";g.fillRect(0,0,c.width,c.height);
+  c.width=960;c.height=590;const g=c.getContext("2d");g.fillStyle="#20282d";g.fillRect(0,0,c.width,c.height);
   if(!perfilListo)return;
   const key=el("ceMapa").value+":"+modo+":"+el("ceNivel").value;
   if(vistas.has(key)){g.drawImage(vistas.get(key),0,0);return;}
@@ -87,27 +87,28 @@ function ilustrar(c,modo){
     const base=modo==="ia"?"libre":modo;
     e=C.crearEjercicio({API:apiHaxball(),modo:base,nivel:Number(el("ceNivel").value),intentos:5,perfil,mapa:mapaTexto(el("ceMapa").value),aleatorio:()=>.65});
     mapaDibujo=e.mapa.original;
-    const foto=document.createElement("canvas");foto.width=520;foto.height=168;
+    const foto=document.createElement("canvas");foto.width=960;foto.height=590;
     d=crearPintor(foto,e,true);encuadrar(d,e,foto,true);d.render();vistas.set(key,foto);g.drawImage(foto,0,0);
   }catch(err){console.warn("Vista previa T3A",err);}finally{d?.finalize();e?.cerrar();}
 }
-let modoMenu="definicion";
+let modoMenu="arquero";
 function tarjetas(){
   const cards=el("ceCards");cards.replaceChildren();
   const modos=[...Object.entries(C.MODOS),["ia",{nombre:"Partido contra IA",descripcion:"Configura un partido, formación, puestos y ping simulado."}]];
   if(!modos.some(([k])=>k===modoMenu))modoMenu=modos[0][0];
   const lista=crear("div","ce-mode-list");
-  lista.append(crear("h2","","Ejercicios"));
+  const iconos={arquero:"✋",definicion:"▧",pases:"↗",conduccion:"⤴",libre:"▤",ia:"⚽"};
+  const subtitulos={arquero:"Reflejos, cobertura y atajadas",definicion:"Finalización y precisión",pases:"Circulación y conexión",conduccion:"Control y desplazamiento",libre:"Entrena sin restricciones",ia:"Partido local contra la IA"};
   for(const [modo,info] of modos){
-    const b=botonCE(info.nombre,()=>{modoMenu=modo;tarjetas();},false);b.setAttribute("aria-pressed",String(modo===modoMenu));lista.append(b);
+    const b=botonCE(info.nombre,()=>{modoMenu=modo;tarjetas();},false);b.setAttribute("aria-pressed",String(modo===modoMenu));b.replaceChildren(crear("span","ce-mode-icon",iconos[modo]),(()=>{const t=crear("span","ce-mode-text");t.append(crear("b","",modo==="pases"?"Pases":info.nombre),crear("small","",subtitulos[modo]));return t;})(),crear("span","ce-chevron","›"));lista.append(b);
   }
   const info=modos.find(([k])=>k===modoMenu)[1],card=crear("article","ce-card"),c=crear("canvas","ce-ilustra");
   c.setAttribute("aria-label","Vista previa del ejercicio");ilustrar(c,modoMenu);
-  const body=crear("div","ce-card-body");body.append(crear("h2","",info.nombre),crear("p","",info.descripcion));
+  const body=crear("div","ce-card-body");body.append(crear("h2","",modoMenu==="arquero"?"Arquero — atajadas":info.nombre),crear("p","",info.descripcion));
   const best=mejor(modoMenu);
-  body.append(crear("small","",modoMenu==="ia"?"Configura tu equipo":modoMenu==="libre"?"Sin límite de tiempo":best==null?"Sin marca para esta dificultad":"Mejor sesión: "+best+" %"));
-  card.append(c,body);cards.append(lista,card);
-  const iniciar=el("ceStartSelected");iniciar.textContent=modoMenu==="ia"?"CONFIGURAR PARTIDO":"INICIAR ENTRENAMIENTO";
+  el("ceRecord").textContent=modoMenu==="ia"||modoMenu==="libre"?"—":best==null?"Sin marca":best+" %";
+  card.append(body,c);cards.append(lista,card);
+  const iniciar=el("ceStartSelected");iniciar.textContent=modoMenu==="ia"?"CONFIGURAR PARTIDO":"▶ EMPEZAR";
   iniciar.onclick=()=>modoMenu==="ia"?abrirIA():arrancar(modoMenu);
 }
 function metricas(dest,filas){const box=crear("div","ce-resumen");for(const [k,v] of filas){const a=crear("div");a.append(crear("small","",k),crear("b","",String(v)));box.append(a);}dest.replaceChildren(box);}

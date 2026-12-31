@@ -1,0 +1,14 @@
+const fs=require("node:fs"),assert=require("node:assert/strict"),path=require("node:path");
+const {presentarPublico}=require("../monitor");
+const root=path.resolve(__dirname,".."),read=n=>fs.readFileSync(path.join(root,n),"utf8");
+const html=read("interfaz.html"),pkg=require("../package.json"),ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]);
+for(const id of ["perfilCartaAvatar","perfilKpis","perfilKits","perfilHistorial","rendKpis","rendFrameChart","rendAplicar","recSort","recClips","recAnalyze","recOpenFolder","visorReplays"])assert(ids.includes(id),id);
+assert.equal(new Set(ids).size,ids.length);
+for(const f of ["pantallas-030.css","pantallas-030.js"])assert(pkg.build.files.includes(f));
+assert(fs.existsSync(path.join(root,"recursos/pantallas-estadio.webp")));
+assert.deepEqual(presentarPublico({historialFPS:[580,NaN,0,600]},{windows:false}).historialFPS,[580,600]);
+assert(!/requestAnimationFrame|setInterval/.test(read("pantallas-030.js")));
+assert(read("main.js").includes('shell.showItemInFolder(item.ruta)'));
+assert(read("replays-ui.js").includes('vistas.size>18'));
+assert(read("entrenar.html").includes('id="ceRecord"'));
+console.log("OK: pantallas, IDs únicos, recursos, gráfica con muestras reales, miniaturas bajo demanda y sin bucle de menú.");

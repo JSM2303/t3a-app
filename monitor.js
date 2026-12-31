@@ -90,6 +90,7 @@ function presentarPublico(d,s){
   const r=presentar(d,s);
   const visibles=new Set(["FPS dibujados (partido)","Estado de la muestra","FPS mín. / prom. / máx.","Muestras de FPS","Espera local / pico","Raw Input Windows","CPU de T3A","RAM de T3A (suma residente)","GPU detectada","Motor GPU más ocupado de T3A"]);
   r.rendimiento=r.rendimiento.filter(([k])=>visibles.has(k));
+  r.historialFPS=(Array.isArray(d?.historialFPS)?d.historialFPS:[]).filter(x=>finito(x)&&x>0).slice(-60);
   r.nota="FPS y ping: últimas 60 muestras completas de un segundo durante el partido visible y enfocado; sin menús. FPS dibujados, no presentados. Espera local no equivale a latencia total de entrada. Raw Input prioriza el dibujo sin sustituir los controles originales. GPU: medición manual del motor más ocupado.";
   return r;
 }
