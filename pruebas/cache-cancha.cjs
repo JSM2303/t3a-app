@@ -266,3 +266,23 @@ assert.equal(tp.cacheEstado().lateralesBuild,lateralesBase.lateralesBuild);
 assert.equal(tp.cacheEstado().lateralesCercanosHits-lateralesBase.lateralesCercanosHits,240);
 assert(!tp.estado().desactivada);
 console.log("OK 0.3.3: 960 cuadros de pista en cuatro zooms, mapa protegido, cámara fija/móvil, decorado lejano y una exportación con 14 jugadores.");
+
+// Césped opcional futsal: el mismo mosaico se reutiliza para ambos paths;
+// no depende de la opción de césped de los mapas normales.
+tp.ajustar({pastoRealista:false,pisoFutsal:"cesped",cacheCancha:true,camaraCercanaRapida:true,materialCercanoOrigen:true,dibujoOptimizado:true});
+for(const est of [pista,protegido])for(const esc of [.8,1.8,3]){
+  c.setTransform(esc,0,0,esc,960,540);
+  const patrones=drawPista(est),antes=tp.cacheEstado();
+  assert(patrones.every(p=>p.repetition==="repeat"&&p.tile.mosaico));
+  assert.equal(patrones[0],patrones[1]);
+  for(let i=0;i<100;i++){
+    now++;c.setTransform(esc,0,0,esc,960+i*.5,540+i*.1);
+    assert.deepEqual(drawPista(est),patrones);
+  }
+  assert.equal(tp.cacheEstado().materialBuild,antes.materialBuild);
+  assert.equal(tp.cacheEstado().materialCapas,0);
+}
+tp.ajustar({pastoRealista:false,pisoFutsal:"original"});
+assert(drawPista().every(p=>p===original));
+assert.equal(drawGrass(),original);
+console.log("OK: césped futsal opcional, 600 dibujos en tres escalas y mapa protegido, sin copiar pantalla; restauración original.");

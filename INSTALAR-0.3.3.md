@@ -1,11 +1,15 @@
 # T3A 0.3.3 — prueba de rendimiento de futsal
-Parche incremental sobre 0.3.2 Publicación Limpia. No contiene credenciales ni datos de cronograma.
+Revisión acumulativa de 0.3.3: sirve sobre 0.3.2 Publicación Limpia o sobre el ZIP anterior 0.3.3 Futsal. No cambia la versión numerada. No contiene credenciales ni datos de cronograma.
 
 1. En GitHub Desktop selecciona main, Fetch origin y Pull origin si aparece.
 2. Extrae el ZIP sobre la raíz del repositorio local, reemplazando los archivos. Incluye la carpeta oculta .github.
-3. Comprueba Changes y haz Commit to main, con el nombre "T3A 0.3.3 - Fluidez futsal". Push origin.
+3. Comprueba Changes y haz Commit to main, con el nombre "T3A 0.3.3 - Render optimizado". Push origin.
 4. En GitHub Actions ejecuta "Compilar T3A 0.3.3 (sin publicar)" y descarga el instalador del artifact.
 5. Compara con 0.3.2: misma sala, mapa, resolución, backend (por ejemplo, D3D11 sobre D3D12), límite FPS y ajustes visuales. Prueba cámara cercana y lejana, primero quieto y luego en juego con 14 jugadores. Observa FPS, tirones y respuesta de las teclas durante 60 s por vista. Comprueba una rec HBR2 y un clip.
 6. Sólo si todo está correcto, ejecuta "Armar T3A app" para publicar.
+
+En Ajustes → Cancha → Superficie futsal, puedes seleccionar Césped T3A. Se conserva la selección previa por defecto; sólo se aplica a mapas con pista nativa o identificada por el trazo, no a mapas sin fondo ni a superficies de diseño especial que no usen ese relleno.
+Mantén el mismo backend y calidad al comparar. Primero compara con cemento para aislar el render; luego prueba el césped opcional. En el monitor revisa superficie de caché, transferencias y píxeles transferidos durante intervalos iguales (contadores acumulados), FPS y respuesta. Las pruebas de geometría simulada obtuvieron 27% y 44% menos píxeles transferidos por recomposición en dos zooms, no equivalen a aumento de FPS medido.
+Si se observan costuras, parpadeos o caídas, guarda la captura. Para el diagnóstico A/B existe la variable de entorno T3A_AB_DIBUJO=original antes de iniciar la aplicación desde una terminal; cierra todas las instancias primero. Sin esa variable se usa la ruta optimizada. No publiques hasta validar aspecto, recs y clips en Windows.
 
 El cambio reduce trabajo gráfico y asignaciones de CPU; no garantiza una cifra concreta de FPS. No cambia el ping ni la simulación del host.

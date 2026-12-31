@@ -114,3 +114,24 @@ assert(Math.abs(cortada[3]/cortada[7]-normal[3]/normal[7])<1e-9);
 assert(Math.abs(cortada[4]/cortada[8]-normal[4]/normal[8])<1e-9);
 scale=-5;tx=-380;now++;draw();assert(re.cacheEstado().inversionesEvitadas>rec.inversionesEvitadas);
 console.log("OK: recorte de área transparente en cámara cercana, misma escala del bitmap y cámara espejada.");
+
+// Comparación A/B con configuración pública (franjasCercanas=false):
+// dos cámaras estables y una cámara en traslación.
+const cfg={arenaT3A:true,arenaEstilo:"concreto",cacheEstadio:true,franjasCercanas:false,movimientoTribuna:true,lucesTribuna:true,bengalasTribuna:true,humoTribuna:true,chispasTribuna:true,recibimientoTribuna:false,publicidadTribuna:true};
+for(const esc of [1.65,2.1]){
+  re.ajustar({...cfg,dibujoOptimizado:false});
+  scale=esc;tx=960;ty=540;now+=10000;draw();now+=35;draw();
+  const normal=re.cacheEstado();
+  re.ajustar({...cfg,dibujoOptimizado:true});now+=100;draw();now+=35;
+  const inicio=re.cacheEstado();draw();const opt=re.cacheEstado();
+  assert(opt.activo&&opt.franjasCompactas&&opt.bandasRecortadas>inicio.bandasRecortadas);
+  assert(opt.pixelesCache<normal.pixelesCache);
+  assert.equal(opt.pixelesTransferidos-inicio.pixelesTransferidos,opt.pixelesCache);
+  const ahorro=Math.round(100*(1-opt.pixelesCache/normal.pixelesCache));
+  console.log("OK: escala "+esc+", "+ahorro+"% menos píxeles por recomposición (simulado).");
+}
+const previo=re.cacheEstado();
+for(let i=0;i<120;i++){tx=960+i*.5;now++;draw();}
+assert.equal(re.cacheEstado().franjasCalculadas,previo.franjasCalculadas);
+assert.equal(re.cacheEstado().transferencias,previo.transferencias);
+console.log("OK: cámara móvil, 120 cuadros sin reservar franjas ni transferir bitmaps de pantalla.");

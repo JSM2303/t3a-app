@@ -149,6 +149,7 @@ function vistaPartidoActual(){
 function notificarVistaPartido(){aLosMarcos("t3a-vista-partido",vistaPartidoActual());}
 function acomodar() {
   if (!ventana || ventana.isDestroyed?.() || !interfaz || !juego) return;  // cerrando la app: ya no hay nada que acomodar
+  if(enCancha)entrenar.fondoInicio(null); // nunca simular el lobby detrás de una sala
   const [ancho, alto] = ventana.getContentSize();
   // en pantalla completa la barra se va sólo dentro de una sala (para ver la cancha entera); en la lista de salas
   // y los demás menús sigue, porque ahí sobra lugar
@@ -1373,7 +1374,7 @@ ipcMain.handle("salas-lista", async (e, forzar) => {
 
 // ---------- Inicio (el menú principal): fondo con la IA jugando en vivo ----------
 ipcMain.handle("inicio-fondo", (e, prendido) => {
-  try { return entrenar.fondoInicio(prendido && interfaz ? interfaz.webContents : null); }
+  try { return entrenar.fondoInicio(prendido && !enCancha && interfaz ? interfaz.webContents : null); }
   catch (err) { console.error("Fondo del Inicio:", err); return null; }
 });
 // ---------- la fuente que cargó cada uno (Ajustes → General → Fuente) ----------

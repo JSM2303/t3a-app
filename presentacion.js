@@ -683,7 +683,7 @@ function presentacionSala(N,reconocerVictoria) {
   // traslación de pantalla. Mantener el mismo path y la resolución del mosaico.
   function pistaDirecta(){
     return aj.dibujoOptimizado===true&&aj.materialCercanoOrigen===true&&aj.camaraCercanaRapida===true&&
-      (aj.pisoFutsal==="cemento"||aj.pisoFutsal==="parquet");
+      ["cemento","parquet","cesped"].includes(aj.pisoFutsal);
   }
   function pintarPasto(c,estado,original,args){
     if(!estado.activo || args.length || typeof c.fillStyle!=="object")return original.apply(c,args);
@@ -696,7 +696,15 @@ function presentacionSala(N,reconocerVictoria) {
         const tr=c.getTransform();patron=patronOrigen(c,estado,tr,slot,texturaEn);
         if(patron)patron=materialEnPantalla(c,estado,patron,tr,slot);
       }
-      else if(esPista&&(aj.pisoFutsal==="cemento"||aj.pisoFutsal==="parquet")){
+      else if(esPista&&aj.pisoFutsal==="cesped"){
+        // Césped propio sobre los paths originales, incluidas pistas protegidas.
+        // Compartir mosaico repetido, nunca una copia a resolución de pantalla.
+        estado.rutaOrigenCerca=true;
+        const tr=c.getTransform();
+        patron=patronOrigen(c,estado,tr,slot,texturaEn);
+        if(patron)patron=materialEnPantalla(c,estado,patron,tr,slot);
+      }
+      else if(esPista&&["cemento","parquet"].includes(aj.pisoFutsal)){
         // También cubre mapas cuyo tipo de fondo se reconoce por el trazo.
         if(pistaDirecta())estado.pistaCerca=true;
         const exterior=estado.rellenosPista++===0,tr=c.getTransform();
@@ -709,8 +717,8 @@ function presentacionSala(N,reconocerVictoria) {
     c.save();try{c.imageSmoothingEnabled=true;c.fillStyle=patron;return original.apply(c,args);}finally{c.restore();}
   }
   function fondo(c,dib,fn,est){
-    if(!aj.pastoRealista&&!["cemento","parquet"].includes(aj.pisoFutsal)&&(materialesVista.size||esperasMaterial.size))liberarMaterial();
-    if((!aj.pastoRealista&&!["cemento","parquet"].includes(aj.pisoFutsal)) || !c || typeof fn!=="function")return fn.call(dib,est);
+    if(!aj.pastoRealista&&!["cemento","parquet","cesped"].includes(aj.pisoFutsal)&&(materialesVista.size||esperasMaterial.size))liberarMaterial();
+    if((!aj.pastoRealista&&!["cemento","parquet","cesped"].includes(aj.pisoFutsal)) || !c || typeof fn!=="function")return fn.call(dib,est);
     let estado=fondosPasto.get(c);
     if(!estado)try{
       const original=c.fill;
@@ -728,7 +736,7 @@ function presentacionSala(N,reconocerVictoria) {
     if(pista||(aj.dibujoOptimizado===true&&aj.materialCercanoOrigen===true&&aj.camaraCercanaRapida===true&&
        cobertura(c,estado.matriz,estado.info.ancho,estado.info.alto)>=.60)){
       if(materialesVista.size||esperasMaterial.size||claveCamaraMaterial!==null)liberarMaterial();
-      estado.vista=null;estado.rutaOrigenCerca=!pista;estado.pistaCerca=true;
+      estado.vista=null;estado.rutaOrigenCerca=!pista||aj.pisoFutsal==="cesped";estado.pistaCerca=true;
       estado.activo=true;estado.rellenosPista=0;cacheCerca.materialCercaSinClave++;
       try{return fn.call(dib,est);}finally{estado.activo=false;}
     }

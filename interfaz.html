@@ -1420,7 +1420,7 @@ const CAPA = [
   { k: "pastoRealista", def: false, t: "Pasto realista", d: "Césped de grano fino con corte configurable. Sólo en mapas de pasto; apagado conserva la superficie de Haxball." },
   { k: "pastoEstilo", def: "natural", t: "Tipo de césped", ops: [["natural", "Natural"], ["sintetico", "Sintético"]], si: c => c.pastoRealista },
   { k: "pastoFranjas", def: "vertical", t: "Franjas del césped", ops: [["vertical", "Verticales"], ["horizontal", "Horizontales"], ["no", "Sin franjas"]], si: c => c.pastoRealista },
-  { k: "pisoFutsal", def: "cemento", t: "Superficie futsal", d: "En mapas con pista nativa; no altera líneas ni colisiones.", ops: [["original", "Original"], ["cemento", "Cemento fino"], ["parquet", "Parquet"]] },
+  { k: "pisoFutsal", def: "cemento", t: "Superficie futsal", d: "En mapas con pista nativa: permite usar el césped T3A incluso en futsal. Sin cambiar líneas ni colisiones.", ops: [["original", "Original"], ["cemento", "Cemento fino"], ["parquet", "Parquet"], ["cesped", "Césped T3A"]] },
   { k: "pisadas", def: false, t: "Pisadas de los jugadores", d: "Huellas sutiles al avanzar, con desaparición gradual. No modifica la física." },
   { k: "sueloRasgado", def: true, t: "Suelo rasgado", d: "Raspón tenue en el césped al moverse, como máximo cada 8 segundos por jugador. Desaparece en 2,3 s." },
   { k: "relieveFichas", def: true, t: "Relieve de las fichas", d: "Brillo suave y borde con volumen, sin cambiar camiseta, avatar ni tamaño." },
