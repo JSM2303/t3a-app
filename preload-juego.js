@@ -2216,7 +2216,17 @@ function avisarCancha() {
 }
 function programar() {
   if (pendiente) return;
-  pendiente = setTimeout(revisar, enPartido===true?450:250);
+  if(ajustes.ab?.respuestaOriginal){pendiente = setTimeout(revisar, enPartido===true?450:250);return;}
+  // Sólo la revisión cosmética diferida, no el marcador directo ni el
+  // motor. Ceder ante una tecla pendiente, con límite de 32 ms.
+  let aplazado=0;
+  function ejecutar(){
+    let entrada=false;
+    try{entrada=enPartido===true&&navigator.scheduling?.isInputPending?.()===true;}catch{}
+    if(entrada&&aplazado<32){aplazado+=8;pendiente=setTimeout(ejecutar,8);return;}
+    revisar();
+  }
+  pendiente=setTimeout(ejecutar,enPartido===true?450:250);
 }
 
 // ---------- fotos en la cancha: la tuya y las de los del club que la compartieron (/foto en Discord) ----------
@@ -2858,6 +2868,9 @@ window.addEventListener("keydown", (e) => {
   if (!e.isTrusted || e.metaKey) return;
   const tecla = (e.altKey ? "Alt+" : "") + e.code, mapa = ajustes.mapaTeclas || { F9: { a: "clip" }, F11: { a: "completa" } };
   let que = mapa[tecla];
+  // La gran mayoría son controles de juego: si T3A no tiene un atajo,
+  // no consultar DOM ni foco antes de que llegue al manejador nativo.
+  if(!ajustes.ab?.respuestaOriginal&&!que&&tecla!=="KeyP")return;
   const t = e.target, escribe = !!t && (t.isContentEditable || (t.matches?.("input,textarea,select") && !/^(checkbox|radio|range|button)$/.test(t.type)));
   if (escribe && !(/^F\d/.test(tecla) && (que?.a === "clip" || que?.a === "completa"))) return;
   const enJuego = !!document.querySelector(".game-view");

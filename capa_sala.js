@@ -186,7 +186,7 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
     rawHasta=t+2;reservas++;cancelarExtra();
     const token=epoca;extra=env.setTimeout(()=>{extra=null;if(token===epoca)pedirExtra(true);},2);
   }
-  function entrada(demora,proteger=true){
+  function entrada(demora,proteger=true,confirmada=false){
     const t=ahora();ultimaDOM=t;rawHasta=0;
     if(Number.isFinite(demora)&&demora>=0&&demora<=10000){
       entradas.push({t,demora});if(entradas.length>64)entradas.shift();
@@ -195,8 +195,8 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
         if(proteger&&t-ultimaTarde<=500){proteccionesEntrada++;ultimaTarde=-Infinity;entradaHasta=Math.max(entradaHasta,t+150);return;}
         ultimaTarde=t;
       }
-      if(demora>=5){urgenteHasta=0;return;}
-      if(proteger&&t>=entradaHasta&&t>=entradaFrenoHasta)urgenteHasta=t+Math.min(8,periodo);
+      if(demora>=5){urgenteHasta=0;if(!confirmada)return;} 
+      if(proteger&&demora<5&&t>=entradaHasta&&t>=entradaFrenoHasta)urgenteHasta=t+Math.min(8,periodo);
     }
     ultimaEntrada=t;
     if(!hayMargen())return;
@@ -1109,8 +1109,30 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     }).catch(()=>{}).finally(()=>{consultandoRed=false;});
   }
   const pendientesEntradaDibujo=[],muestrasEntradaDibujo=[];
+  let eventoControl=null;
+  const muestrasEnvio=[],muestrasEnvioDibujo=[],muestrasTotalNativa=[],pendientesEnvioDibujo=[];
+  function muestraRespuesta(lista,t,demora){
+    if(!Number.isFinite(demora)||demora<0||demora>1000)return;
+    lista.push({t,demora});if(lista.length>64)lista.shift();
+  }
+  function resumenRespuesta(lista){
+    const t=performance.now(),v=lista.filter(x=>t-x.t<=10000).map(x=>x.demora).sort((a,b)=>a-b);
+    const r=n=>Math.round(n*10)/10;
+    return {n:v.length,p95:v.length?r(v[Math.ceil(v.length*.95)-1]):null,max:v.length?r(v.at(-1)):null};
+  }
+  function estadoEnvio(){return {enganchado:N.respuestaEnganchada===true,modo:AB.respuestaOriginal?"original":"directa",envio:resumenRespuesta(muestrasEnvio),dibujo:resumenRespuesta(muestrasEnvioDibujo),total:resumenRespuesta(muestrasTotalNativa)};}
+
   function anotarEntradaDibujo(t){pendientesEntradaDibujo.push(t);if(pendientesEntradaDibujo.length>32)pendientesEntradaDibujo.shift();}
   function confirmarDibujoEntrada(t){
+    if(pendientesEnvioDibujo.length){
+      for(const {envio:inicio,desde} of pendientesEnvioDibujo){
+        muestraRespuesta(muestrasEnvioDibujo,t,t-inicio);
+        muestraRespuesta(muestrasTotalNativa,t,t-desde);
+        if(prueba&&!prueba.fin&&prueba.totalNativa.length<4096&&t-desde>=0&&t-desde<=1000)prueba.totalNativa.push(t-desde);
+        if(prueba&&!prueba.fin&&prueba.postEnvio.length<4096&&t-inicio>=0&&t-inicio<=1000)prueba.postEnvio.push(t-inicio);
+      }
+      pendientesEnvioDibujo.length=0;
+    }
     if(!pendientesEntradaDibujo.length)return;
     for(const inicio of pendientesEntradaDibujo){const demora=t-inicio;if(demora>=0&&demora<=1000){if(prueba&&!prueba.fin&&prueba.respuesta.length<4096)prueba.respuesta.push(demora);muestrasEntradaDibujo.push({t,demora});if(muestrasEntradaDibujo.length>64)muestrasEntradaDibujo.shift();}}
     pendientesEntradaDibujo.length=0;
@@ -1121,18 +1143,18 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   }
   let prueba=null;
   function pruebaRendimiento(accion){
-    if(accion==="iniciar"){prueba={inicio:performance.now(),fps:[],entradas:[],respuesta:[],intervalos:[],cpu:[],cpuInicio:null,ultimo:null,fin:false};resetIntervalo();return {estado:"midiendo"};}
+    if(accion==="iniciar"){prueba={inicio:performance.now(),fps:[],entradas:[],respuesta:[],envios:[],postEnvio:[],totalNativa:[],intervalos:[],cpu:[],cpuInicio:null,ultimo:null,fin:false};resetIntervalo();return {estado:"midiendo"};}
     if(accion==="cancelar"){prueba=null;return {estado:"cancelada"};}
     if(!prueba)return {estado:"sin_prueba"};
     if(!prueba.fin&&performance.now()-prueba.inicio>300000){prueba=null;return {estado:"caducada"};}
     const f=prueba.fps.slice().sort((a,b)=>a-b),k=prueba.entradas.slice().sort((a,b)=>a-b);
     const p95=a=>a.length?Math.round(a.slice().sort((x,y)=>x-y)[Math.ceil(a.length*.95)-1]*10)/10:null;
     return {estado:prueba.fin?(k.length>=25?"lista":"insuficiente"):"midiendo",segundos:f.length,teclas:k.length,
-      respuestaP95:p95(prueba.respuesta),intervaloP95:p95(prueba.intervalos),cpuP95:p95(prueba.cpu),fps:f.length?Math.round(f.reduce((a,b)=>a+b,0)/f.length):null,fpsP10:f.length?f[Math.max(0,Math.ceil(f.length*.1)-1)]:null,
+      respuestaP95:p95(prueba.respuesta),envioP95:p95(prueba.envios),postEnvioP95:p95(prueba.postEnvio),totalNativaP95:p95(prueba.totalNativa),totalNativaN:prueba.totalNativa.length,envios:prueba.envios.length,intervaloP95:p95(prueba.intervalos),cpuP95:p95(prueba.cpu),fps:f.length?Math.round(f.reduce((a,b)=>a+b,0)/f.length):null,fpsP10:f.length?f[Math.max(0,Math.ceil(f.length*.1)-1)]:null,
       p95:k.length?Math.round(k[Math.ceil(k.length*.95)-1]*10)/10:null,max:k.length?Math.round(k.at(-1)*10)/10:null};
   }
-  function resetIntervalo(){if(prueba){prueba.ultimo=null;prueba.cpuInicio=null;}pendientesEntradaDibujo.length=0;fpsDesde=0;fpsCuadros=0;delete document.documentElement.dataset.t3aFpsReal;}
-  function resetHistorial(){resetIntervalo();muestrasEntradaDibujo.length=0;fpsReal=0;histFPS.length=histPing.length=0;reiniciarRed();histConexion=null;ultimaMuestra=null;plan.reiniciarEntrada();fluido.actualizar();}
+  function resetIntervalo(){if(prueba){prueba.ultimo=null;prueba.cpuInicio=null;}pendientesEntradaDibujo.length=0;pendientesEnvioDibujo.length=0;eventoControl=null;fpsDesde=0;fpsCuadros=0;delete document.documentElement.dataset.t3aFpsReal;}
+  function resetHistorial(){resetIntervalo();muestrasEntradaDibujo.length=0;muestrasEnvio.length=muestrasEnvioDibujo.length=muestrasTotalNativa.length=0;fpsReal=0;histFPS.length=histPing.length=0;reiniciarRed();histConexion=null;ultimaMuestra=null;plan.reiniciarEntrada();fluido.actualizar();}
   function guardarMuestra(a,v){if(!Number.isFinite(v))return;a.push(v);if(a.length>60)a.shift();}
   function resumirMuestras(a){return a.length?{actual:a.at(-1),min:Math.min(...a),max:Math.max(...a),promedio:Math.round(a.reduce((s,v)=>s+v,0)/a.length),n:a.length}:null;}
   async function diagnostico(){
@@ -1144,7 +1166,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     return {fps:resumirMuestras(histFPS),historialFPS:histFPS.slice(-60),ping,variacion,muestraPartido:{activa:activo,edad:ultimaMuestra?Math.round((performance.now()-ultimaMuestra.t)/1000):null},
       dibujo:activo?(document.documentElement.dataset.t3aDibujo||null):ultimaMuestra?.dibujo??null,
       local:activo?guardia.estado():ultimaMuestra?.local??null,entrada:activo?estadoTeclado():ultimaMuestra?.entrada??null,planificador:activo?estadoPlan():ultimaMuestra?.planificador??null,respuestaDibujo:activo?estadoEntradaDibujo():ultimaMuestra?.respuestaDibujo??null,
-      objetivoFPS:ultimaMuestra?.objetivoFPS??null,rtt:resumirMuestras(histRTT),brecha:resumirMuestras(histBrecha),proteccionRed:activo?protectorRed.estado():ultimaMuestra?.proteccionRed??protectorRed.estado(),
+      respuestaNativa:activo?estadoEnvio():ultimaMuestra?.respuestaNativa??estadoEnvio(),objetivoFPS:ultimaMuestra?.objetivoFPS??null,rtt:resumirMuestras(histRTT),brecha:resumirMuestras(histBrecha),proteccionRed:activo?protectorRed.estado():ultimaMuestra?.proteccionRed??protectorRed.estado(),
       cacheEstadio:window.__RE?.cacheEstado?.()||null,cacheCancha:window.__TP?.cacheEstado?.()||null,tiempoP95:activo?dibujoP95:ultimaMuestra?.p95??null,perfilCapas:window.__TP?.perfilEstado?.()||null,red:ultimaRuta&&peer&&peer===histConexion?ultimaRuta:await red(),muestraRedValida:!!peer&&peer===histConexion&&peer===peerUnico()};
   }
   function contarFPSReal(c,enJuego){
@@ -1164,7 +1186,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
       const peer=peerUnico();if(peer!==histConexion){histPing.length=0;reiniciarRed();histConexion=peer;}
       const texto=document.querySelector('.stats-view [data-hook="ping"]')?.textContent;
       const coincidencia=texto?.match(/\d+/);if(coincidencia){const ping=Number(coincidencia[0]);guardarMuestra(histPing,ping);muestrearRed(peer,ping,t);}
-      ultimaMuestra={t,objetivoFPS:aj.fps,proteccionRed:protectorRed.estado(),respuestaDibujo:estadoEntradaDibujo(),planificador:estadoPlan(),entrada:estadoTeclado(),local:guardia.estado(),dibujo:document.documentElement.dataset.t3aDibujo||null,p95:dibujoP95};
+      ultimaMuestra={t,objetivoFPS:aj.fps,respuestaNativa:estadoEnvio(),proteccionRed:protectorRed.estado(),respuestaDibujo:estadoEntradaDibujo(),planificador:estadoPlan(),entrada:estadoTeclado(),local:guardia.estado(),dibujo:document.documentElement.dataset.t3aDibujo||null,p95:dibujoP95};
     }
   }
   const infoCanvas=new WeakMap();
@@ -1200,21 +1222,61 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   function cambiarVista(){epocaRed++;ultimoSondeo=-Infinity;protectorRed.reset();resetIntervalo();guardia.parar();pausaHasta=0;ultimoMonitor=0;fluido.recalibrar();plan.reiniciarEntrada();plan.actualizar();if(!vistaDisponible()){diagnosticoHasta=0;window.__TP?.perfilInicio?.(false);}}
   function vistaPartido(si){si=!!si;if(si===vistaPartidoActiva)return;vistaPartidoActiva=si;cambiarVista();}
   document.addEventListener("visibilitychange",()=>{cambiarVista();if(document.hidden)fluido.enfriar(4000);});
+  function entradaValida(e){
+    if(!sala||!vistaDisponible()||!document.hasFocus()||e.repeat||!e.isTrusted||e.isComposing)return false;
+    if(AB.dibujoOriginal)return ![e.target,document.activeElement].some(n=>n?.isContentEditable||n?.matches?.("input,textarea,select"));
+    const a=e.target,b=document.activeElement;
+    return !(a?.isContentEditable||a?.matches?.("input,textarea,select")||(a!==b&&(b?.isContentEditable||b?.matches?.("input,textarea,select"))));
+  }
   function observarEntrada(e){
-    if(!sala||!vistaDisponible()||!document.hasFocus()||e.repeat||!e.isTrusted||e.isComposing)return;
-    if(AB.dibujoOriginal){
-      if([e.target,document.activeElement].some(n=>n?.isContentEditable||n?.matches?.("input,textarea,select")))return;
-    }else{
-      const a=e.target,b=document.activeElement;
-      if(a?.isContentEditable||a?.matches?.("input,textarea,select")||(a!==b&&(b?.isContentEditable||b?.matches?.("input,textarea,select"))))return;
+    if(N.respuestaEnganchada===true){
+      eventoControl=null;
+      // Antes de la entrada nativa sólo captura barata: nada de DOM,
+      // diagnóstico, planificación de cuadros ni IPC en la ruta directa.
+      if(!AB.respuestaOriginal){
+        if(!sala||!vistaDisponible()||e.repeat||!e.isTrusted||e.isComposing)return;
+        const demora=performance.now()-e.timeStamp;
+        if(Number.isFinite(demora)&&demora>=0&&demora<=10000)eventoControl={e,demora};
+        return;
+      }
     }
+    if(!entradaValida(e))return;
     const demora=performance.now()-e.timeStamp;if(!Number.isFinite(demora)||demora<0||demora>10000)return;
-    anotarEntradaDibujo(e.timeStamp);
+    if(N.respuestaEnganchada===true)eventoControl={e,demora};
+    procesarEntrada(e.timeStamp,demora,false);
+  }
+  function entradaEntregada(){
+    try{
+      if(!N.respuestaEnganchada||!sala||!vistaDisponible()||fallas>=3)return;
+      const candidato=eventoControl;eventoControl=null;
+      // El juego también puede enviar al perder foco o por cambio de lado;
+      // no atribuir esos envíos a una tecla anterior.
+      if(!candidato||!candidato.e.eventPhase){
+        // Algunos clientes entregan el cambio fuera del despacho DOM.
+        // Dar prioridad al dibujo igualmente sin inventar una muestra de tecla.
+        if(!AB.respuestaOriginal&&document.hasFocus()&&aj.fps&&AB.reloj!=="original"){
+          if(aj.protegerLatencia!==false)window.__TP?.priorizarEntrada?.();
+          if(modoFluido())fluido.entrada(NaN,aj.protegerLatencia!==false,true);
+          else plan.entrada(NaN,aj.protegerLatencia!==false);
+        }
+        return;
+      }
+      if(!entradaValida(candidato.e))return;
+      const t=performance.now(),desde=candidato.e.timeStamp;
+      if(!Number.isFinite(t-desde)||t-desde<0||t-desde>1000)return;
+      muestraRespuesta(muestrasEnvio,t,t-desde);
+      if(prueba&&!prueba.fin&&prueba.envios.length<4096)prueba.envios.push(t-desde);
+      pendientesEnvioDibujo.push({envio:t,desde});if(pendientesEnvioDibujo.length>32)pendientesEnvioDibujo.shift();
+      if(!AB.respuestaOriginal)procesarEntrada(desde,candidato.demora,true);
+    }catch{/* el comando nativo ya terminó; nunca propagar al juego */}
+  }
+  function procesarEntrada(desde,demora,confirmada){
+    anotarEntradaDibujo(desde);
     if(prueba&&!prueba.fin&&performance.now()-prueba.inicio<=300000&&prueba.entradas.length<4096)prueba.entradas.push(demora);
     const proteger=aj.protegerLatencia!==false;
     if(proteger)window.__TP?.priorizarEntrada?.();
     if(!aj.fps||AB.reloj==="original"||fallas>=3){plan.entrada(demora,false);return;}
-    if(modoFluido())fluido.entrada(demora,proteger);
+    if(modoFluido())fluido.entrada(demora,proteger,confirmada);
     else plan.entrada(demora,proteger);
   }
   document.addEventListener("t3a-prioridad-raw",()=>{
@@ -1305,7 +1367,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   }
   window.__RC = {
     vistaNativa,vistaPartido,reiniciarKits,
-    inicio, abajo, arriba, cuadro, cancelar, rapido, clip, repetir, red, diagnostico, pruebaRendimiento, espejo, entrada, pateo, camiseta, mapa,
+    inicio, abajo, arriba, cuadro, cancelar, rapido, clip, repetir, red, diagnostico, pruebaRendimiento, espejo, entrada, entradaEntregada, pateo, camiseta, mapa,
     fondoReplay,
     repite:()=>aj.graba&&fallasInicio<3,
     graba: () => aj.graba && fallasInicio < 3 && typeof VideoEncoder !== "undefined",

@@ -38,6 +38,17 @@ function espejar(js, N, ab={}) {
   Object.assign(N, { numEquipo: equipo[1], mandarTeclas: teclado[1], ultimasTeclas: teclado[2] });
   return js;
 }
+// Observar DESPUÉS del método nativo que entrega el cambio de controles.
+ // No envuelve, espera, repite ni cambia el mensaje. Si el patrón cambia,
+ // la capa conserva el antiguo observador DOM y los controles nativos.
+function engancharRespuesta(js,N,ab={}){
+  N.respuestaEnganchada=false;
+  // En A/B original se conserva el hook pasivo para medir ambas variantes.
+  const re=/([\w$]+\(\)\{let a=0;this\.[\w$]+\.has\("Up"\)[^{}]*a!=this\.([\w$]+)\)\{this\.\2=a;let b=new [\w$]+;b\.input=(?:a|window\.__RC\?window\.__RC\.entrada\(a,this\):a);this\.[\w$]+\(b\))(\}\})/;
+  const nuevo=unaVez(js,re,"$1;window.__RC&&window.__RC.entradaEntregada&&window.__RC.entradaEntregada();$3");
+  if(!nuevo)return js;
+  N.respuestaEnganchada=true;return nuevo;
+}
 // Las camisetas: dónde el dibujo del jugador pregunta cuál le toca, y cómo se llaman el ángulo, la letra y los colores
 function cambiarCamisetas(js, N) {
   const campos = js.match(/\(a,b\)\{if\(a\.([\w$]+)!=b\.\1\|\|a\.([\w$]+)!=b\.\2\)return!1;a=a\.([\w$]+);b=b\.\3;/);
@@ -117,6 +128,7 @@ const PARCHES = [
       }
     }
     js = espejar(js, N, ab) || js;
+    js = engancharRespuesta(js,N,ab);
     js = escucharPatadas(js, N) || js;
     js = cambiarCamisetas(js, N) || js;
     const vr = js.match(/this\.([\w$]+)=new [\w$]+\([\w$]+\.get\("red-score"\)/), va = js.match(/this\.([\w$]+)=new [\w$]+\([\w$]+\.get\("blue-score"\)/), vt = js.match(/this\.[\w$]+\.[\w$]+\([\w$]+\.([\w$]+)\|0\),this\.[\w$]+\.set\(/);
@@ -188,4 +200,4 @@ function instalar(sesion, { activo = () => true, activos = () => true, avisar = 
   });
 }
 
-module.exports = { aplicar, instalar, PARCHES, ES_JUEGO,audioLocal,respuestaAudio };
+module.exports = { aplicar, instalar, PARCHES, ES_JUEGO,audioLocal,respuestaAudio,engancharRespuesta };

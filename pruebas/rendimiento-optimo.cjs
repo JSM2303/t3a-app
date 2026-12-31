@@ -4,4 +4,7 @@ const a={...base,modo:"d3d11"},b={...base,modo:"d3d11on12",fps:900,p95:2.5,max:5
 assert.equal(recomendarRendimiento([a,b,c,d]),b);
 assert.equal(recomendarRendimiento([{...b,teclas:5},{...a,segundos:10}]),null);
 assert.equal(recomendarRendimiento([a,{...b,p95:NaN}]),a);
+const rapido={...a,totalNativaN:30,totalNativaP95:3};
+const masFPS={...b,totalNativaN:30,totalNativaP95:7};
+assert.equal(recomendarRendimiento([rapido,masFPS]),rapido);
 console.log("OK: prioriza poca espera de entrada y luego FPS; descarta picos y muestras insuficientes.");

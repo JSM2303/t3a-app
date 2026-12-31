@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const cap=fs.readFileSync(require.resolve('../capa_sala'),'utf8');
 const fuente=cap.slice(cap.indexOf('  let fpsReal=0,fpsDesde=0,fpsCuadros=0,'),cap.indexOf('  const infoCanvas='));
 let time=10,visible=true,estadoHz=144,peer={};
-const ctx={aj:{fps:480},protectorRed:require("../capa_sala").crearProtectorRed({now:()=>time}),performance:{now:()=>time},document:{hasFocus:()=>true,documentElement:{dataset:{}},querySelector:()=>({textContent:'2 ms'})},window:{},vistaDisponible:()=>visible,
+const ctx={N:{respuestaEnganchada:false},AB:{},aj:{fps:480},protectorRed:require("../capa_sala").crearProtectorRed({now:()=>time}),performance:{now:()=>time},document:{hasFocus:()=>true,documentElement:{dataset:{}},querySelector:()=>({textContent:'2 ms'})},window:{},vistaDisponible:()=>visible,
   peerUnico:()=>peer,estadoTeclado:()=>({n:0}),estadoPlan:()=>({hz:estadoHz}),plan:{reiniciarEntrada(){}},fluido:{actualizar(){},estado:()=>({hz:estadoHz}),estadoEntrada:()=>({n:0})},guardia:{estado:()=>({activo:true,demora:1})},red:async()=>null,dibujoP95:null,diagnosticoHasta:0,
   canvas:{canvas:{isConnected:true}}};
 vm.createContext(ctx);vm.runInContext(fuente,ctx);

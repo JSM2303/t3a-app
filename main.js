@@ -83,6 +83,7 @@ const ab=Object.freeze({
   guardiaOff:process.env.T3A_AB_GUARDIA==="off",
   arcosOff:process.env.T3A_AB_ARCOS==="off",
   dibujoOriginal:process.env.T3A_AB_DIBUJO==="original",
+  respuestaOriginal:process.env.T3A_AB_RESPUESTA==="original",
   gpuAuto:process.env.T3A_AB_GPU==="auto"
 });
 const arranqueVideo = video.alArrancar({ ...ajustes, grafica: ab.gpuAuto?"auto":(ajustes.grafica || "auto"), placaPotente:!ab.gpuAuto&&ajustes.placaPotente }, MARCA_VIDEO);
