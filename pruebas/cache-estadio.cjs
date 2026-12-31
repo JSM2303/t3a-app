@@ -97,3 +97,20 @@ idle[0]();idle[1]();assert.equal(re.estado().estilo,previoEstilo);
 idle[2]();assert.equal(re.estado().estilo,"monumental");
 delete global.requestIdleCallback;
 console.log("OK: A-B-A no instala una arena antigua ni cancela el trabajo vigente.");
+
+// One-axis crop in a moving close camera. Compare the actual destination
+// area of the same arena image; retain original scale and pixel phase.
+const opcionesFPS={arenaT3A:true,arenaEstilo:"monumental",cacheEstadio:false,movimientoTribuna:false,lucesTribuna:false,bengalasTribuna:false,humoTribuna:false,chispasTribuna:false,recibimientoTribuna:false,publicidadTribuna:false};
+re.ajustar({...opcionesFPS,dibujoOptimizado:false});
+scale=5;tx=2300;ty=540;c.canvas.width=1920;c.canvas.height=1080;now+=10000;
+draw();const normal=c.images.filter(a=>a.length===9).at(-1);assert(normal);
+const cuenta=re.cacheEstado();
+re.ajustar({...opcionesFPS,dibujoOptimizado:true});now++;draw();
+const rec=re.cacheEstado();assert(rec.inversionesEvitadas>cuenta.inversionesEvitadas);assert(rec.recortesDirectos>cuenta.recortesDirectos);
+assert(rec.pixelesDirectosEvitados>cuenta.pixelesDirectosEvitados);
+const cortada=c.images.filter(a=>a.length===9&&a[0]===normal[0]).at(-1);
+assert(cortada);assert(cortada[7]*cortada[8]<normal[7]*normal[8]);
+assert(Math.abs(cortada[3]/cortada[7]-normal[3]/normal[7])<1e-9);
+assert(Math.abs(cortada[4]/cortada[8]-normal[4]/normal[8])<1e-9);
+scale=-5;tx=-380;now++;draw();assert(re.cacheEstado().inversionesEvitadas>rec.inversionesEvitadas);
+console.log("OK: recorte de área transparente en cámara cercana, misma escala del bitmap y cámara espejada.");

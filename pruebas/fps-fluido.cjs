@@ -125,3 +125,16 @@ assert(rb.nativos-ra.nativos>=140);assert(rb.extras-ra.extras<ra.extras*.75);
 factorRed=1;run(3000);const rc=conRed.estado();assert(rc.extras-rb.extras>rb.extras-ra.extras);
 done=true;run(3100);assert.equal(tasks.size,0);
 console.log("OK: protección de red reduce sólo extras y recupera objetivo.");
+
+// A/B: native batches retain cancellation and newly registered callbacks
+// are never executed inline, including the single-callback optimization.
+for(const optimizado of [false,true]){
+  clock=0;tasks.clear();let orden=[],tercero;
+  const a=crearPlanificadorFluido(env,()=>false,()=>true,()=>false,()=>0,()=>1,optimizado);
+  a.pedir(()=>{orden.push("uno");a.cancelar(tercero);a.pedir(()=>orden.push("nuevo"));});
+  tercero=a.pedir(()=>orden.push("cancelado"));
+  run(refresh+.01);assert.deepEqual(orden,["uno"]);
+  run(2*refresh+.01);assert.deepEqual(orden,["uno","nuevo"]);
+  assert.equal(a.estado().pendientes,0);
+}
+console.log("OK: A/B del camino de callback único, cancelación y snapshot nativo.");

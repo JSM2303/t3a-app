@@ -199,3 +199,19 @@ console.log("OK: invalidación selectiva de material, laterales intactos.");
   assert(tp.cacheEstado().lateralesCercanosOmitidos>base.lateralesCercanosOmitidos);
   console.log("OK: cemento directo, laterales reutilizados al seguir la cámara y omisión fuera de vista.");
 }
+
+// Competitivo FPS: moving close camera doesn't rebuild screen-material keys.
+fail=false;tp.ajustar({pisoFutsal:"cemento",cacheCancha:true,camaraCercanaRapida:true,materialCercanoOrigen:true,dibujoOptimizado:true});
+c.canvas.width=1920;c.canvas.height=1080;c.setTransform(3,0,0,3,960,540);
+const nuevos=drawPista(), primeros=tp.cacheEstado();
+assert(nuevos.every(p=>p.repetition==="repeat"&&p.tile.mosaico));
+for(let i=0;i<100;i++){now++;c.setTransform(3,0,0,3,960+i*.33,540+i*.15);assert.deepEqual(drawPista(),nuevos);}
+const ultimos=tp.cacheEstado();
+assert.equal(ultimos.materialCercaSinClave-primeros.materialCercaSinClave,100);
+assert.equal(ultimos.materialBuild,primeros.materialBuild);
+assert.equal(ultimos.origenConsultas,primeros.origenConsultas);
+assert.equal(ultimos.origenHits-primeros.origenHits,200);
+tp.ajustar({pisoFutsal:"cemento",cacheCancha:true,camaraCercanaRapida:true,materialCercanoOrigen:true,dibujoOptimizado:false});
+const normales=drawPista();assert(normales.every(p=>p.repetition==="repeat"&&!p.tile.mosaico));
+assert.equal(tp.cacheEstado().materialCercaSinClave,ultimos.materialCercaSinClave);
+console.log("OK: 100 traslaciones cercanas, dos patrones inmutables reutilizados, ruta A/B original disponible.");

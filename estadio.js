@@ -814,7 +814,15 @@ function estadioSala(N, BASE) {
   function limitesArena(c,tr){
     const w=c.canvas.width,h=c.canvas.height;
     if(vistaArena&&vistaArena.w===w&&vistaArena.h===h&&vistaArena.a===tr.a&&vistaArena.b===tr.b&&vistaArena.c===tr.c&&vistaArena.d===tr.d&&vistaArena.e===tr.e&&vistaArena.f===tr.f){fondoStats.vistasReutilizadas++;return vistaArena;}
-    const inv=tr.inverse(),a=inv.transformPoint({x:0,y:0}),b=inv.transformPoint({x:w,y:h});
+    // Cámara normal/espejada: invertir sólo las dos escalas. Evita crear
+    // DOMMatrix y DOMPoint nuevos en cada frame cuando la cámara sigue al jugador.
+    let a,b;
+    if(aj.dibujoOptimizado===true&&tr.b===0&&tr.c===0&&Number.isFinite(tr.a+tr.d+tr.e+tr.f)&&tr.a!==0&&tr.d!==0){
+      const x0=-tr.e/tr.a,x1=(w-tr.e)/tr.a,y0=-tr.f/tr.d,y1=(h-tr.f)/tr.d;
+      fondoStats.vistasCalculadas++;fondoStats.inversionesEvitadas++;
+      return vistaArena={w,h,a:tr.a,b:tr.b,c:tr.c,d:tr.d,e:tr.e,f:tr.f,vx0:Math.min(x0,x1),vx1:Math.max(x0,x1),vy0:Math.min(y0,y1),vy1:Math.max(y0,y1)};
+    }
+    const inv=tr.inverse();a=inv.transformPoint({x:0,y:0});b=inv.transformPoint({x:w,y:h});
     fondoStats.vistasCalculadas++;
     return vistaArena={w,h,a:tr.a,b:tr.b,c:tr.c,d:tr.d,e:tr.e,f:tr.f,vx0:Math.min(a.x,b.x),vx1:Math.max(a.x,b.x),vy0:Math.min(a.y,b.y),vy1:Math.max(a.y,b.y)};
   }
@@ -848,7 +856,7 @@ function estadioSala(N, BASE) {
   // Sólo la decoración de T3A. No se incluye la cancha, sus discos, el HUD ni la entrada.
   // La caché es una textura del mismo tamaño que la salida; jamás se estira una cámara antigua.
   let fondo=null, vistaFondo=null, fondoNo=false, franjasNo=false;
-  const fondoStats={aciertos:0,composiciones:0,directos:0,activo:false,fallos:0,pixelesEvitados:0,vistasReutilizadas:0,vistasCalculadas:0,franjasReutilizadas:0,franjasCalculadas:0,franjasCompactas:false,pixelesCache:0,pixelesCacheCompleta:0,fallosFranjas:0,composicionesEvitadas:0,recortesComposicion:0};
+  const fondoStats={aciertos:0,composiciones:0,directos:0,activo:false,fallos:0,pixelesEvitados:0,vistasReutilizadas:0,vistasCalculadas:0,franjasReutilizadas:0,franjasCalculadas:0,franjasCompactas:false,pixelesCache:0,pixelesCacheCompleta:0,fallosFranjas:0,composicionesEvitadas:0,recortesComposicion:0,inversionesEvitadas:0,recortesDirectos:0,pixelesDirectosEvitados:0};
   function soltarFondo(){
     try{fondo?.imagen?.close();}catch{}
     for(const b of fondo?.bandas||[])try{b.imagen?.close();}catch{}
@@ -990,8 +998,24 @@ function estadioSala(N, BASE) {
     const x0=Math.max(-A,vx0),x1=Math.min(A,vx1),y0=Math.max(-B,vy0),y1=Math.min(B,vy1);
     const l=anim.imagen;
     if(x1>x0&&y1>y0){
-      c.drawImage(l,(x0+A)*l.width/(2*A),(y0+B)*l.height/(2*B),(x1-x0)*l.width/(2*A),(y1-y0)*l.height/(2*B),x0,y0,x1-x0,y1-y0);
-      dibujarLuces(c,arena,anim,t,festeja,x0,x1,y0,y1);
+      let lx=x0,rx=x1,ty=y0,by=y1;
+      // El centro de la textura de tribunas es transparente. Sólo recortar
+      // por un eje, con margen de dos módulos y sin mover la fase del bitmap.
+      // En esquinas, panorámica o transformaciones no axiales: ruta original.
+      if(aj.dibujoOptimizado===true&&transform.b===0&&transform.c===0){
+        const X=m.X-2*u,Y=m.Y-2*u;
+        if(X>0&&Y>0){
+          if(y0>=-Y&&y1<=Y){if(x0>=-X)lx=Math.max(x0,X);else if(x1<=X)rx=Math.min(x1,-X);}
+          else if(x0>=-X&&x1<=X){if(y0>=-Y)ty=Math.max(y0,Y);else if(y1<=Y)by=Math.min(y1,-Y);}
+          const original=(x1-x0)*(y1-y0),visible=Math.max(0,rx-lx)*Math.max(0,by-ty);
+          if(visible<original*.65){fondoStats.recortesDirectos++;fondoStats.pixelesDirectosEvitados+=Math.round((original-visible)*Math.abs(transform.a*transform.d));}
+          else{lx=x0;rx=x1;ty=y0;by=y1;}
+        }
+      }
+      if(rx>lx&&by>ty){
+        c.drawImage(l,(lx+A)*l.width/(2*A),(ty+B)*l.height/(2*B),(rx-lx)*l.width/(2*A),(by-ty)*l.height/(2*B),lx,ty,rx-lx,by-ty);
+        dibujarLuces(c,arena,anim,t,festeja,lx,rx,ty,by);
+      }
     }
     // Lemas de T3A en vallas independientes, legibles aun con el mapa espejado.
     if(!aj.publicidadTribuna)return;
@@ -1039,7 +1063,7 @@ function estadioSala(N, BASE) {
     ajustar(n) {
       const v = { ...BASE, ...(n || {}) };
       const anterior=aj;
-      aj = { arenaT3A: v.arenaT3A !== false, ciudadT3A:v.ciudadT3A!==false, arenaEstilo:["arena","concreto","clasico","monumental"].includes(v.arenaEstilo)?v.arenaEstilo:"concreto", cacheCompacta:v.cacheCompacta===true, cacheEstadio:v.cacheEstadio!==false, franjasCercanas:v.franjasCercanas===true, calidadArena:["alta","media","baja"].includes(v.calidadArena)?v.calidadArena:"alta", bengalasTribuna: v.bengalasTribuna !== false, lucesTribuna:v.lucesTribuna!==false,humoTribuna:v.humoTribuna!==false,chispasTribuna:v.chispasTribuna!==false,festejosTribuna:v.festejosTribuna!==false,recibimientoTribuna:v.recibimientoTribuna!==false,intensidadTribuna:["suave","equilibrada","intensa"].includes(v.intensidadTribuna)?v.intensidadTribuna:"equilibrada",colorBengalas:["calida","roja","blanca"].includes(v.colorBengalas)?v.colorBengalas:"calida", movimientoTribuna:v.movimientoTribuna!==false,fuegosBienvenida:v.fuegosBienvenida!==false,pirotecnia:v.pirotecnia!==false, estadio: ["no", "carteles", "todo"].includes(v.estadio) ? v.estadio : "no", estTexto: String(v.estTexto || "").slice(0, 40), sonPalo: v.sonPalo === true, sonGol: v.sonGol === true,
+      aj = { arenaT3A: v.arenaT3A !== false, ciudadT3A:v.ciudadT3A!==false, arenaEstilo:["arena","concreto","clasico","monumental"].includes(v.arenaEstilo)?v.arenaEstilo:"concreto", cacheCompacta:v.cacheCompacta===true, cacheEstadio:v.cacheEstadio!==false, dibujoOptimizado:v.dibujoOptimizado===true, franjasCercanas:v.franjasCercanas===true, calidadArena:["alta","media","baja"].includes(v.calidadArena)?v.calidadArena:"alta", bengalasTribuna: v.bengalasTribuna !== false, lucesTribuna:v.lucesTribuna!==false,humoTribuna:v.humoTribuna!==false,chispasTribuna:v.chispasTribuna!==false,festejosTribuna:v.festejosTribuna!==false,recibimientoTribuna:v.recibimientoTribuna!==false,intensidadTribuna:["suave","equilibrada","intensa"].includes(v.intensidadTribuna)?v.intensidadTribuna:"equilibrada",colorBengalas:["calida","roja","blanca"].includes(v.colorBengalas)?v.colorBengalas:"calida", movimientoTribuna:v.movimientoTribuna!==false,fuegosBienvenida:v.fuegosBienvenida!==false,pirotecnia:v.pirotecnia!==false, estadio: ["no", "carteles", "todo"].includes(v.estadio) ? v.estadio : "no", estTexto: String(v.estTexto || "").slice(0, 40), sonPalo: v.sonPalo === true, sonGol: v.sonGol === true,
              sonSilbato: v.sonSilbato === true, sonTiros: v.sonTiros === true, sonVol: Number.isFinite(+v.sonVol) ? Math.min(1, Math.max(0, +v.sonVol)) : 0.5 };
       const color=(k)=>/^#[0-9a-f]{6}$/i.test(v[k])?v[k]:BASE[k];
       personal={estacionamientosTribuna:v.estacionamientosTribuna!==false,arbolesTribuna:v.arbolesTribuna!==false,arenaPersonalizada:v.arenaPersonalizada===true,arenaHormigon:color("arenaHormigon"),arenaAcento:color("arenaAcento"),hinchaLocal:color("hinchaLocal"),hinchaVisitante:color("hinchaVisitante"),hinchaNeutro:color("hinchaNeutro"),distribucionTribuna:["dividida","local","mixta"].includes(v.distribucionTribuna)?v.distribucionTribuna:"dividida",ocupacionTribuna:Number.isFinite(+v.ocupacionTribuna)?Math.max(0,Math.min(1,+v.ocupacionTribuna)):1,banderasTribuna:v.banderasTribuna!==false,banderaEstilo:["horizontal","vertical","diagonal"].includes(v.banderaEstilo)?v.banderaEstilo:"horizontal",banderaTexto:String(v.banderaTexto??"T3A").slice(0,14),papelTribuna:v.papelTribuna!==false};
@@ -1049,7 +1073,7 @@ function estadioSala(N, BASE) {
       Object.assign(aj,personal,{publicidadTribuna:v.publicidadTribuna!==false,publicidadColor:color("publicidadColor"),estadioNombre:String(v.estadioNombre||"T3A").slice(0,18),velocidadTribuna:Number.isFinite(+v.velocidadTribuna)?Math.max(.5,Math.min(1.5,+v.velocidadTribuna)):1});
       // Los cambios de sonido y ajustes externos no invalidan el fondo ni los efectos.
       const visual=Object.keys(aj).some(k=>!k.startsWith("son")&&!Object.is(aj[k],anterior[k]));
-      if(visual||fondoNo||franjasNo||fallas>=3){soltarFondo();fondoNo=false;franjasNo=false;cacheEfectos=null;}
+      if(visual||fondoNo||franjasNo||fallas>=3){vistaArena=null;soltarFondo();fondoNo=false;franjasNo=false;cacheEfectos=null;}
       if(!visual){Object.assign(anterior,aj);aj=anterior;}
       if(!aj.arenaT3A){cancelarArena();ultimoAmbiente={luces:0,bengalas:0,humo:0,chispas:0,total:0};}
       fallas = 0;

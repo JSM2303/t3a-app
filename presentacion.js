@@ -562,9 +562,9 @@ function presentacionSala(N,reconocerVictoria) {
     if(p)patronesPasto.set(c,{clave,p});return p;
   }
   // Baldosas de cemento y parquet T3A: materiales generados localmente, sin imágenes externas.
-  const patronesPista=new WeakMap();
+  const patronesPista=new WeakMap(), mosaicosPista=new WeakMap();
   function texturaPista(c,estado,modo,exterior,actual){
-    const res=calidadTextura(),tipo=modo+":"+exterior+":"+res,[rx,ry]=escalas(c,estado,actual),clave=tipo+":"+rx+":"+ry;
+    const res=calidadTextura(),tipo=modo+":"+exterior+":"+res,[rx,ry]=escalas(c,estado,actual),inmutable=aj.dibujoOptimizado===true&&estado.pistaCerca===true,clave=tipo+":"+rx+":"+ry+(inmutable?":bitmap":"");
     let cache=patronesPista.get(c);if(!cache){cache=new Map();patronesPista.set(c,cache);}
     if(cache.has(clave))return cache.get(clave);
     let tile=texturasPista.get(tipo);
@@ -582,7 +582,14 @@ function presentacionSala(N,reconocerVictoria) {
       }
       g.putImageData(pix,0,0);tile=reducirTextura(tile,res);if(texturasPista.size>=(aj.cacheCompacta?4:12))texturasPista.clear();texturasPista.set(tipo,tile);
     }
-    const p=c.createPattern(tile,"repeat");
+    let p=null;
+    if(inmutable){
+      let im=mosaicosPista.get(tile);
+      if(!im){im=mosaicoInmutable(tile);mosaicosPista.set(tile,im);}
+      if(im!==tile){try{p=c.createPattern(im,"repeat");if(!p)throw Error("patrón no disponible");}
+      catch{mosaicosPista.set(tile,tile);cacheCerca.mosaicosFallos++;}}
+    }
+    if(!p)p=c.createPattern(tile,"repeat");
     if(p?.setTransform&&typeof DOMMatrix!=="undefined")p.setTransform(new DOMMatrix().scale(.78*256/tile.width/rx,.78*256/tile.height/ry));
     if(p){if(cache.size>=(aj.cacheCompacta?4:8))cache.clear();cache.set(clave,p);}return p;
   }
@@ -592,7 +599,7 @@ function presentacionSala(N,reconocerVictoria) {
   const materialesVista=new Map(), esperasMaterial=new Map();
   let materialNo=false, mapaMaterial=null, contextoMaterial=null, claveCamaraMaterial=null;
   const cacheCerca={materialHits:0,materialBuild:0,materialDirect:0,materialFallos:0,
-    origenHits:0,origenConsultas:0,origenCercano:0,pistaCercanaDirecta:0,lateralesCercanosHits:0,lateralesCercanosOmitidos:0,mosaicosInmutables:0,mosaicosFallos:0,lateralesHits:0,lateralesBuild:0,lateralesDirect:0,lateralesFallos:0,arcosUnidosHits:0,arcosUnidosBuild:0};
+    origenHits:0,origenConsultas:0,origenCercano:0,pistaCercanaDirecta:0,lateralesCercanosHits:0,lateralesCercanosOmitidos:0,mosaicosInmutables:0,mosaicosFallos:0,lateralesHits:0,lateralesBuild:0,lateralesDirect:0,lateralesFallos:0,arcosUnidosHits:0,arcosUnidosBuild:0,materialCercaSinClave:0};
   function liberarMaterial(){
     for(const m of materialesVista.values())try{m.imagen?.close();}catch{}
     materialesVista.clear();esperasMaterial.clear();mapaMaterial=null;contextoMaterial=null;claveCamaraMaterial=null;
@@ -703,6 +710,16 @@ function presentacionSala(N,reconocerVictoria) {
       fondosPasto.set(c,estado);
     }catch{return fn.call(dib,est);}
     try{estado.info=datosPasto(est);estado.matriz=c.getTransform();}catch{return fn.call(dib,est);}
+    // En planos cercanos el patrón vive en coordenadas del mapa: mover la
+    // cámara NO cambia su escala. No crear claves de pantalla ni invalidar
+    // cachés vacías cada vez que la ficha arrastra la cámara.
+    if(aj.dibujoOptimizado===true&&aj.materialCercanoOrigen===true&&aj.camaraCercanaRapida===true&&
+       cobertura(c,estado.matriz,estado.info.ancho,estado.info.alto)>=.60){
+      if(materialesVista.size||esperasMaterial.size||claveCamaraMaterial!==null)liberarMaterial();
+      estado.vista=null;estado.rutaOrigenCerca=estado.pistaCerca=true;
+      estado.activo=true;estado.rellenosPista=0;cacheCerca.materialCercaSinClave++;
+      try{return fn.call(dib,est);}finally{estado.activo=false;}
+    }
     if(!mismaVista(estado.vista,c,estado.matriz)||estado.infoCerca!==estado.info||estado.revCerca!==revisionMaterial){
       estado.vista=guardarVista(c,estado.matriz);estado.infoCerca=estado.info;estado.revCerca=revisionMaterial;
       const cerca=cobertura(c,estado.matriz,estado.info.ancho,estado.info.alto)>=.60;
@@ -930,7 +947,9 @@ function presentacionSala(N,reconocerVictoria) {
     try{c.drawImage(textura,x-r,y-r,r*2,r*2);}finally{if(intensidad!==1)c.globalAlpha=alfa;}
   }
   function arriba(c,s,dibujador) {
-    fijarMatrizVista(c.getTransform());ultimoDibujo={ c, s, dibujador, transform:matrizVista, t:performance.now() };
+    fijarMatrizVista(c.getTransform());
+    if(aj.dibujoOptimizado===true&&ultimoDibujo){ultimoDibujo.c=c;ultimoDibujo.s=s;ultimoDibujo.dibujador=dibujador;ultimoDibujo.transform=matrizVista;ultimoDibujo.t=performance.now();}
+    else ultimoDibujo={ c, s, dibujador, transform:matrizVista, t:performance.now() };
     if(desactivada)return;
     if(aj.relieveFichas)try{
       const juego=s[N.juego], pelota=juego?.[N.fisica]?.[N.discos]?.[0];
@@ -1157,7 +1176,7 @@ function presentacionSala(N,reconocerVictoria) {
   function marcarPrincipal(c) { principal=c.canvas; }
   window.__TP={ ajustar(v){if(v?.medirDibujo===true&&aj.medirDibujo!==true)limpiarPerfil();if(!!v?.pisadas!==!!aj.pisadas||!!v?.sueloRasgado!==!!aj.sueloRasgado)reiniciarPisadas();if(!!v?.cacheCompacta!==!!aj.cacheCompacta||calidadTextura()!==(v?.calidadCancha==="baja"?.5:v?.calidadCancha==="media"?.75:1)){mosaicosPasto.clear();texturasPista.clear();}// Invalidar sólo la capa que depende del ajuste. Reintentar si falló.
     const cambio=claves=>claves.some(k=>!Object.is(aj[k],v?.[k]));
-    if(desactivada||materialNo||cambio(["pastoRealista","pastoEstilo","pastoFranjas","pisoFutsal","calidadCancha","cacheCompacta","cacheCancha","materialCercanoOrigen","camaraCercanaRapida"])){
+    if(desactivada||materialNo||cambio(["pastoRealista","pastoEstilo","pastoFranjas","pisoFutsal","calidadCancha","cacheCompacta","cacheCancha","materialCercanoOrigen","camaraCercanaRapida","dibujoOptimizado"])){
       liberarMaterial();materialNo=false;revisionMaterial++;
     }
     if(desactivada||lateralesNo||cambio(["cacheCancha","cacheCompacta","cacheArcosCercanos","redT3A","genteT3A","calidadCancha","sombraFichas","camaraCercanaRapida"])){
