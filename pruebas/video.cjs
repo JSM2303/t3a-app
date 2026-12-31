@@ -1,11 +1,12 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {crearPrioridad,limpiarCaches}=require('../video'),perfil=require('../ajustes_perfil');
 const llamados=[],prioridades=new Map([[42,0],[44,0],[45,5]]);
-const mock={constants:{priority:{PRIORITY_ABOVE_NORMAL:-7,PRIORITY_NORMAL:0}},getPriority:p=>prioridades.get(p),setPriority:(p,v)=>{llamados.push([p,v]);prioridades.set(p,v);}};
+const mock={constants:{priority:{PRIORITY_HIGH:-14,PRIORITY_ABOVE_NORMAL:-7,PRIORITY_NORMAL:0}},getPriority:p=>prioridades.get(p),setPriority:(p,v)=>{llamados.push([p,v]);prioridades.set(p,v);}};
 let hijos=[{pid:44,type:'Tab'},{pid:45,type:'GPU'},{pid:77,type:'Utility'}];
 const pc=crearPrioridad(mock,()=>hijos,42);
 assert.equal(pc.aplicar('superior'),3);assert.deepEqual(llamados,[[42,-7],[44,-7],[45,-7]]);
 pc.aplicar('superior');assert.equal(llamados.length,3);
+pc.aplicar('alta');assert.equal(prioridades.get(42),-14);assert.equal(prioridades.get(45),-14);pc.aplicar('superior');assert.equal(prioridades.get(42),-7);
 assert.equal(pc.aplicar('normal'),0);assert.equal(prioridades.get(45),5);assert(!prioridades.has(77));
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'t3a-video-test-'));
 try{
@@ -26,6 +27,7 @@ const conf={placaPotente:false,grafica:"auto"};assert(prepararGpu(conf));assert(
 const marca=path.join(os.tmpdir(),"t3a-gpu-"+process.pid);
 try{
  conf.placaPotente=true;assert.deepEqual(alArrancar(conf,marca).interruptores,[["force_high_performance_gpu"]]);
+ for(const backend of ["d3d11","d3d11on12","vulkan","gl"]){conf.grafica=backend;assert.deepEqual(alArrancar(conf,marca).interruptores,[["use-gl","angle"],["use-angle",backend],["force_high_performance_gpu"]]);assert.deepEqual(perfil.limpiarApp({grafica:backend,prioridadVideo:"alta"}),{grafica:backend,prioridadVideo:"alta"});}conf.grafica="auto";
  probar(marca);assert(alArrancar(conf,marca,()=>false).volvio);assert(!fs.existsSync(marca));anduvo(marca);
 }finally{fs.rmSync(marca,{force:true});}
 const info={gpuDevice:[{vendorId:32902,active:true},{vendorId:4318,active:false}],auxAttributes:{glRenderer:"ANGLE (Intel UHD)"}};

@@ -41,8 +41,8 @@ function evaluarConexion(d){
   if(!p||p.n<4)return {estado:"Midiendo / sin datos",consejo:"Entra a una sala y espera al menos cuatro muestras de ping. El diagnóstico no cambia tu configuración."};
   const inestable=(finito(variacion)&&variacion>=12)||p.max-p.min>=35;
   const alta=p.promedio>=100;
-  const espera=local?.activo&&local.demora>=12;
-  if(inestable)return {estado:"Ping variable",consejo:"Prueba cable Ethernet o una sala más cercana. No subas la extrapolación para compensar pérdidas; compara primero la estabilidad."};
+  const espera=(local?.activo&&local.demora>=12)||(d.entrada?.n>=5&&d.entrada.p95>=12);
+  if(inestable)return {estado:"Ping variable",consejo:"Prueba cable Ethernet y compara Automática, Sólo IPv4 y Red principal en la misma sala, saliendo y volviendo a entrar. No subas la extrapolación para compensar inestabilidad."};
   if(espera)return {estado:"Espera local elevada",consejo:"Prueba modo competitivo o un límite de FPS estable. La extrapolación no arregla los tirones del equipo."};
   if(alta)return {estado:"Ping alto",consejo:"Busca un host más cercano. Si el ping se mantiene estable, compara tu extrapolación actual y cambios de 5–10 ms en entrenamiento o una sala de prueba."};
   return {estado:"Ping estable en la muestra",consejo:"Conserva tu extrapolación si se siente bien. Si quieres ajustarla, compara cambios pequeños de 5–10 ms; vuelve atrás si aparecen saltos."};
@@ -65,7 +65,7 @@ function crearMonitor(app,detectarGpu){
   };
 }
 function presentar(d,s){
-  const val=(v,u="")=>finito(v)?v+u:"N/D",f=d?.fps,p=d?.ping,r=d?.red,local=d?.local,entrada=d?.entrada;
+  const val=(v,u="")=>finito(v)?v+u:"N/D",f=d?.fps,p=d?.ping,r=d?.red,local=d?.local,entrada=d?.entrada,respuesta=d?.respuestaDibujo;
   const e=evaluarConexion(d);
   const gpuTexto=s.gpuCuando?val(s.gpu,"%")+" · "+Math.max(0,Math.round((Date.now()-s.gpuCuando)/1000))+" s atrás":"Medir manualmente";
   const perfil=d?.perfilCapas,filasPerfil=[];
@@ -79,19 +79,33 @@ function presentar(d,s){
   return {rendimiento:[
     ["FPS dibujados (partido)",val(f?.actual)],["Estado de la muestra",d?.muestraPartido?.activa?"En directo":d?.muestraPartido?.edad!=null?"Última partida · "+val(d.muestraPartido.edad," s atrás"):"Sin muestra"],["FPS mín. / prom. / máx.",f?[f.min,f.promedio,f.max].join(" / "):"N/D"],
     ["Muestras de FPS",val(f?.n," s aprox.")],["Caché panorámica",d?.cacheEstadio?(d.cacheEstadio.activo?"Activa":"Ruta directa")+" · "+val(d.cacheEstadio.aciertos)+" reutilizados / "+val(d.cacheEstadio.composiciones)+" composiciones / "+val(d.cacheEstadio.directos)+" directos / "+val(d.cacheEstadio.fallos)+" fallos":"N/D"],["Área transparente omitida (estadio)",val(d?.cacheEstadio?.pixelesEvitados,"%")],["Superficie caché estadio",d?.cacheEstadio?.pixelesCacheCompleta?Math.round(d.cacheEstadio.pixelesCache/d.cacheEstadio.pixelesCacheCompleta*100)+"% de pantalla · "+(d.cacheEstadio.franjasCompactas?"Franjas compactas":"Textura completa"):"N/D"],["Fallos de franjas",val(d?.cacheEstadio?.fallosFranjas)],["Césped cercano · patrón original",val(d?.cacheCancha?.origenCercano)],["Geometría de estadio",d?.cacheEstadio?val(d.cacheEstadio.vistasReutilizadas)+" reutilizadas / "+val(d.cacheEstadio.vistasCalculadas)+" calculadas":"N/D"],["Franjas de estadio",d?.cacheEstadio?val(d.cacheEstadio.franjasReutilizadas)+" reutilizadas / "+val(d.cacheEstadio.franjasCalculadas)+" calculadas":"N/D"],["Cadencia rAF de partida / reducción",d?.planificador?val(d.planificador.hz," Hz")+" / "+Math.round(100*d.planificador.factor)+"% extras":"N/D"],["Saltos rAF / reducciones",d?.planificador?val(d.planificador.saltos)+" / "+val(d.planificador.limites):"N/D"],["Raw Input · señales / reservas",d?.planificador?val(d.planificador.pulsos)+" / "+val(d.planificador.reservas):"N/D"],["Dibujo CPU · prom. / máx.",d?.dibujo||"N/D"],["Dibujo CPU · P95",d?.tiempoP95||"N/D"],["Perfil por capas",perfil?.activo&&d?.muestraPartido?.activa!==false?"Activo (1 de 32 dibujos)":perfil?.edad!=null?"Detenido; últimas muestras":"Activa Tiempos de dibujo en Video"],["Última muestra del perfil",val(perfil?.edad," s atrás")],...filasPerfil,["Caché de cancha (materiales)",d?.cacheCancha?(d.cacheCancha.materialActivo?"Activa":"Directa")+" · "+val(d.cacheCancha.materialCapas)+" capas · "+val(d.cacheCancha.materialHits)+" reutilizados / "+val(d.cacheCancha.materialBuild)+" construcciones / "+val(d.cacheCancha.materialFallos)+" fallos":"N/D"],["Patrón de origen",d?.cacheCancha?val(d.cacheCancha.origenHits)+" reutilizados / "+val(d.cacheCancha.origenConsultas)+" consultas":"N/D"],["Caché de laterales",d?.cacheCancha?val(d.cacheCancha.lateralesActivos)+" grupos · "+val(d.cacheCancha.lateralesHits)+" reutilizados / "+val(d.cacheCancha.lateralesBuild)+" construcciones / "+val(d.cacheCancha.lateralesFallos)+" fallos":"N/D"],["Arcos cercanos unidos",d?.cacheCancha?val(d.cacheCancha.arcosUnidosActivos)+" grupos · "+val(d.cacheCancha.arcosUnidosHits)+" reutilizados / "+val(d.cacheCancha.arcosUnidosBuild)+" construcciones":"N/D"],["Espera local / pico",local?.activo?val(local.demora," ms")+" / "+val(local.pico," ms"):"N/D"],
-    ["Teclado · espera P95 / máx.",entrada?.n?val(entrada.p95," ms")+" / "+val(entrada.max," ms")+" · "+entrada.n+" eventos":"N/D"],["Intervenciones protectoras del teclado",val(entrada?.protecciones)],["Raw Input Windows",s.rawT3A?.activo&&s.rawT3A.rawOk?val(s.rawT3A.raw," eventos/s")+" · última lectura":s.rawT3A?.activo?"Esperando partida":"Desactivado"],["CPU de T3A",val(s.cpu,"%")],["RAM de T3A (suma residente)",val(s.ram," MB")],["GPU detectada",s.modelo||"Consultando / N/D"],["Motor GPU más ocupado de T3A",s.windows?gpuTexto:"N/D en este sistema"]
+    ["Teclado · espera P95 / máx.",entrada?.n?val(entrada.p95," ms")+" / "+val(entrada.max," ms")+" · "+entrada.n+" eventos":"N/D"],["Tecla → próximo dibujo P95 / máx.",respuesta?.n?val(respuesta.p95," ms")+" / "+val(respuesta.max," ms")+" · "+respuesta.n+" eventos":"N/D"],["Intervenciones protectoras del teclado",val(entrada?.protecciones)],["Raw Input Windows",s.rawT3A?.activo&&s.rawT3A.rawOk?val(s.rawT3A.raw," eventos/s")+" · última lectura":s.rawT3A?.activo?"Esperando partida":"Desactivado"],["CPU de T3A",val(s.cpu,"%")],["RAM de T3A (suma residente)",val(s.ram," MB")],["GPU detectada",s.modelo||"Consultando / N/D"],["Motor GPU más ocupado de T3A",s.windows?gpuTexto:"N/D en este sistema"]
   ],conexion:[
     ["Ping actual (juego)",val(p?.actual," ms")],["Ping mín. / prom. / máx.",p?[p.min,p.promedio,p.max].join(" / ")+" ms":"N/D"],
-    ["Variación media del ping",val(d?.variacion," ms")],["RTT WebRTC",val(r?.ms," ms")],["Ruta",r?.conexiones===1?(r.relay?"Relay":r.ipv6===true?"IPv6":r.ipv6===false?"IPv4":"WebRTC"):r?.conexiones>1?"Varias conexiones":"Sin conexión / N/D"],
+    ["Variación media del ping",val(d?.variacion," ms")],["Ping P95 / picos",finito(p?.p95)?val(p.p95," ms")+" / "+val(p.picos)+" muestras": "N/D"],["Modo de conexión de la sala",r?.modo?({auto:"Automática",ipv4:"Sólo IPv4",principal:"Red principal"}[r.modo]||"N/D"):"N/D"],["Transporte",r?.protocolo?r.protocolo.toUpperCase():"N/D"],["Familia local / remota",r?.conexiones===1?(r.localFamilia||"N/D")+" / "+(r.remotaFamilia||"N/D"):"N/D"],["RTT WebRTC",val(r?.ms," ms")],["Ruta",r?.conexiones===1?(r.relay?"Relay":r.ipv6===true?"IPv6":r.ipv6===false?"IPv4":"WebRTC"):r?.conexiones>1?"Varias conexiones":"Sin conexión / N/D"],
     ["Descartes locales de envío",val(r?.descartes)],["Pérdida de paquetes / jitter real","N/D (no expuesto por el canal de datos)"],["Estabilidad",e.estado]
   ],consejo:e.consejo,nota:"Perfil por capas: tiempo CPU de ejecución/envío, no tiempo GPU. Últimas 120 muestras por cámara, una de cada 32 dibujos con Tiempos de dibujo activado. P95 CPU: límite superior aproximado para el 95 % de los dibujos del último segundo medido (no tiempo GPU ni input lag). FPS y ping: últimas 60 muestras completas de un segundo durante el partido visible y enfocado; sin menús. Cadencia rAF: frecuencia observada de llamadas del navegador, no Hz físicos del panel. FPS dibujados, no presentados. Variación del ping ≠ jitter de paquetes; espera local ≠ input lag total. Teclado: hasta 64 eventos reales en 10 s, demora de entrega DOM, no captura Raw Input ni latencia hasta pantalla. GPU: medición manual del motor más ocupado, no global."};
 }
 function presentarPublico(d,s){
   const r=presentar(d,s);
-  const visibles=new Set(["FPS dibujados (partido)","Estado de la muestra","FPS mín. / prom. / máx.","Muestras de FPS","Espera local / pico","Raw Input Windows","CPU de T3A","RAM de T3A (suma residente)","GPU detectada","Motor GPU más ocupado de T3A"]);
+  const visibles=new Set(["FPS dibujados (partido)","Estado de la muestra","FPS mín. / prom. / máx.","Muestras de FPS","Espera local / pico","Teclado · espera P95 / máx.","Tecla → próximo dibujo P95 / máx.","Intervenciones protectoras del teclado","Raw Input · señales / reservas","Raw Input Windows","CPU de T3A","RAM de T3A (suma residente)","GPU detectada","Motor GPU más ocupado de T3A"]);
   r.rendimiento=r.rendimiento.filter(([k])=>visibles.has(k));
   r.historialFPS=(Array.isArray(d?.historialFPS)?d.historialFPS:[]).filter(x=>finito(x)&&x>0).slice(-60);
-  r.nota="FPS y ping: últimas 60 muestras completas de un segundo durante el partido visible y enfocado; sin menús. FPS dibujados, no presentados. Espera local no equivale a latencia total de entrada. Raw Input prioriza el dibujo sin sustituir los controles originales. GPU: medición manual del motor más ocupado.";
+  const p=d?.ping,red=d?.red;
+  // La referencia A/B sólo admite muestras suficientes de una conexión verificable;
+  // no se guarda IP, nombre de sala ni datos de otros jugadores.
+  r.comparacion=d?.muestraRedValida===true&&p?.n>=30&&finito(p.p95)&&finito(p.promedio)&&finito(p.picos)&&red?.conexiones===1&&["auto","ipv4","principal"].includes(red.modo)&&d?.muestraPartido?.edad<=60?
+    {modo:red.modo,promedio:p.promedio,p95:p.p95,picos:p.picos,n:p.n,variacion:finito(d.variacion)?d.variacion:null}:null;
+  r.nota="FPS y ping: últimas 60 muestras completas de un segundo durante el partido visible y enfocado; sin menús. FPS dibujados, no presentados. Espera local no equivale a latencia total de entrada. Teclado P95: espera de entrega al DOM, no pulsación a pantalla. Próximo dibujo: desde el evento DOM hasta el dibujo del cliente, no confirma movimiento ni presentación física. Picos: muestras de ping al menos 30 ms sobre su mediana. Raw Input prioriza la entrada sin sustituir los controles originales. GPU: medición manual del motor más ocupado.";
   return r;
 }
-module.exports={resumirProcesos,resumirMotores,resumirMuestras,evaluarConexion,crearMonitor,presentar,presentarPublico};
+// Sólo pruebas completadas; conserva las alternativas si el usuario prefiere otra.
+function recomendarRendimiento(muestras){
+  const validas=muestras.filter(m=>m&&m.segundos>=30&&m.teclas>=25&&[m.fps,m.fpsP10,m.p95,m.max].every(finito)&&m.fps>0&&m.fpsP10>0&&m.p95>=0&&m.max>=m.p95);
+  if(!validas.length)return null;
+  const mejorP95=Math.min(...validas.map(m=>m.p95));
+  const cercanas=validas.filter(m=>m.p95<=mejorP95+1);
+  const mejorMax=Math.min(...cercanas.map(m=>m.max));
+  return cercanas.filter(m=>m.max<=mejorMax+8).sort((a,b)=>b.fps-a.fps||b.fpsP10-a.fpsP10||a.p95-b.p95)[0];
+}
+module.exports={recomendarRendimiento,resumirProcesos,resumirMotores,resumirMuestras,evaluarConexion,crearMonitor,presentar,presentarPublico};

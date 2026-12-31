@@ -592,7 +592,7 @@ function presentacionSala(N,reconocerVictoria) {
   const materialesVista=new Map(), esperasMaterial=new Map();
   let materialNo=false, mapaMaterial=null, contextoMaterial=null, claveCamaraMaterial=null;
   const cacheCerca={materialHits:0,materialBuild:0,materialDirect:0,materialFallos:0,
-    origenHits:0,origenConsultas:0,origenCercano:0,mosaicosInmutables:0,mosaicosFallos:0,lateralesHits:0,lateralesBuild:0,lateralesDirect:0,lateralesFallos:0,arcosUnidosHits:0,arcosUnidosBuild:0};
+    origenHits:0,origenConsultas:0,origenCercano:0,pistaCercanaDirecta:0,lateralesCercanosHits:0,lateralesCercanosOmitidos:0,mosaicosInmutables:0,mosaicosFallos:0,lateralesHits:0,lateralesBuild:0,lateralesDirect:0,lateralesFallos:0,arcosUnidosHits:0,arcosUnidosBuild:0};
   function liberarMaterial(){
     for(const m of materialesVista.values())try{m.imagen?.close();}catch{}
     materialesVista.clear();esperasMaterial.clear();mapaMaterial=null;contextoMaterial=null;claveCamaraMaterial=null;
@@ -609,7 +609,7 @@ function presentacionSala(N,reconocerVictoria) {
   function guardarVista(c,t){return {w:c.canvas.width,h:c.canvas.height,q:c.imageSmoothingQuality,s:c.imageSmoothingEnabled,a:t.a,b:t.b,c:t.c,d:t.d,e:t.e,f:t.f,clave:claveVista(c,t)};}
   let revisionMaterial=0;
   function patronOrigen(c,estado,tr,slot,crear){
-    const b=estado.matriz, anterior=estado.origenes?.[slot],cerca=slot==="pasto"&&estado.rutaOrigenCerca===true;
+    const b=estado.matriz, anterior=estado.origenes?.[slot],cerca=slot==="pasto"?estado.rutaOrigenCerca===true:estado.pistaCerca===true;
     // Exact comparison only. Origin pattern depends on relative scale, not translation.
     if(anterior&&anterior.rev===revisionMaterial&&anterior.info===estado.info&&anterior.cerca===cerca&&
        anterior.a===tr.a&&anterior.b===tr.b&&anterior.c===tr.c&&anterior.d===tr.d&&
@@ -622,9 +622,9 @@ function presentacionSala(N,reconocerVictoria) {
     const w=c.canvas.width,h=c.canvas.height,base=estado.matriz;
     // A/B sólo para césped cercano: usa su patrón original sobre el mismo path.
     // No es un blit: mantiene la máscara, líneas y geometría nativas.
-    if(slot==="pasto"&&estado.rutaOrigenCerca){
+    if((slot==="pasto"&&estado.rutaOrigenCerca)||(slot!=="pasto"&&estado.pistaCerca)){
       if(materialesVista.size||esperasMaterial.size)liberarMaterial();
-      cacheCerca.origenCercano++;cacheCerca.materialDirect++;return patron;
+      if(slot==="pasto")cacheCerca.origenCercano++;else cacheCerca.pistaCercanaDirecta++;cacheCerca.materialDirect++;return patron;
     }
     // Cemento/parquet tienen dos rellenos alternados; no pueden compartir un único slot.
     const pista=slot!=="pasto",maxPixeles=pista?2097152:4194304;
@@ -645,7 +645,7 @@ function presentacionSala(N,reconocerVictoria) {
       try{materialVista?.imagen?.close();}catch{}
       materialesVista.delete(slot);esperasMaterial.set(slot,{clave,origen:patron,ctx:c,desde:t});
     }
-    if(t-esperasMaterial.get(slot).desde<40){cacheCerca.materialDirect++;return patron;}
+    if(t-esperasMaterial.get(slot).desde<40||(aj.camaraCercanaRapida===true&&!puedeRasgar(t))){cacheCerca.materialDirect++;return patron;}
     let imagen=null;
     try{
       // T3A grass and floor tiles are fully opaque and cover every output pixel.
@@ -705,7 +705,8 @@ function presentacionSala(N,reconocerVictoria) {
     try{estado.info=datosPasto(est);estado.matriz=c.getTransform();}catch{return fn.call(dib,est);}
     if(!mismaVista(estado.vista,c,estado.matriz)||estado.infoCerca!==estado.info||estado.revCerca!==revisionMaterial){
       estado.vista=guardarVista(c,estado.matriz);estado.infoCerca=estado.info;estado.revCerca=revisionMaterial;
-      estado.rutaOrigenCerca=aj.materialCercanoOrigen===true&&cobertura(c,estado.matriz,estado.info.ancho,estado.info.alto)>=.60;
+      const cerca=cobertura(c,estado.matriz,estado.info.ancho,estado.info.alto)>=.60;
+      estado.rutaOrigenCerca=aj.materialCercanoOrigen===true&&cerca;estado.pistaCerca=aj.camaraCercanaRapida===true&&cerca;
     }
     const clave=estado.clave=estado.vista.clave;estado.calidad=c.imageSmoothingQuality;
     if(mapaMaterial!==est||contextoMaterial!==c||claveCamaraMaterial!==clave){
@@ -799,7 +800,7 @@ function presentacionSala(N,reconocerVictoria) {
   }
   function priorizarEntrada(){
     // Sólo se aplaza trabajo visual opcional; no se interceptan ni simulan teclas.
-    if(aj.sueloRasgado===true&&!aj.pisadas&&aj.protegerLatencia!==false)
+    if(aj.protegerLatencia!==false&&(aj.camaraCercanaRapida===true||aj.sueloRasgado===true&&!aj.pisadas))
       pausaRasgado=Math.max(pausaRasgado,performance.now()+8);
   }
   function puedeRasgar(t){
@@ -989,12 +990,16 @@ function presentacionSala(N,reconocerVictoria) {
        !mezclaNormal(c)||!matrizAxial(tr)||!Number.isFinite(w*h)||w<1||h<1||w*h>8294400||anim!==0){
       if(laterales.size||arcosUnidos.size||vistaLaterales)liberarLaterales();directo();return;
     }
-    if(!mismaVista(vistaLaterales?.vista,c,tr)||vistaLaterales.m!==m||vistaLaterales.ctx!==c){
-      liberarLaterales();vistaLaterales={vista:guardarVista(c,tr),m,ctx:c,desde:performance.now()};
+    const cerca=aj.camaraCercanaRapida===true&&cobertura(c,tr,m.ancho,m.alto)>=.60;
+    // In camera-follow mode, cache the entire static block at this zoom, not the cropped screen.
+    // Translation alone is not a reason to regenerate the bitmap.
+    const vistaClave=cerca?{a:tr.a,b:tr.b,c:tr.c,d:tr.d,e:0,f:0}:tr;
+    if(!mismaVista(vistaLaterales?.vista,c,vistaClave)||vistaLaterales.m!==m||vistaLaterales.ctx!==c||vistaLaterales.cerca!==cerca){
+      liberarLaterales();vistaLaterales={vista:guardarVista(c,vistaClave),m,ctx:c,cerca,desde:performance.now()};
     }
     const grupo=unido?arcosUnidos:laterales;
     let v=grupo.get(a),imagen=null;
-    if(!v&&performance.now()-vistaLaterales.desde<40){directo();return;}
+    if(!v&&(performance.now()-vistaLaterales.desde<40||(aj.camaraCercanaRapida===true&&!puedeRasgar(performance.now())))){directo();return;}
     try{
       if(!v){
         // Rectángulo conservador que incluye todos los sprites y sombras,
@@ -1010,21 +1015,25 @@ function presentacionSala(N,reconocerVictoria) {
           x0=Math.min(x0,Math.min(a.x,a.x+signo*a.prof)-margen);x1=Math.max(x1,Math.max(a.x,a.x+signo*a.prof)+margen);
           y0=Math.min(y0,a.y0-margen);y1=Math.max(y1,a.y1+margen);
         }
-        const px0=tr.a*x0+tr.e,px1=tr.a*x1+tr.e,py0=tr.d*y0+tr.f,py1=tr.d*y1+tr.f;
-        const x=Math.max(0,Math.floor(Math.min(px0,px1))-2),y=Math.max(0,Math.floor(Math.min(py0,py1))-2);
-        const W=Math.min(w,Math.ceil(Math.max(px0,px1))+2)-x,H=Math.min(h,Math.ceil(Math.max(py0,py1))+2)-y;
+        const px0=tr.a*x0+vistaClave.e,px1=tr.a*x1+vistaClave.e,py0=tr.d*y0+vistaClave.f,py1=tr.d*y1+vistaClave.f;
+        const izq=Math.floor(Math.min(px0,px1))-2,arr=Math.floor(Math.min(py0,py1))-2,der=Math.ceil(Math.max(px0,px1))+2,aba=Math.ceil(Math.max(py0,py1))+2;
+        if(cerca&&(der+tr.e<0||aba+tr.f<0||izq+tr.e>w||arr+tr.f>h)){cacheCerca.lateralesCercanosOmitidos++;return;}
+        const x=cerca?izq:Math.max(0,izq),y=cerca?arr:Math.max(0,arr);
+        const W=(cerca?der:Math.min(w,der))-x,H=(cerca?aba:Math.min(h,aba))-y;
         if(W<=0||H<=0){if(unido)directo();return;}
         if(W*H>1048576||laterales.size+arcosUnidos.size>=8){directo();return;}
         const l=new OffscreenCanvas(W,H),g=l.getContext("2d",{alpha:true});
         if(!g||typeof l.transferToImageBitmap!=="function")throw Error("sin superficie");
         g.imageSmoothingEnabled=c.imageSmoothingEnabled;g.imageSmoothingQuality=c.imageSmoothingQuality;
-        const local={a:tr.a,b:0,c:0,d:tr.d,e:tr.e-x,f:tr.f-y};
+        const local={a:tr.a,b:0,c:0,d:tr.d,e:vistaClave.e-x,f:vistaClave.f-y};
         g.setTransform(local.a,0,0,local.d,local.e,local.f);
         fijarMatrizVista(local);
         try{if(unido)red(g,a,0);pintarLaterales(g,a,m,0);}finally{fijarMatrizVista(tr);}
         imagen=l.transferToImageBitmap();v={imagen,x,y};grupo.set(a,v);imagen=null;cacheCerca.lateralesBuild++;if(unido)cacheCerca.arcosUnidosBuild++;
-      }else {cacheCerca.lateralesHits++;if(unido)cacheCerca.arcosUnidosHits++;}
-      c.save();try{c.setTransform(1,0,0,1,0,0);c.drawImage(v.imagen,v.x,v.y);}finally{c.restore();}
+      }else {cacheCerca.lateralesHits++;if(unido)cacheCerca.arcosUnidosHits++;if(cerca)cacheCerca.lateralesCercanosHits++;}
+      const dx=v.x+(cerca?tr.e:0),dy=v.y+(cerca?tr.f:0);
+      if(cerca&&(dx+v.imagen.width<0||dy+v.imagen.height<0||dx>w||dy>h)){cacheCerca.lateralesCercanosOmitidos++;return;}
+      c.save();try{c.setTransform(1,0,0,1,0,0);c.drawImage(v.imagen,dx,dy);}finally{c.restore();}
     }catch{
       try{imagen?.close();}catch{}
       liberarLaterales();lateralesNo=true;cacheCerca.lateralesFallos++;directo();
@@ -1148,10 +1157,10 @@ function presentacionSala(N,reconocerVictoria) {
   function marcarPrincipal(c) { principal=c.canvas; }
   window.__TP={ ajustar(v){if(v?.medirDibujo===true&&aj.medirDibujo!==true)limpiarPerfil();if(!!v?.pisadas!==!!aj.pisadas||!!v?.sueloRasgado!==!!aj.sueloRasgado)reiniciarPisadas();if(!!v?.cacheCompacta!==!!aj.cacheCompacta||calidadTextura()!==(v?.calidadCancha==="baja"?.5:v?.calidadCancha==="media"?.75:1)){mosaicosPasto.clear();texturasPista.clear();}// Invalidar sólo la capa que depende del ajuste. Reintentar si falló.
     const cambio=claves=>claves.some(k=>!Object.is(aj[k],v?.[k]));
-    if(desactivada||materialNo||cambio(["pastoRealista","pastoEstilo","pastoFranjas","pisoFutsal","calidadCancha","cacheCompacta","cacheCancha","materialCercanoOrigen"])){
+    if(desactivada||materialNo||cambio(["pastoRealista","pastoEstilo","pastoFranjas","pisoFutsal","calidadCancha","cacheCompacta","cacheCancha","materialCercanoOrigen","camaraCercanaRapida"])){
       liberarMaterial();materialNo=false;revisionMaterial++;
     }
-    if(desactivada||lateralesNo||cambio(["cacheCancha","cacheCompacta","cacheArcosCercanos","redT3A","genteT3A","calidadCancha"])){
+    if(desactivada||lateralesNo||cambio(["cacheCancha","cacheCompacta","cacheArcosCercanos","redT3A","genteT3A","calidadCancha","sombraFichas","camaraCercanaRapida"])){
       liberarLaterales();lateralesNo=false;
     }
     aj={...v};desactivada=false;}, observar,local(s){preparar(s);if(s?.[N.juego])muestrearPisadas(s,s[N.juego],performance.now());},reiniciarPisadas,priorizarEntrada,patada,golLocal,redReplay,preparar,ocultarSegmento,redes,avatar,fondo:fondoMedido,dibujar,arriba,perfilInicio,perfilMarca,perfilFin,perfilCierre,perfilEstado,avisoVictoria,principal:marcarPrincipal,gol:marcarGol, cacheEstado:()=>({...cacheCerca,materialActivo:materialesVista.size>0,materialCapas:materialesVista.size,lateralesActivos:laterales.size+arcosUnidos.size,arcosUnidosActivos:arcosUnidos.size}), estado:()=>({marcador,victoria,gol,desactivada,pisadas:marcas.length,rasgados:marcasRasgado.length,redReplay:edadReplay===null?null:{edad:edadReplay,lado:ladoImpacto,equipo:equipoGol,impactoY,fuerza:fuerzaImpacto,ondas:(medidas?.arcos||[]).map(a=>({x:a.x,onda:ondaRed(a,edadReplay)}))}}) };

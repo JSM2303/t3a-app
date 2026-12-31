@@ -22,7 +22,7 @@ const HEADLESS = process.env.RIVERHAX_HEADLESS || "https://www.haxball.com/headl
 // ---------- ajustes ----------
 const AJUSTES_BASE = {
   discordPresencia: true, discordAppId: "", discordMostrarSala: false, discordUnirse: false,
-  placaPotente:true,actualizacionesAutomaticas:true,prioridadVideo:"normal",pantallaActiva:false,medirDibujo:false,menuLigero:false,cacheCompacta:false,cacheEstadio:true,cacheCancha:true,franjasCercanas:false,materialCercanoOrigen:true,cacheArcosCercanos:false,zoomRueda:false,pasoZoom:20,calidadCancha:"alta",calidadArena:"alta",protegerLatencia:true, fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 0,
+  placaPotente:true,actualizacionesAutomaticas:true,prioridadVideo:"normal",pantallaActiva:false,medirDibujo:false,menuLigero:false,cacheCompacta:false,cacheEstadio:true,cacheCancha:true,franjasCercanas:false,materialCercanoOrigen:true,cacheArcosCercanos:false,zoomRueda:false,pasoZoom:20,calidadCancha:"alta",calidadArena:"alta",camaraCercanaRapida:true,protegerLatencia:true, fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 0,
   nickManual: "", marcarVos: true, salasRecientes: [], sinAnuncios: true,
   salasFavoritas: [], favoritasLista: [], perfiles: [], perfilActivo: "", limitesSala: "clasico", discordCuenta: null, fotosCancha: true, avisosPartido: true, clips: true, arrancarConWindows: false, tema: "noche", silenciados: [],
   estadisticas:true,estadisticasAvanzadas:true,mvpPartido:true,repeticionCine:true,repeticionLenta:true,perfilCompetitivo:true,modoCompetitivo:false,camaraPanoramica:true,
@@ -82,7 +82,7 @@ function ponerRendimientoPC(){
   if(process.platform==="win32"){
     prioridadPC.aplicar(ajustes.prioridadVideo);
     if(temporizadorPrioridad!==null){clearInterval(temporizadorPrioridad);temporizadorPrioridad=null;}
-    if(ajustes.prioridadVideo==="superior"){temporizadorPrioridad=setInterval(()=>prioridadPC.aplicar("superior"),5000);temporizadorPrioridad.unref?.();}
+    if(["superior","alta"].includes(ajustes.prioridadVideo)){temporizadorPrioridad=setInterval(()=>prioridadPC.aplicar(ajustes.prioridadVideo),5000);temporizadorPrioridad.unref?.();}
   }
 }
 let resultadoCache=null;
@@ -218,6 +218,7 @@ function aLosMarcos(canal, dato) {
 
 // «Sólo la red principal»: que Haxball no use los adaptadores de VPN, Hamachi, Radmin, máquinas virtuales, etc.
 function ponerConexion() {
+  if(partido.enSala)return; // aplicar sólo entre salas, no renegociar una conexión en juego
   try { juego?.webContents.setWebRTCIPHandlingPolicy(ajustes.conexion === "principal" ? "default_public_interface_only" : "default"); }
   catch (e) { console.error("conexión:", e.message); }
 }
@@ -321,6 +322,50 @@ ipcMain.handle("monitor-t3a",async(e,medirGpu)=>{
   const s=await consultarMonitor(medirGpu===true&&!desdeJuego);
   return monitor.presentarPublico(d,{...s,rawT3A:rawMonitor.info()});
 });
+// Comparación guiada: no se cambia de backend o de prioridad durante un partido.
+const ARCHIVO_PRUEBAS=path.join(app.getPath("userData"),"rendimiento-pruebas-032.json");
+let pruebasRendimiento=[],pruebaActual=null;
+try{const r=JSON.parse(fs.readFileSync(ARCHIVO_PRUEBAS,"utf8"));if(Array.isArray(r))pruebasRendimiento=r.slice(-24);}catch{}
+const confPrueba=()=>({
+  grafica:videoAhora.grafica,placaPotente:videoAhora.placaPotente,escala:videoAhora.escala,
+  fps:ajustes.fps,prioridad:ajustes.prioridadVideo||"normal",competitivo:ajustes.modoCompetitivo===true,
+  protección:ajustes.protegerLatencia!==false,cercana:ajustes.camaraCercanaRapida!==false,calidadCancha:ajustes.calidadCancha,calidadArena:ajustes.calidadArena,
+  // Comparar efectos y resolución bajo las mismas condiciones.
+  capa:require("crypto").createHash("sha256").update(JSON.stringify(ajustes.capa||{})).digest("hex").slice(0,16)
+});
+const listaPruebas=()=>({muestras:pruebasRendimiento,recomendacion:monitor.recomendarRendimiento(pruebasRendimiento)});
+ipcMain.handle("prueba-rendimiento",async(e,accion)=>{
+  if(e.sender!==interfaz?.webContents)return null;
+  const marco=marcosHaxball().find(f=>/\/game\.html/i.test(f.url));
+  const llamar=a=>marco?.executeJavaScript("window.__RC?.pruebaRendimiento("+JSON.stringify(a)+")||null");
+  try{
+    if(accion==="borrar"){if(pruebaActual)await llamar("cancelar");pruebaActual=null;pruebasRendimiento=[];fs.writeFileSync(ARCHIVO_PRUEBAS,"[]");return {...listaPruebas(),estado:"borrado"};}
+    if(accion==="iniciar"){
+      if(!marco||!partido.enSala)return {...listaPruebas(),estado:"sin_sala"};
+      if(videoAhora.grafica!==(ajustes.grafica||"auto")||videoAhora.escala!==ajustes.escala||videoAhora.placaPotente!==(ajustes.placaPotente===true))return {...listaPruebas(),estado:"reiniciar"};
+      const conf=confPrueba(),actual=await video.detectarGpu(app);
+      if(actual?.software)return {...listaPruebas(),estado:"software"};
+      if(!actual?.renderer)return {...listaPruebas(),estado:"sin_gpu"};
+      if(!await llamar("iniciar"))return {...listaPruebas(),estado:"sin_sala"};
+      pruebaActual={conf,renderer:actual.renderer,marco,sala:partido.desde,inicio:Date.now()};return {...listaPruebas(),estado:"midiendo"};
+    }
+    if(accion==="estado"&&pruebaActual){
+      if(marco!==pruebaActual.marco||partido.desde!==pruebaActual.sala||JSON.stringify(confPrueba())!==JSON.stringify(pruebaActual.conf)||Date.now()-pruebaActual.inicio>300000){
+        await llamar("cancelar");pruebaActual=null;return {...listaPruebas(),estado:"invalidada"};
+      }
+      const r=await llamar("estado");
+      if(r?.estado==="lista"){
+        const m={...r,conf:pruebaActual.conf,renderer:pruebaActual.renderer,fecha:Date.now()};
+        if(!monitor.recomendarRendimiento([m])){pruebaActual=null;return {...listaPruebas(),estado:"insuficiente"};}
+        pruebasRendimiento=pruebasRendimiento.filter(x=>JSON.stringify(x.conf)!==JSON.stringify(m.conf)||x.renderer!==m.renderer).concat(m).slice(-24);
+        pruebaActual=null;fs.writeFileSync(ARCHIVO_PRUEBAS,JSON.stringify(pruebasRendimiento,null,2));return {...listaPruebas(),estado:"lista"};
+      }
+      if(r?.estado!=="midiendo")pruebaActual=null;
+      return {...listaPruebas(),...r};
+    }
+    return {...listaPruebas(),estado:"sin_prueba"};
+  }catch{return {...listaPruebas(),estado:"error"};}
+});
 // Keyboard repeat is an optional Windows session setting; no polling or game-side work.
 const {crearTeclado}=require("./teclado-windows.cjs");
 const tecladoWindows=crearTeclado({
@@ -405,7 +450,7 @@ ipcMain.handle("novedades",e=>e.sender===interfaz?.webContents?require("./noveda
 function visualCancha() {
     const {CAPA_BASE}=require("./capa_sala"),{ESTADIO_BASE}=require("./estadio");
     const v={...CAPA_BASE,...ESTADIO_BASE,...ajustes.capa,calidadCancha:ajustes.calidadCancha,calidadArena:ajustes.calidadArena,
-      cacheCompacta:ajustes.cacheCompacta===true,cacheEstadio:ajustes.cacheEstadio!==false,cacheCancha:ajustes.cacheCancha!==false,franjasCercanas:ajustes.franjasCercanas===true,materialCercanoOrigen:ajustes.materialCercanoOrigen!==false,cacheArcosCercanos:ajustes.cacheArcosCercanos===true, escala:ajustes.escala, modoCompetitivo:ajustes.modoCompetitivo===true, pasoZoom:ajustes.pasoZoom, zoomRueda:ajustes.zoomRueda===true,
+      cacheCompacta:ajustes.cacheCompacta===true,cacheEstadio:ajustes.cacheEstadio!==false,cacheCancha:ajustes.cacheCancha!==false,franjasCercanas:ajustes.franjasCercanas===true,materialCercanoOrigen:ajustes.materialCercanoOrigen!==false,camaraCercanaRapida:ajustes.camaraCercanaRapida!==false,cacheArcosCercanos:ajustes.cacheArcosCercanos===true, escala:ajustes.escala, modoCompetitivo:ajustes.modoCompetitivo===true, pasoZoom:ajustes.pasoZoom, zoomRueda:ajustes.zoomRueda===true,
       fuegosBienvenida:ajustes.fuegosBienvenida!==false,pirotecnia:ajustes.pirotecnia!==false,marcarVos:ajustes.marcarVos!==false,camisetasEntreno:camisetas.limpiar(ajustes.camisetas)};
     // Only visual options are used in the offline exercise. No profile credentials are sent.
     if(v.modoCompetitivo)Object.assign(v,{arenaT3A:false,estadio:"no",redT3A:false,sombraFichas:false,relieveFichas:false,pisadas:false,sueloRasgado:false,genteT3A:false,pastoRealista:false,pisoFutsal:"no",fuegosBienvenida:false,pirotecnia:false,camisetasEntreno:null,escala:Math.min(.75,Number(v.escala)||1)});
@@ -458,6 +503,7 @@ ipcMain.on("fuentes-river", (e) => {
 });
 ipcMain.handle("guardar-ajustes", (e, cambios) => {
   Object.assign(ajustes, cambios, RENDIMIENTO_FIJO);
+  if(pruebaActual&&JSON.stringify(confPrueba())!==JSON.stringify(pruebaActual.conf)){const f=pruebaActual.marco;pruebaActual=null;try{f?.executeJavaScript('window.__RC?.pruebaRendimiento("cancelar")').catch(()=>{});}catch{}}
   if("prioridadVideo" in cambios || "pantallaActiva" in cambios)ponerRendimientoPC();
   if("actualizacionesAutomaticas" in cambios){actualizadorT3A?.tick();if(ajustes.actualizacionesAutomaticas!==false)buscarActualizaciones();}
   guardarAjustes();
@@ -647,7 +693,8 @@ ipcMain.on("juego", (e, evento) => {
   else if (evento.tipo === "salir") {
     autoRecExterna=null;
     partido = { enSala: false, nombre: "", desde: null, rojo: 0, azul: 0, equipo: null };
-    setTimeout(()=>{actualizadorT3A?.tick();buscarActualizaciones();},1500);
+    ponerConexion();
+    setTimeout(()=>{actualizadorT3A?.tick();buscarActualizaciones();void traerProximos();},1500);
   }
   else if (evento.tipo === "marcador") Object.assign(partido, { rojo: evento.rojo, azul: evento.azul, equipo: evento.equipo || partido.equipo });
   else if (evento.tipo === "equipo") partido.equipo = evento.equipo;
@@ -761,9 +808,9 @@ let proximos = [], datosClub = null;
 const avisados = new Set();
 async function traerProximos() {
   datosClub = datosClub || CLUB_VACIO;
-  if (!DATOS_CLUB) return proximos;  // todavía no se puso el enlace que da T3A BOT
+  if (!DATOS_CLUB || partido.enSala || enCancha || ventanaSala) return proximos;  // todavía no se puso el enlace que da T3A BOT
   try {
-    const r = await fetch(DATOS_CLUB, { cache: "no-store" });
+    const r = await fetch(DATOS_CLUB, { cache: "no-store",signal:AbortSignal.timeout(6000) });
     if (r.ok) { datosClub = { ...CLUB_VACIO, ...(await r.json()) }; proximos = datosClub.proximos || []; }
   } catch { /* sin internet: quedan los de antes */ }
   return proximos;

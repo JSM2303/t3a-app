@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld("river", {
   perfiles: (accion, dato) => ipcRenderer.invoke("perfiles", accion, dato),
   paises: () => ipcRenderer.invoke("paises"),
   limpiarCacheVideo:()=>ipcRenderer.invoke("limpiar-cache-video"),
+  pruebaRendimiento: accion=>ipcRenderer.invoke("prueba-rendimiento",accion),
   monitorT3A: (gpu=false) => ipcRenderer.invoke("monitor-t3a",gpu===true),
   videoAhora: () => ipcRenderer.invoke("video-ahora"),
   tecladoWindows: (accion,delay,repeat)=>ipcRenderer.invoke("teclado-windows",accion,delay,repeat),

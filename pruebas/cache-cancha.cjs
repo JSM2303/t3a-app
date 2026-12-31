@@ -180,3 +180,22 @@ const lateralPrev=tp.cacheEstado().lateralesBuild;
 tp.ajustar({...opts,pastoEstilo:"sintetico"});now++;drawGrass();assert.equal(lateral(),3);now+=41;drawGrass();assert.equal(lateral(),3);
 assert.equal(tp.cacheEstado().lateralesBuild,lateralPrev);
 console.log("OK: invalidación selectiva de material, laterales intactos.");
+
+// 0.3.2: movimiento continuo de cámara cercana no reconstruye el decorado.
+{
+  tp.ajustar({pisoFutsal:"cemento",cacheCancha:true,camaraCercanaRapida:true});
+  c.setTransform(2.2,0,0,2.2,960,540);now+=4000;
+  const antes=tp.cacheEstado();
+  for(let i=0;i<50;i++){c.setTransform(2.2,0,0,2.2,960+i,540);now++;assert(drawPista().every(p=>p.repetition==="repeat"));}
+  assert.equal(tp.cacheEstado().materialBuild,antes.materialBuild);
+  assert.equal(tp.cacheEstado().pistaCercanaDirecta-antes.pistaCercanaDirecta,100);
+  tp.ajustar({...opts,camaraCercanaRapida:true,cacheArcosCercanos:false});
+  c.setTransform(2.2,0,0,2.2,960,540);now+=4000;lateral();now+=41;assert.equal(lateral(),3);
+  const base=tp.cacheEstado();
+  for(let i=0;i<50;i++){c.setTransform(2.2,0,0,2.2,960+i%7,540+i%3);now++;assert.equal(lateral(),3);}
+  assert.equal(tp.cacheEstado().lateralesBuild,base.lateralesBuild);
+  assert.equal(tp.cacheEstado().lateralesCercanosHits-base.lateralesCercanosHits,100);
+  c.setTransform(2.2,0,0,2.2,-3500,540);now++;lateral();
+  assert(tp.cacheEstado().lateralesCercanosOmitidos>base.lateralesCercanosOmitidos);
+  console.log("OK: cemento directo, laterales reutilizados al seguir la cámara y omisión fuera de vista.");
+}

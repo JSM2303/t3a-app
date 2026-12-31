@@ -2,7 +2,7 @@
 // queda una marca; si la app se cerró sola antes de los 20 segundos, la próxima vez arranca en Automática.
 "use strict";
 const fs = require("fs");
-const GRAFICAS = ["auto", "d3d11", "gl"];
+const GRAFICAS = ["auto", "d3d11", "d3d11on12", "vulkan", "gl"];
 // Migración una sola vez: activa GPU dedicada también en instalaciones anteriores.
 function prepararGpu(ajustes){
   if(ajustes.gpuPreferencia021===true)return false;
@@ -15,7 +15,7 @@ function alArrancar(ajustes, marca, sigueVivo = vive) {
   try { const pid = Number(fs.readFileSync(marca, "utf8")); fallo = !(pid > 0 && pid !== process.pid && sigueVivo(pid)); } catch { /* terminó bien */ }
   if (fallo) { try { fs.unlinkSync(marca); } catch { /* ya */ } return { interruptores: [], volvio: ajustes.grafica !== "auto" || !!ajustes.placaPotente }; }
   const i = [];
-  if (ajustes.grafica !== "auto" && GRAFICAS.includes(ajustes.grafica)) i.push(["use-angle", ajustes.grafica]);
+  if (ajustes.grafica !== "auto" && GRAFICAS.includes(ajustes.grafica)) { i.push(["use-gl", "angle"], ["use-angle", ajustes.grafica]); }
   if (ajustes.placaPotente === true) i.push(["force_high_performance_gpu"]);
   return { interruptores: i, volvio: false };
 }
@@ -31,13 +31,13 @@ function dondeEstaba(g, pantallas) {
 function crearPrioridad(os,metricas,pid=process.pid){
   const previos=new Map();
   function aplicar(modo){
-    const superior=modo==="superior", objetivo=superior?os.constants.priority.PRIORITY_ABOVE_NORMAL:os.constants.priority.PRIORITY_NORMAL;
+    const objetivo=modo==="alta"?os.constants.priority.PRIORITY_HIGH:modo==="superior"?os.constants.priority.PRIORITY_ABOVE_NORMAL:null;
     const vivos=new Set([pid]);
     try{for(const m of metricas()) if(["Browser","Tab","GPU","Renderer"].includes(m.type)&&Number.isInteger(m.pid)&&m.pid>0)vivos.add(m.pid);}catch{}
     for(const p of previos.keys())if(!vivos.has(p))previos.delete(p);
     for(const p of vivos){
-      if(superior){if(previos.has(p))continue;try{const original=os.getPriority(p);os.setPriority(p,objetivo);previos.set(p,original);}catch{}}
-      else if(previos.has(p)){try{os.setPriority(p,previos.get(p));previos.delete(p);}catch{}}
+      if(Number.isInteger(objetivo)){try{const anterior=previos.get(p);if(anterior?.aplicada===objetivo)continue;const original=anterior?anterior.original:os.getPriority(p);os.setPriority(p,objetivo);previos.set(p,{original,aplicada:objetivo});}catch{}}
+      else if(previos.has(p)){try{os.setPriority(p,previos.get(p).original);previos.delete(p);}catch{}}
     }
     return previos.size;
   }

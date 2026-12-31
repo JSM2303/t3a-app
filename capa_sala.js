@@ -12,12 +12,45 @@ const CAPA_BASE = { pastoRealista: false, pastoEstilo: "natural", pastoFranjas: 
 function crearPlanificador(env, rapido, fps, alDibujar) {
   const pendientes=new Map(), canal=new env.MessageChannel();
   let id=0, despertando=false, temporizador=null, siguiente=0, coste=.4, epoca=0;
+  let rawHasta=0,ultimaDOM=-Infinity,ultimaTarde=-Infinity,frenoHasta=0,reducirHasta=0,pulsos=0,reservas=0,protecciones=0,cedidos=0;
+  let urgenteHasta=0,ultimoDibujo=-Infinity,ultimoAdelanto=-Infinity,adelantados=0;
+  const entradas=[];
   const ahora=()=>env.performance.now();
   function despertar(){
     if(despertando||temporizador!==null)return;
     let hay=false;for(const f of pendientes.values())if(f.raf==null){hay=true;break;}
     if(!hay)return;
     despertando=true;canal.port2.postMessage(epoca);
+  }
+  function cancelarEspera(){epoca++;despertando=false;if(temporizador!==null){env.clearTimeout(temporizador);temporizador=null;}}
+  // Señal anónima de Windows: ceder hasta 2 ms, no generar ni interceptar teclas.
+  function pulsoNativo(){
+    const t=ahora();pulsos++;
+    if(!rapido()||!(Number(fps())>0)||t-ultimaDOM<8||t<rawHasta||t<frenoHasta||!pendientes.size)return;
+    rawHasta=t+2;reservas++;cancelarEspera();despertar();
+  }
+  function entrada(demora,proteger=true){
+    const t=ahora();ultimaDOM=t;rawHasta=0;
+    if(Number.isFinite(demora)&&demora>=0&&demora<=10000){
+      entradas.push({t,demora});if(entradas.length>64)entradas.shift();
+      if(proteger&&Number(fps())>0){
+        if(demora<6&&t>=frenoHasta&&t>=reducirHasta)urgenteHasta=t+8;else urgenteHasta=0;
+        if(demora>12){protecciones++;frenoHasta=Math.max(frenoHasta,t+120);reducirHasta=Math.max(reducirHasta,t+220);ultimaTarde=-Infinity;}
+        else if(demora>=6){
+          if(t-ultimaTarde<=500){protecciones++;reducirHasta=Math.max(reducirHasta,t+150);ultimaTarde=-Infinity;}
+          else ultimaTarde=t;
+        }
+      }
+    }
+    if(proteger&&pendientes.size){cancelarEspera();despertar();}
+  }
+  function estadoEntrada(){
+    const t=ahora(),v=entradas.filter(e=>t-e.t<=10000).map(e=>e.demora).sort((a,b)=>a-b);
+    const r=n=>Math.round(n*10)/10;
+    return {n:v.length,p95:v.length?r(v[Math.ceil(v.length*.95)-1]):null,max:v.length?r(v.at(-1)):null,protecciones,reducido:t<reducirHasta,freno:t<frenoHasta};
+  }
+  function reiniciarEntrada(){
+    rawHasta=frenoHasta=reducirHasta=urgenteHasta=0;ultimoDibujo=ultimoAdelanto=-Infinity;adelantados=0;ultimaDOM=ultimaTarde=-Infinity;entradas.length=0;pulsos=reservas=protecciones=cedidos=0;
   }
   function nativo(){
     for(const [k,f] of pendientes){
@@ -29,19 +62,29 @@ function crearPlanificador(env, rapido, fps, alDibujar) {
     if(data!==epoca)return;
     despertando=false;
     if(!pendientes.size)return;
-    const objetivo=Number(fps());
-    if(!rapido()||!(objetivo>0)){siguiente=0;nativo();return;}
+    const t=ahora(),objetivo=Number(fps())*(t<reducirHasta?.5:1);
+    if(!rapido()||!(objetivo>0)||t<frenoHasta){siguiente=0;nativo();return;}
+    if(t<rawHasta){
+      const token=epoca;temporizador=env.setTimeout(()=>{temporizador=null;if(token===epoca)despertar();},Math.max(1,rawHasta-t));return;
+    }
     // Si hay eventos de entrada esperando, ceder al próximo cuadro nativo.
-    try{if(env.navigator?.scheduling?.isInputPending?.()){siguiente=0;nativo();return;}}catch{}
+    try{if(env.navigator?.scheduling?.isInputPending?.()){cedidos++;siguiente=0;nativo();return;}}catch{}
     const falta=siguiente-ahora();
-    if(falta>.8){
-      temporizador=env.setTimeout(()=>{temporizador=null;despertar();},Math.max(1,falta-.4));return;
+    // Un único dibujo adelantado por pulsación, respetando coste y protección.
+    const puedeAdelantar=t<urgenteHasta&&t>=reducirHasta&&t-ultimoAdelanto>=8;
+    const esperaSegura=Math.max(.8,coste*1.55)-(t-ultimoDibujo);
+    const urgente=puedeAdelantar&&esperaSegura<=0;
+    if(falta>.8&&!urgente){
+      const espera=puedeAdelantar?Math.min(falta-.4,Math.max(1,esperaSegura)):falta-.4;
+      temporizador=env.setTimeout(()=>{temporizador=null;despertar();},Math.max(1,espera));return;
     }
     let k,f;
     for(const [key,value] of pendientes)if(value.raf==null){k=key;f=value;break;}
     if(!f)return;
     pendientes.delete(k);
     const inicio=ahora();
+    if(falta>.8&&urgente){ultimoAdelanto=inicio;adelantados++;}
+    ultimoDibujo=inicio;urgenteHasta=0;
     try{f.fn(inicio);}finally{
       const duracion=Math.max(.05,ahora()-inicio);
       coste=coste*.88+duracion*.12;alDibujar(duracion);
@@ -54,9 +97,10 @@ function crearPlanificador(env, rapido, fps, alDibujar) {
       const k=--id;pendientes.set(k,{fn,raf:null});despertar();return k;},
     cancelar(k){if(k>=0){env.cancelAnimationFrame(k);return;}
       const f=pendientes.get(k);if(f?.raf!=null)env.cancelAnimationFrame(f.raf);pendientes.delete(k);},
-    actualizar(){epoca++;despertando=false;if(temporizador!==null){env.clearTimeout(temporizador);temporizador=null;}
-      siguiente=0;coste=.4;if(!rapido()||!(Number(fps())>0))nativo();else despertar();},
-    estado:()=>({pendientes:pendientes.size,coste})
+    actualizar(){cancelarEspera();
+      siguiente=0;coste=.4;urgenteHasta=0;if(!rapido()||!(Number(fps())>0)||ahora()<frenoHasta)nativo();else despertar();},
+    entrada,pulsoNativo,estadoEntrada,reiniciarEntrada,
+    estado:()=>({pendientes:pendientes.size,coste,pulsos,reservas,cedidos,adelantados})
   };
 }
 
@@ -67,7 +111,7 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
   let id=-1000000000,raf=null,extra=null,epoca=0,ultimo=null,periodo=16.67,muestras=[],lentos=[],
       coste=.6,pico=.6,estable=0,frioHasta=0,fallos=0,nativos=0,extras=0,intermedios=0,ancla=0,mensaje=false,ultimaEntrada=-Infinity,cedidos=0,mediciones=0;
   let factor=1,recuperacion=0,ultimoSalto=-Infinity,saltos=0,limites=0,ultimaDOM=-Infinity,rawHasta=0,pulsos=0,reservas=0;
-  const entradas=[];let ultimaTarde=-Infinity,proteccionesEntrada=0,entradaHasta=0,entradaFrenoHasta=0;
+  const entradas=[];let ultimaTarde=-Infinity,proteccionesEntrada=0,entradaHasta=0,entradaFrenoHasta=0,urgenteHasta=0,extraUrgente=false;
   const ahora=()=>env.performance.now();
   const extremo=()=>Number(objetivo())===1100;
   function reducir(){factor=Math.max(.25,factor*.65);recuperacion=0;limites++;cancelarExtra();}
@@ -89,7 +133,8 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
     return ahora()<entradaHasta?Math.floor(adaptado/2):adaptado;
   }
   function hayMargen(){return activo()&&canvasComun()&&estable>=8&&ahora()>=frioHasta&&ahora()>=entradaFrenoHasta&&ahora()>=rawHasta&&
-    pendientes.size&&intermedios<limiteExtras()&&ahora()+margen()<ancla+periodo;}
+    pendientes.size&&(intermedios<limiteExtras()||
+      (!extraUrgente&&ahora()<urgenteHasta&&ahora()>=entradaHasta&&factor===1&&intermedios===limiteExtras()&&intermedios<18&&coste<periodo*.22&&pico<periodo*.35))&&ahora()+margen()<ancla+periodo;}
   // isInputPending es una pista del navegador, nunca sustituye los manejadores del juego.
   function entradaPendiente(){
     try{return env.navigator?.scheduling?.isInputPending?.()===true;}catch{return false;}
@@ -124,12 +169,13 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
     const t=ahora();ultimaDOM=t;rawHasta=0;
     if(Number.isFinite(demora)&&demora>=0&&demora<=10000){
       entradas.push({t,demora});if(entradas.length>64)entradas.shift();
-      if(proteger&&demora>12){proteccionesEntrada++;ultimaTarde=-Infinity;cancelarExtra();entradaFrenoHasta=Math.max(entradaFrenoHasta,t+120);entradaHasta=Math.max(entradaHasta,t+220);return;}
+      if(proteger&&demora>12){urgenteHasta=0;proteccionesEntrada++;ultimaTarde=-Infinity;cancelarExtra();entradaFrenoHasta=Math.max(entradaFrenoHasta,t+120);entradaHasta=Math.max(entradaHasta,t+220);return;}
       if(demora>=6){
         if(proteger&&t-ultimaTarde<=500){proteccionesEntrada++;ultimaTarde=-Infinity;entradaHasta=Math.max(entradaHasta,t+150);return;}
         ultimaTarde=t;
       }
-      if(demora>=5)return;
+      if(demora>=5){urgenteHasta=0;return;}
+      if(proteger&&t>=entradaHasta&&t>=entradaFrenoHasta)urgenteHasta=t+Math.min(8,periodo);
     }
     ultimaEntrada=t;
     if(!hayMargen())return;
@@ -147,7 +193,8 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
       return;
     }
     const k=pendientes.keys().next();if(k.done)return;
-    dibujar([k.value],ahora());extras++;intermedios++;
+    if(intermedios>=limiteExtras())extraUrgente=true;
+    urgenteHasta=0;dibujar([k.value],ahora());extras++;intermedios++;
     if(ahora()>ancla+periodo){if(extremo())reducir();else enfriar(150);return;}
     if(ahora()>ancla+periodo*.92)return;
     agendar();pedirExtra();
@@ -156,11 +203,11 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
     cancelarExtra();ultimo=null;muestras=[];lentos=[];periodo=16.67;estable=0;mediciones=0;
     // Una nueva vista no hereda el presupuesto ni las pausas del menú anterior.
     coste=pico=.6;factor=1;recuperacion=0;fallos=0;
-    frioHasta=entradaHasta=entradaFrenoHasta=rawHasta=0;
+    frioHasta=entradaHasta=entradaFrenoHasta=rawHasta=urgenteHasta=0;extraUrgente=false;
     ultimaEntrada=ultimaDOM=ultimaTarde=ultimoSalto=-Infinity;
   }
   function principal(t){
-    raf=null;cancelarExtra();ancla=ahora();intermedios=0;
+    raf=null;cancelarExtra();ancla=ahora();intermedios=0;extraUrgente=false;urgenteHasta=0;
     if(!activo()){if(ultimo!==null)recalibrar();const lista=[...pendientes.keys()];dibujar(lista,t);agendar();return;}
     const delta=ultimo===null?0:t-ultimo;ultimo=t;
     if(delta>0){
@@ -230,8 +277,10 @@ function resumirRuta(datos){
   const par=(transporte&&datos.get(transporte.selectedCandidatePairId))||[...datos.values()].find(x=>x.type==="candidate-pair"&&x.nominated&&x.state==="succeeded");
   if(!par)return {conexiones:1,ms:null};
   const mio=datos.get(par.localCandidateId)||{},suyo=datos.get(par.remoteCandidateId)||{};
-  const ip=suyo.address||suyo.ip||mio.address||mio.ip||"";
-  return {conexiones:1,ipv6:ip?ip.includes(":"):null,relay:mio.candidateType==="relay"||suyo.candidateType==="relay",
+  const familia=c=>{const a=c.address||c.ip||"";return a.includes(":")?"IPv6":/^\d{1,3}(\.\d{1,3}){3}$/.test(a)?"IPv4":null;};
+  const local=familia(mio),remota=familia(suyo);const ip=remota||local;
+  const protocolo=["udp","tcp"].includes(mio.protocol)?mio.protocol:["udp","tcp"].includes(suyo.protocol)?suyo.protocol:null;
+  return {conexiones:1,ipv6:ip?ip==="IPv6":null,localFamilia:local,remotaFamilia:remota,protocolo,relay:mio.candidateType==="relay"||suyo.candidateType==="relay",
     tipo:suyo.candidateType||null,descartes:Number.isFinite(par.packetsDiscardedOnSend)?par.packetsDiscardedOnSend:null,ms:Number.isFinite(par.currentRoundTripTime)?Math.round(par.currentRoundTripTime*1000):null};
 }
 
@@ -962,11 +1011,11 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   // ---------- más cuadros que los del monitor ----------
   // Haxball dibuja una vez por cuadro del monitor. Con esto dibuja hasta `fps` veces por segundo, así lo que llega a la
   // pantalla es más nuevo (menos delay). Entre cuadro y cuadro se devuelve el control: las teclas entran siempre primero.
-  // Si igual empiezan a llegar tarde, vuelve solo al ritmo del monitor hasta que se elija otra vez en Ajustes.
-  let tarde=[], frenado=false, pausaHasta=0, dibujados=0, mostrados=0, contando=false, desdeCuenta=0, ultimoMonitor=0, intervaloMonitor=16.7, saltos=0;
+  // Si llegan tarde, reduce temporalmente cuadros extra y se recupera sin intervención.
+  let pausaHasta=0, dibujados=0, mostrados=0, contando=false, desdeCuenta=0, ultimoMonitor=0, intervaloMonitor=16.7, saltos=0;
   let enPantalla=null, contextoReal=null;
   const modoFluido=()=>aj.fps===5000||aj.fps===1100;
-  const manualRapido=()=>!!aj.fps&&!modoFluido()&&!frenado&&vistaDisponible()&&performance.now()>=pausaHasta;
+  const manualRapido=()=>!!aj.fps&&!modoFluido()&&vistaDisponible()&&performance.now()>=pausaHasta;
   const esFluido=()=>modoFluido()&&vistaDisponible();
   function contar(t) {
     if(!manualRapido()){contando=false;ultimoMonitor=0;return;}
@@ -983,32 +1032,61 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     dibujados=mostrados=saltos=0;desdeCuenta=t;
   }
   let fpsReal=0,fpsDesde=0,fpsCuadros=0,ultimaMuestra=null;
-  const histFPS=[],histPing=[];
-  function resetIntervalo(){fpsDesde=0;fpsCuadros=0;delete document.documentElement.dataset.t3aFpsReal;}
-  function resetHistorial(){resetIntervalo();fpsReal=0;histFPS.length=histPing.length=0;ultimaMuestra=null;}
+  const histFPS=[],histPing=[];let histConexion=null;
+  const pendientesEntradaDibujo=[],muestrasEntradaDibujo=[];
+  function anotarEntradaDibujo(t){pendientesEntradaDibujo.push(t);if(pendientesEntradaDibujo.length>32)pendientesEntradaDibujo.shift();}
+  function confirmarDibujoEntrada(t){
+    if(!pendientesEntradaDibujo.length)return;
+    for(const inicio of pendientesEntradaDibujo){const demora=t-inicio;if(demora>=0&&demora<=1000){muestrasEntradaDibujo.push({t,demora});if(muestrasEntradaDibujo.length>64)muestrasEntradaDibujo.shift();}}
+    pendientesEntradaDibujo.length=0;
+  }
+  function estadoEntradaDibujo(){
+    const t=performance.now(),v=muestrasEntradaDibujo.filter(x=>t-x.t<=10000).map(x=>x.demora).sort((a,b)=>a-b),r=n=>Math.round(n*10)/10;
+    return {n:v.length,p95:v.length?r(v[Math.ceil(v.length*.95)-1]):null,max:v.length?r(v.at(-1)):null};
+  }
+  let prueba=null;
+  function pruebaRendimiento(accion){
+    if(accion==="iniciar"){prueba={inicio:performance.now(),fps:[],entradas:[],fin:false};resetIntervalo();return {estado:"midiendo"};}
+    if(accion==="cancelar"){prueba=null;return {estado:"cancelada"};}
+    if(!prueba)return {estado:"sin_prueba"};
+    if(!prueba.fin&&performance.now()-prueba.inicio>300000){prueba=null;return {estado:"caducada"};}
+    const f=prueba.fps.slice().sort((a,b)=>a-b),k=prueba.entradas.slice().sort((a,b)=>a-b);
+    return {estado:prueba.fin?(k.length>=25?"lista":"insuficiente"):"midiendo",segundos:f.length,teclas:k.length,
+      fps:f.length?Math.round(f.reduce((a,b)=>a+b,0)/f.length):null,fpsP10:f.length?f[Math.max(0,Math.ceil(f.length*.1)-1)]:null,
+      p95:k.length?Math.round(k[Math.ceil(k.length*.95)-1]*10)/10:null,max:k.length?Math.round(k.at(-1)*10)/10:null};
+  }
+  function resetIntervalo(){pendientesEntradaDibujo.length=0;fpsDesde=0;fpsCuadros=0;delete document.documentElement.dataset.t3aFpsReal;}
+  function resetHistorial(){resetIntervalo();muestrasEntradaDibujo.length=0;fpsReal=0;histFPS.length=histPing.length=0;histConexion=null;ultimaMuestra=null;plan.reiniciarEntrada();fluido.actualizar();}
   function guardarMuestra(a,v){if(!Number.isFinite(v))return;a.push(v);if(a.length>60)a.shift();}
   function resumirMuestras(a){return a.length?{actual:a.at(-1),min:Math.min(...a),max:Math.max(...a),promedio:Math.round(a.reduce((s,v)=>s+v,0)/a.length),n:a.length}:null;}
   async function diagnostico(){
     const activo=vistaDisponible()&&!!fpsDesde&&performance.now()-fpsDesde<3000;
     if(activo)diagnosticoHasta=performance.now()+4500;
-    const ping=resumirMuestras(histPing);
+    const peer=peerUnico();const ping=resumirMuestras(histPing);
+    if(ping){const orden=histPing.slice().sort((a,b)=>a-b);ping.p95=orden[Math.ceil(orden.length*.95)-1];ping.picos=histPing.filter(n=>n>=orden[Math.floor(orden.length*.5)]+30).length;}
     const variacion=histPing.length>1?Math.round(histPing.slice(1).reduce((s,v,i)=>s+Math.abs(v-histPing[i]),0)/(histPing.length-1)*10)/10:null;
     return {fps:resumirMuestras(histFPS),historialFPS:histFPS.slice(-60),ping,variacion,muestraPartido:{activa:activo,edad:ultimaMuestra?Math.round((performance.now()-ultimaMuestra.t)/1000):null},
       dibujo:activo?(document.documentElement.dataset.t3aDibujo||null):ultimaMuestra?.dibujo??null,
-      local:activo?guardia.estado():ultimaMuestra?.local??null,entrada:activo?fluido.estadoEntrada():ultimaMuestra?.entrada??null,planificador:activo?fluido.estado():ultimaMuestra?.planificador??null,
-      cacheEstadio:window.__RE?.cacheEstado?.()||null,cacheCancha:window.__TP?.cacheEstado?.()||null,tiempoP95:activo?dibujoP95:ultimaMuestra?.p95??null,perfilCapas:window.__TP?.perfilEstado?.()||null,red:await red()};
+      local:activo?guardia.estado():ultimaMuestra?.local??null,entrada:activo?estadoTeclado():ultimaMuestra?.entrada??null,planificador:activo?estadoPlan():ultimaMuestra?.planificador??null,respuestaDibujo:activo?estadoEntradaDibujo():ultimaMuestra?.respuestaDibujo??null,
+      cacheEstadio:window.__RE?.cacheEstado?.()||null,cacheCancha:window.__TP?.cacheEstado?.()||null,tiempoP95:activo?dibujoP95:ultimaMuestra?.p95??null,perfilCapas:window.__TP?.perfilEstado?.()||null,red:await red(),muestraRedValida:!!peer&&peer===histConexion&&peer===peerUnico()};
   }
   function contarFPSReal(c,enJuego){
     if(!enJuego||!c.canvas?.isConnected||!vistaDisponible())return;
     const t=performance.now();
+    confirmarDibujoEntrada(t);
     if(!fpsDesde||t-fpsDesde>3000){fpsDesde=t;fpsCuadros=0;}
     fpsCuadros++;
     if(t-fpsDesde>=1000){fpsReal=Math.round(fpsCuadros*1000/(t-fpsDesde));fpsDesde=t;fpsCuadros=0;
       document.documentElement.dataset.t3aFpsReal=String(fpsReal);
       guardarMuestra(histFPS,fpsReal);
+      if(prueba&&!prueba.fin&&t-prueba.inicio<=300000&&document.hasFocus()){
+        prueba.fps.push(fpsReal);
+        if((prueba.fps.length>=30&&prueba.entradas.length>=25)||prueba.fps.length>=60)prueba.fin=true;
+      }
+      const peer=peerUnico();if(peer!==histConexion){histPing.length=0;histConexion=peer;}
       const texto=document.querySelector('.stats-view [data-hook="ping"]')?.textContent;
       const coincidencia=texto?.match(/\d+/);if(coincidencia)guardarMuestra(histPing,Number(coincidencia[0]));
-      ultimaMuestra={t,planificador:fluido.estado(),entrada:fluido.estadoEntrada(),local:guardia.estado(),dibujo:document.documentElement.dataset.t3aDibujo||null,p95:dibujoP95};
+      ultimaMuestra={t,respuestaDibujo:estadoEntradaDibujo(),planificador:estadoPlan(),entrada:estadoTeclado(),local:guardia.estado(),dibujo:document.documentElement.dataset.t3aDibujo||null,p95:dibujoP95};
     }
   }
   const infoCanvas=new WeakMap();
@@ -1025,6 +1103,8 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   const fluido=crearPlanificadorFluido(window,esFluido,frena,()=>aj.modoCompetitivo===true||aj.fps===1100,()=>aj.fps===1100?1100:0);
   const rapido=()=>aj.arenaT3A!==false || !!aj.fps;
   const plan=crearPlanificador(window,()=>manualRapido()&&frena(),()=>aj.fps,()=>{dibujados++;});
+  const estadoTeclado=()=>modoFluido()?fluido.estadoEntrada():plan.estadoEntrada();
+  const estadoPlan=()=>modoFluido()?fluido.estado():{...plan.estado(),hz:Math.round(1000/intervaloMonitor),factor:plan.estadoEntrada().reducido?.5:1,saltos,limites:plan.estadoEntrada().protecciones};
   const guardia=crearGuardianLatencia(window,(ms,demora)=>{
     if(aj.protegerLatencia===false||!aj.fps)return;
     if(modoFluido()){fluido.congestión(ms,demora);return;}
@@ -1037,22 +1117,25 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     return plan.pedir(fn);
   }
   function cancelar(id){if(id < -1000000000)fluido.cancelar(id);else plan.cancelar(id);}
-  function cambiarVista(){resetIntervalo();guardia.parar();fluido.recalibrar();plan.actualizar();if(!vistaDisponible()){diagnosticoHasta=0;window.__TP?.perfilInicio?.(false);}}
+  function cambiarVista(){resetIntervalo();guardia.parar();pausaHasta=0;ultimoMonitor=0;fluido.recalibrar();plan.reiniciarEntrada();plan.actualizar();if(!vistaDisponible()){diagnosticoHasta=0;window.__TP?.perfilInicio?.(false);}}
   function vistaPartido(si){si=!!si;if(si===vistaPartidoActiva)return;vistaPartidoActiva=si;cambiarVista();}
   document.addEventListener("visibilitychange",()=>{cambiarVista();if(document.hidden)fluido.enfriar(4000);});
   function observarEntrada(e){
-    if(!aj.fps||frenado||!vistaDisponible()||e.repeat||!e.isTrusted)return;
-    const demora=performance.now()-e.timeStamp;if(demora<0||demora>10000)return;
-    if(sala&&aj.protegerLatencia!==false)window.__TP?.priorizarEntrada?.();
-    if(modoFluido()){
-      if(sala&&vistaDisponible())fluido.entrada(demora,aj.protegerLatencia!==false);
-      else if(demora<5)fluido.entrada();
-      return;
-    }
-    tarde.push(demora);if(tarde.length>12)tarde.shift();
-    if(tarde.filter(d=>d>45).length>=3){frenado=true;tarde=[];plan.actualizar();window.dispatchEvent(new CustomEvent("river-fps-frenado"));}
+    if(!sala||!vistaDisponible()||!document.hasFocus()||e.repeat||!e.isTrusted||e.isComposing)return;
+    if([e.target,document.activeElement].some(n=>n?.isContentEditable||n?.matches?.("input,textarea,select")))return;
+    const demora=performance.now()-e.timeStamp;if(!Number.isFinite(demora)||demora<0||demora>10000)return;
+    anotarEntradaDibujo(e.timeStamp);
+    if(prueba&&!prueba.fin&&performance.now()-prueba.inicio<=300000&&prueba.entradas.length<4096)prueba.entradas.push(demora);
+    const proteger=aj.protegerLatencia!==false;
+    if(proteger)window.__TP?.priorizarEntrada?.();
+    if(modoFluido())fluido.entrada(demora,proteger);
+    else plan.entrada(demora,proteger);
   }
-  document.addEventListener("t3a-prioridad-raw",()=>{if(sala&&vistaDisponible()&&document.hasFocus()&&modoFluido()){if(aj.protegerLatencia!==false)window.__TP?.priorizarEntrada?.();fluido.pulsoNativo();}});
+  document.addEventListener("t3a-prioridad-raw",()=>{
+    if(!sala||!vistaDisponible()||!document.hasFocus()||aj.protegerLatencia===false)return;
+    window.__TP?.priorizarEntrada?.();
+    if(modoFluido())fluido.pulsoNativo();else if(aj.fps)plan.pulsoNativo();
+  });
   window.addEventListener("keydown",observarEntrada,true);
   window.addEventListener("keyup",observarEntrada,true);
   // La vista se modifica sólo localmente; Ctrl +/- no cambian la física ni el zoom de la página.
@@ -1092,25 +1175,26 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   // ---------- la conexión con el host ----------
   // Haxball se conecta por el primer camino que anda, aunque haya otro mejor. Con «Sólo IPv4» no se ofrecen ni se prueban
   // los caminos IPv6 (en algunos proveedores andan peor). Vale desde la próxima sala. `red` dice por dónde está conectado.
-  const Original = window.RTCPeerConnection, conexiones = new Set();
-  const esIPv6 = (c) => String((c && c.candidate) || "").split(" ")[4]?.includes(":") === true;
-  const filtrar = (c) => aj.conexion === "ipv4" && esIPv6(c);
+  const Original = window.RTCPeerConnection, conexiones = new Map();
+  const esIPv6 = c=>String(c?.address||String(c?.candidate||"").trim().split(/\s+/)[4]||"").includes(":");
+  const filtrar = (pc,c) => conexiones.get(pc)==="ipv4"&&esIPv6(c);
   if (typeof Original === "function") {
     window.RTCPeerConnection = class extends Original {
-      constructor(...a) { super(...a); conexiones.add(this); }
-      set onicecandidate(f) { super.onicecandidate = f && ((e) => { if (!filtrar(e.candidate)) f.call(this, e); }); }
+      constructor(...a) { super(...a); conexiones.set(this,aj.conexion); }
+      set onicecandidate(f) { super.onicecandidate = f && ((e) => { if (!filtrar(this,e.candidate)) f.call(this, e); }); }
       get onicecandidate() { return super.onicecandidate; }
-      addIceCandidate(c, ...r) { return filtrar(c) ? Promise.resolve() : super.addIceCandidate(c, ...r); }
+      addIceCandidate(c, ...r) { return filtrar(this,c) ? Promise.resolve() : super.addIceCandidate(c, ...r); }
       close() { conexiones.delete(this); super.close(); }
     };
   }
+  function peerUnico(){let unico=null;for(const c of conexiones.keys()){if(c.connectionState!=="connected")continue;if(unico)return null;unico=c;}return unico;}
   async function red() {
-    const vivas=[...conexiones].filter(c=>c.connectionState==="connected"),local=guardia.estado();
+    const vivas=[...conexiones.keys()].filter(c=>c.connectionState==="connected"),local=guardia.estado();
     local.proteccion=local.proteccion&&aj.protegerLatencia!==false&&!!aj.fps;
     if(vivas.length!==1)return {conexiones:vivas.length,local};
     try{const datos=new Map();(await vivas[0].getStats()).forEach(x=>datos.set(x.id,x));
-      return {...resumirRuta(datos),local};
-    }catch{return {conexiones:1,ms:null,local};}
+      return {...resumirRuta(datos),modo:conexiones.get(vivas[0]),local};
+    }catch{return {conexiones:1,ms:null,modo:conexiones.get(vivas[0]),local};}
   }
 
   // Vista táctica T3A: comparte únicamente el último cuadro ya registrado para clips.
@@ -1135,7 +1219,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   }
   window.__RC = {
     vistaNativa,vistaPartido,reiniciarKits,
-    inicio, abajo, arriba, cuadro, cancelar, rapido, clip, repetir, red, diagnostico, espejo, entrada, pateo, camiseta, mapa,
+    inicio, abajo, arriba, cuadro, cancelar, rapido, clip, repetir, red, diagnostico, pruebaRendimiento, espejo, entrada, pateo, camiseta, mapa,
     fondoReplay,
     repite:()=>aj.graba&&fallas<3,
     graba: () => aj.graba && fallas < 3 && typeof VideoEncoder !== "undefined",
@@ -1150,7 +1234,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
       const cambiaFPS=v.fps!==aj.fps||v.modoCompetitivo!==aj.modoCompetitivo;
       if(v.medirDibujo!==true&&aj.medirDibujo===true)limpiarMedicion();
       const pelotaAnterior=[aj.pelota,aj.pelColor,aj.pelColor2,aj.pelFoto].join("|");
-      if(cambiaFPS){frenado=false;tarde=[];pausaHasta=0;resetHistorial();}
+      if(cambiaFPS){pausaHasta=0;resetHistorial();}
       if (!v.graba) { cuadros = []; molde = null; aparte = null;registroEnJuego=false; }
       aj = { ...v,
         toque: ["no", "aro", "cartel", "ambos"].includes(v.toque) ? v.toque : "no",
@@ -1161,7 +1245,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
         haloTam: num(v.haloTam, 16, 60, 25), miniTam: num(v.miniTam, 120, 480, 220), miniOpacidad: num(v.miniOpacidad, 0.2, 1, 0.75), miniZoom: num(v.miniZoom, 1, 4, 1),
         pelota: ["no", "lisa", "clasica", "estrellas", "banda","3d","personalizada"].includes(v.pelota) ? v.pelota : "no", pelColor: /^#[0-9a-f]{6}$/i.test(v.pelColor) ? v.pelColor : BASE.pelColor, pelColor2: /^#[0-9a-f]{6}$/i.test(v.pelColor2) ? v.pelColor2 : BASE.pelColor2,
         pelFoto:typeof v.pelFoto==="string"&&v.pelFoto.length<500000&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(v.pelFoto)?v.pelFoto:"",
-        fps: v.fps ? num(v.fps, 60, 5000, 0) : 0, graba: v.graba === true, conexion: v.conexion === "ipv4" ? "ipv4" : "auto",
+        fps: v.fps ? num(v.fps, 60, 5000, 0) : 0, graba: v.graba === true, conexion: ["ipv4","principal"].includes(v.conexion) ? v.conexion : "auto",
         lineas: num(v.lineas, 1, 8, 3), borde: num(v.borde, 0.5, 6, 2), flechas: num(v.flechas, 0.5, 3, 1) };
       if(enPantalla)aplicarEscalaCompetitiva(enPantalla);
       if(cambiaFPS){plan.actualizar();fluido.actualizar();}
@@ -1173,7 +1257,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
       if(pelotaAnterior!==[aj.pelota,aj.pelColor,aj.pelColor2,aj.pelFoto].join("|")){dibujoPelota=null;prepararEsfera();}
       fallas = 0;
     },
-    estado: () => ({ fallas, toque, rastro: rastro.length, yo, aj, kits, miEquipo, dadoVuelta, falseos: aviso, cuadros: cuadros.length, frenado, enPausa: performance.now() < pausaHasta, planificador:plan.estado(),fluido:fluido.estado(),fpsReal,latenciaLocal:guardia.estado(),relojEnganchado:N.relojEnganchado, panorama, zoomManual, panoramaZoom }),
+    estado: () => ({ fallas, toque, rastro: rastro.length, yo, aj, kits, miEquipo, dadoVuelta, falseos: aviso, cuadros: cuadros.length, frenado:estadoTeclado().freno, enPausa: performance.now() < pausaHasta, planificador:plan.estado(),fluido:fluido.estado(),fpsReal,latenciaLocal:guardia.estado(),relojEnganchado:N.relojEnganchado, panorama, zoomManual, panoramaZoom }),
   };
   window.__RC.ajustar(window.__riverCapa);
 }
