@@ -8,6 +8,25 @@ const crypto = require("crypto");
 const { crearVisorNativo } = require("./native-bridge.cjs");
 const { crearPresentador } = require("./native-present.cjs");
 const { Presencia, actividadDe } = require("./discord");
+const gruposCliente=require("./grupos-cliente.cjs").crearCliente({url:process.env.T3A_GRUPOS_URL||require("./grupos-config.json").servidor});
+let gruposLogin=false;
+ipcMain.handle("grupos-t3a",async(e,accion,dato)=>{
+  if(!interfaz||e.sender!==interfaz.webContents||e.senderFrame!==interfaz.webContents.mainFrame||!conAcceso)return {error:"Acceso inválido."};
+  try{
+    if(accion==="config")return {configurado:gruposCliente.configurado};
+    if(accion==="conectar"){
+      if(!gruposCliente.configurado)return {error:"El servidor de grupos aún no está configurado."};
+      if(gruposLogin)return {error:"Ya hay una conexión en curso."};
+      gruposLogin=true;
+      try{
+        return await vincularDiscord("app",{permiso:PERMISO_ACCESO,usar:async llave=>({ok:true,...await gruposCliente.login(llave).catch(e=>({ok:false,mensaje:e.message}))})});
+      }finally{gruposLogin=false;}
+    }
+    if(accion==="desconectar"){gruposCliente.cerrar();return {ok:true};}
+    if(!["estado","crear","unir","salir","buscar","solicitar","aceptar","rechazar","eliminar","invitar","expulsar","mensaje","voz","senal"].includes(accion))return {error:"Acción inválida."};
+    return await gruposCliente.accion(accion,dato);
+  }catch(e){return {error:e.message||"No se pudo conectar."};}
+});
 
 const HAXBALL = process.env.RIVERHAX_URL || "https://www.haxball.com/play";  // RIVERHAX_URL solo para probar
 const BARRA = 56;  // la barra de T3A, arriba
@@ -265,6 +284,7 @@ function crearVentana() {
   ventana.on("blur",()=>{notificarVistaPartido();presentador.actualizar();rawMonitor.actualizar();});
   ventana.on("minimize",()=>{notificarVistaPartido();presentador.actualizar();rawMonitor.actualizar();});
   ventana.on("closed", () => {
+    gruposCliente.cerrar();
     visorNativo.cerrar();
     presentador.cerrar();rawMonitor.cerrar();
     // con BaseWindow, Electron no cierra solo lo de adentro: si no, Haxball seguiría en la sala de fondo
@@ -1567,6 +1587,7 @@ if (!app.requestSingleInstanceLock()) {
   });
   let saliendo = false;
   app.on("before-quit", (e) => {
+    gruposCliente.cerrar();
     const tecladoRestaurado=tecladoWindows.cerrar();
     if(!tecladoRestaurado.ok)console.warn(tecladoRestaurado.mensaje);
     visorNativo.cerrar();

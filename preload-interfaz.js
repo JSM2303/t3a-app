@@ -2,6 +2,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("river", {
+  grupo: (accion,dato) => ipcRenderer.invoke("grupos-t3a",accion,dato),
   ajustes: () => ipcRenderer.invoke("ajustes"),
   guardarAjustes: (cambios) => ipcRenderer.invoke("guardar-ajustes", cambios),
   mapas: (accion, archivo, dato) => ipcRenderer.invoke("mapas", accion, archivo, dato),

@@ -1,7 +1,7 @@
 {
   "name": "t3a-app",
   "productName": "T3A app",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "T3A app",
   "main": "main.js",
   "author": "T3A",
@@ -79,7 +79,11 @@
       "teclado-windows.cjs",
       "teclado-ui.js",
       "pantallas-030.css",
-      "pantallas-030.js"
+      "pantallas-030.js",
+      "grupos-config.json",
+      "grupos-cliente.cjs",
+      "grupos-ui.js",
+      "grupos.css"
     ],
     "asarUnpack": [
       "ia/**",

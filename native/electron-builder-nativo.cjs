@@ -5,5 +5,5 @@ module.exports={
  files:[...base.files],
  extraResources:[...(base.extraResources||[])],
  directories:{...base.directories,output:"dist-nativo"},
- portable:{artifactName:"T3A-app-0.3.0-Portable.${ext}"}
+ portable:{artifactName:"T3A-app-0.3.1-Portable.${ext}"}
 };

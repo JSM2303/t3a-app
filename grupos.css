@@ -1,0 +1,27 @@
+/* Sólo el lobby y su diálogo. No se carga en la cancha. */
+.grupo-fichas{position:relative;align-items:center;gap:clamp(12px,2vw,35px)}
+.grupo-slot{width:clamp(58px,7vw,112px);display:grid;place-items:center;min-width:0}
+.grupo-slot[hidden],.grupo-controles[hidden],.grupo-dialog [hidden],#navGrupo[hidden]{display:none!important}
+#grupoExtra{position:absolute;left:100%;margin-left:clamp(8px,1.25vw,20px)}
+.grupo-ficha{display:grid;justify-items:center;gap:5px;min-width:0;width:100%;color:#f6e4bd;text-shadow:0 2px 4px #000}
+.grupo-avatar{width:clamp(55px,7.8vh,96px);aspect-ratio:1;border-radius:50%;border:3px solid #edce92;box-shadow:0 4px 0 #76502f,0 5px 18px #0009;background:#401619;display:grid;place-items:center;overflow:hidden;font-weight:800;font-size:24px}
+.grupo-avatar img{width:100%;height:100%;object-fit:cover}
+.grupo-ficha strong{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 18px var(--f-titulos)}
+.grupo-ficha small{font-size:10px;color:#eacfa3}
+.grupo-ficha small.activa{color:#b5d779}
+.grupo-controles{display:flex;gap:8px;justify-content:center;order:-1}
+.grupo-pill{border:1px solid #9c744d;border-radius:6px;background:#281416;color:#f1d9a9;padding:7px 12px;cursor:pointer;white-space:nowrap;font-size:13px}
+.grupo-pill:hover{background:#642126}
+.grupo-dialog{width:min(640px,92vw);max-height:85vh;overflow:auto}
+.grupo-dialog header,.grupo-linea{display:flex;gap:10px;align-items:center}
+.grupo-dialog header{justify-content:space-between}.grupo-dialog header small{color:#d3aa6f}
+.grupo-linea{margin:8px 0}.grupo-linea input{min-width:0;flex:1}
+.grupo-bloque{border-top:1px solid #704336;padding:12px 0}
+.grupo-bloque b{color:#f4dfb7}
+.grupo-persona{display:flex;align-items:center;gap:8px;padding:6px 0;min-width:0}
+.grupo-persona .grupo-avatar{width:34px;border-width:1px;font-size:12px;flex:none;box-shadow:none}
+.grupo-persona span:nth-child(2){flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#grupoMensajes{max-height:140px;min-height:45px;overflow:auto;background:#170b0d;border:1px solid #5b3530;border-radius:5px;padding:8px;overflow-wrap:anywhere}
+#grupoMensajes p{margin:4px 0;font-size:13px}#grupoEstado{min-height:1.2em}
+#navGrupo span:last-child{font-size:12px;color:#e9c47c}
+@media(max-width:1000px){.grupo-fichas{gap:10px}#grupoExtra{margin-left:4px}.grupo-slot{width:55px}.grupo-ficha strong{font-size:13px}.grupo-avatar{width:55px}}

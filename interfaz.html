@@ -406,6 +406,7 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
 <link rel="stylesheet" href="pantallas.css">
 <link rel="stylesheet" href="replays.css">
 <link rel="stylesheet" href="lobby.css">
+<link rel="stylesheet" href="grupos.css">
 <link rel="stylesheet" href="pantallas-030.css">
 <style>.opcion:has(#kitDaltonico){display:none!important}</style>
 <style>#paginaClub{display:none!important}</style>
@@ -428,6 +429,7 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
   <button class="nav" id="navEntrenar" title="Entrenar contra la IA (sin internet)" aria-label="Entrenar contra la IA">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v4l3.5 2.5M12 7.5 8.5 10l1.3 4h4.4l1.3-4M9.8 14l-2.3 3.2M14.2 14l2.3 3.2M3.6 11l4.9-1M20.4 11l-4.9-1"/></svg><span class="txt">Entrenar</span></button>
   <div class="espacio"></div>
+  <button class="nav" id="navGrupo" title="Grupo T3A" hidden><span class="txt">Grupo</span><span id="grupoNavCuenta"></span></button>
   <button class="yo" id="yo" title="Tu perfil"><span class="ava" id="yoAva"></span><span id="yoNombre"></span></button>
   <button class="nav solo-icono" data-panel="ajustes" title="Ajustes" aria-label="Ajustes">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg></button>
@@ -448,7 +450,8 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
     <div class="lobby-banner"><img src="recursos/logo.png" alt="Escudo original T3A"><h1>T3A APP</h1><p>ESTADIO TRES AGUJAS</p></div>
     <div class="lobby-center">
       <div class="lobby-nameplate"><b id="lobbyCenterName">Tu perfil</b><small><i></i> EN EL LOBBY</small></div>
-      <div class="lobby-player"><button class="lobby-invite" id="lobbyInvite" title="Copiar invitación a una sala"><b>＋</b><small>INVITAR</small></button><span class="lobby-disc" id="lobbyDisc">?</span><button class="lobby-invite" data-lobby="perfiles" title="Abrir tu perfil"><b>♙</b><small>PERFIL</small></button></div>
+      <div class="lobby-player grupo-fichas"><div id="grupoIzquierda" class="grupo-slot"><button class="lobby-invite" id="grupoInvitar" title="Invitar amigos"><b>＋</b><small>INVITAR</small></button></div><span class="lobby-disc" id="lobbyDisc">?</span><div id="grupoDerecha" class="grupo-slot"><button class="lobby-invite" id="grupoAbrir" title="Amigos y grupo"><b>♙</b><small>AMIGOS</small></button></div><div id="grupoExtra" class="grupo-slot" hidden></div></div>
+      <div class="grupo-controles" id="grupoControles" hidden><button id="grupoVozLobby" class="grupo-pill">Micrófono</button><button id="grupoChatLobby" class="grupo-pill">Chat de grupo</button></div>
       <span class="lobby-mode">HAXBALL · T3A</span>
     </div>
     <div class="lobby-play"><div><h2>LISTO PARA JUGAR</h2><p>Entra a una sala de Haxball.</p></div><button class="lobby-primary" data-lobby="jugar">BUSCAR SALA <span>›</span></button><button class="lobby-outline" data-lobby="link">ENTRAR CON LINK</button><button class="lobby-link" id="lobbyResume">Volver a Haxball</button></div>
@@ -459,11 +462,25 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
     <button class="lobby-action" data-lobby="replays"><span>▶</span><div><b>REPLAYS</b><small>Analiza tus partidos</small></div><i>›</i></button>
     <button class="lobby-action" data-lobby="clips"><span>▧</span><div><b>CLIPS</b><small>Tus mejores jugadas</small></div><i>›</i></button>
     <button class="lobby-action" data-lobby="ajustes"><span>⚙</span><div><b>AJUSTES</b><small>Personaliza tu experiencia</small></div><i>›</i></button>
-    <div class="lobby-card lobby-notes"><img src="recursos/logo.png" alt=""><h3>T3A APP 0.3.0</h3><p>Nuevo lobby. El mismo juego.</p><button class="lobby-outline" id="lobbyNews">Novedades <span>›</span></button></div>
+    <div class="lobby-card lobby-notes"><img src="recursos/logo.png" alt=""><h3>T3A APP 0.3.1</h3><p>Tu grupo. El mismo juego.</p><button class="lobby-outline" id="lobbyNews">Novedades <span>›</span></button></div>
   </aside>
   <footer class="lobby-footer"><span>T3A APP · Tres Agujas</span><span>Haxball · ESC para volver al juego</span></footer>
-  <dialog id="lobbyInviteDialog" class="lobby-dialog"><form method="dialog"><h2>Invitar a una sala</h2><p>Copia el enlace y envíalo a quien quieras invitar.</p><input id="lobbyInviteLink" aria-label="Enlace o código Haxball" placeholder="Link o código de la sala"><p id="lobbyInviteStatus" role="status"></p><div class="fila-btns"><button type="button" class="lobby-primary" id="lobbyCopy">Copiar enlace</button><button class="lobby-outline">Cerrar</button></div></form></dialog>
+  <button id="lobbyInvite" class="lobby-link" hidden>Invitar a sala</button><dialog id="lobbyInviteDialog" class="lobby-dialog"><form method="dialog"><h2>Invitar a una sala</h2><p>Copia el enlace y envíalo a quien quieras invitar.</p><input id="lobbyInviteLink" aria-label="Enlace o código Haxball" placeholder="Link o código de la sala"><p id="lobbyInviteStatus" role="status"></p><div class="fila-btns"><button type="button" class="lobby-primary" id="lobbyCopy">Copiar enlace</button><button class="lobby-outline">Cerrar</button></div></form></dialog>
 </section>
+<dialog id="grupoDialog" class="lobby-dialog grupo-dialog">
+  <header><div><small>COMUNIDAD T3A</small><h2>Amigos y grupo</h2></div><button id="grupoCerrar" class="grupo-pill" aria-label="Cerrar">×</button></header>
+  <p id="grupoEstado" role="status"></p>
+  <div id="grupoLogin"><p>Conecta tu identidad de Discord para jugar con amigos de T3A.</p><button id="grupoConectar" class="lobby-primary">Conectar Discord</button></div>
+  <div id="grupoContenido" hidden>
+    <div class="grupo-bloque"><div class="grupo-linea"><b id="grupoTitulo">Tu grupo</b><button id="grupoCrear" class="grupo-pill">Crear grupo</button><button id="grupoSalir" class="grupo-pill" hidden>Salir</button></div>
+      <div id="grupoMiembros"></div><div id="grupoCodigoArea" class="grupo-linea" hidden><input id="grupoCodigo" readonly aria-label="Código de invitación del grupo"><button id="grupoCopiar" class="grupo-pill">Copiar</button></div>
+      <div class="grupo-linea"><input id="grupoUnirCodigo" placeholder="Código de invitación" aria-label="Código para unirse"><button id="grupoUnir" class="grupo-pill">Unirme</button></div>
+      <div id="grupoInvitaciones"></div></div>
+    <div class="grupo-bloque"><b>Amigos de T3A</b><div class="grupo-linea"><input id="grupoBuscarTexto" placeholder="Usuario exacto de Discord o ID" aria-label="Buscar amigo"><button id="grupoBuscar" class="grupo-pill">Buscar</button></div><div id="grupoResultados"></div><div id="grupoSolicitudes"></div><div id="grupoAmigos"></div></div>
+    <div class="grupo-bloque" id="grupoChatArea" hidden><div class="grupo-linea"><b>Chat privado del grupo</b><button id="grupoVoz" class="grupo-pill">Activar voz</button><button id="grupoMute" class="grupo-pill" hidden>Silenciar</button></div><div id="grupoMensajes" role="log" aria-live="polite"></div><form id="grupoMensajeForm" class="grupo-linea"><input id="grupoMensaje" maxlength="500" placeholder="Escribe un mensaje" aria-label="Mensaje al grupo"><button class="grupo-pill" type="submit">Enviar</button></form><button id="grupoSala" class="lobby-link">Copiar enlace de sala Haxball</button></div>
+    <button id="grupoDesconectar" class="lobby-link">Desconectar del servicio de grupos</button>
+  </div>
+</dialog>
 
 <section id="replays" hidden aria-label="Biblioteca de replays">
  <div class="rec-head"><div><h1>Biblioteca de replays</h1><small>Revisa, reproduce y analiza tus partidos. También puedes ver y gestionar tus clips.</small></div><button id="recClose">Volver ×</button></div>
@@ -2591,6 +2608,7 @@ $("formCrearSala").addEventListener("input",actualizarVistaSala);
 $("formCrearSala").addEventListener("click",actualizarVistaSala);
 </script>
 <script src="inicio.js"></script>
+<script src="grupos-ui.js"></script>
 <script src="teclado-ui.js"></script>
 <script src="pantallas-030.js"></script>
 <script>// Monitor explícito: no se consulta hardware ni red si el usuario no lo abre.
