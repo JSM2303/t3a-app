@@ -2,6 +2,8 @@
 // queda una marca; si la app se cerró sola antes de los 20 segundos, la próxima vez arranca en Automática.
 "use strict";
 const fs = require("fs");
+const GRAFICAS_PUBLICAS = Object.freeze(["auto","d3d11","d3d11on12","gl"]);
+const graficaPublica = modo => GRAFICAS_PUBLICAS.includes(modo)?modo:"auto";
 const GRAFICAS = ["auto", "d3d11", "d3d12", "d3d12original", "d3d11on12", "vulkan", "gl"];
 // Migración una sola vez: activa GPU dedicada también en instalaciones anteriores.
 function prepararGpu(ajustes){
@@ -120,4 +122,4 @@ function escenaDiagnostico(){
 function htmlPruebaCanvas(){
   return '<!doctype html><html lang="es"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; img-src data:"><title>T3A · Diagnóstico Canvas</title><style>body{margin:28px;background:#101824;color:#eee;font:16px system-ui}main{display:flex;flex-wrap:wrap;gap:16px}section{background:#243247;padding:16px;border-radius:10px}canvas{display:block;width:320px;max-width:100%;height:auto;border:1px solid #777}small{display:block;margin-bottom:10px}img{width:48px;height:48px;vertical-align:middle;image-rendering:pixelated}p{line-height:1.5}</style><h1>Prueba gráfica de T3A</h1><p>Debes ver dos tarjetas oscuras, un cuadrado verde, mosaico amarillo, texto y una barra roja en movimiento. La imagen PNG debe ser amarilla y gris: <img id="imagen" alt="PNG"></p><main><section><h2>Canvas 2D normal</h2><small id="normalestado"></small><canvas id="normal" width="320" height="232"></canvas></section><section><h2>Canvas de baja latencia</h2><small id="directoestado"></small><canvas id="directo" width="320" height="232"></canvas></section></main><p id="estado">Preparando PNG…</p><p>Cierra esta ventana para detener la animación. No mide FPS de HaxBall.</p><script>('+escenaDiagnostico.toString()+')();</script></html>';
 }
-module.exports = { htmlPruebaCanvas, esD3D12, falloGpuD3D12, switchesD3D12, prepararGpu, resumirGpu, detectarGpu, limpiarCaches, crearPrioridad, GRAFICAS, alArrancar, probar, anduvo, dondeEstaba };
+module.exports = { GRAFICAS_PUBLICAS, graficaPublica, htmlPruebaCanvas, esD3D12, falloGpuD3D12, switchesD3D12, prepararGpu, resumirGpu, detectarGpu, limpiarCaches, crearPrioridad, GRAFICAS, alArrancar, probar, anduvo, dondeEstaba };

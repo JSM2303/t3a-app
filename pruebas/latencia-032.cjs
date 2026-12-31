@@ -35,5 +35,5 @@ assert.equal(presentarPublico({...d,muestraPartido:{edad:90}},{}).comparacion,nu
 const src=fs.readFileSync("capa_sala.js","utf8"),main=fs.readFileSync("main.js","utf8"),ui=fs.readFileSync("interfaz.html","utf8");
 assert(src.includes("conexiones.set(this,aj.conexion)")&&src.includes('conexiones.get(pc)==="ipv4"'));
 assert(main.includes("if(partido.enSala)return; // aplicar sólo entre salas"));
-assert(ui.includes('id="redComparar"')&&ui.includes('id="redBase"'));
+assert(!ui.includes('id="redComparar"')&&!ui.includes('id="redBase"'));
 console.log("OK: 480 FPS simulados, entrega prioritaria, reducción temporal, recuperación, Monitor, diagnóstico WebRTC sin IP y comparación con muestras suficientes.");

@@ -963,21 +963,20 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
           <div class="elegir" id="escala" role="group" aria-label="Escala de resolución">
             <button class="chip" data-escala="1">100%</button><button class="chip" data-escala="0.75">75%</button>
             <button class="chip" data-escala="0.5">50%</button><button class="chip" data-escala="0.25">25%</button></div></div>
-        <div class="opcion-col"><span class="txt"><b>FPS y sincronización</b><small>«Monitor» dibuja a la par de tu pantalla. Los límites superiores pueden reducir la espera de presentación si hay margen, pero consumen más recursos. Se aplica en el momento. «Sin límite adaptativo» dibuja por encima del monitor: añade hasta dos cuadros por refresco si hay margen. Si detecta sobrecarga, reduce los cuadros extra y se recupera automáticamente. 1100 es un objetivo experimental que cede cuando falta margen o hay entrada pendiente. El contador muestra dibujos del cliente, no imágenes físicas del monitor.</small></span>
+        <div class="opcion-col"><span class="txt"><b>FPS y sincronización</b><small>Monitor sincroniza el dibujo con tu pantalla. Los objetivos superiores pueden mejorar la respuesta si hay margen. El modo adaptativo reduce los dibujos extra ante sobrecarga o entrada pendiente. Los FPS indican dibujos del cliente, no refrescos físicos.</small></span>
           <div class="elegir" id="fpsModo" role="group" aria-label="FPS">
             <button class="chip" data-fps="0">Monitor (sincronizado)</button><button class="chip" data-fps="120">120</button><button class="chip" data-fps="144">144</button><button class="chip" data-fps="165">165</button><button class="chip" data-fps="240">240</button><button class="chip" data-fps="360">360</button><button class="chip" data-fps="480">480</button><button class="chip" data-fps="1100">1100 (objetivo)</button><button class="chip" data-fps="5000">Sin límite adaptativo</button></div></div>
         <label class="opcion"><span class="txt"><b>Priorizar estabilidad y latencia</b><small>Si se acumulan tareas locales, reduce o pausa temporalmente los FPS extra sin cambiar el ping, la física ni la calidad gráfica seleccionada.</small></span><span class="switch"><input type="checkbox" id="optProtegerLatencia"><span></span></span></label>
-<label class="opcion"><span class="txt"><b>Optimizar cámara cercana</b><small>Reutiliza el decorado al seguir al jugador y evita superficies de pantalla innecesarias en el piso. Conserva la geometría, texturas y animaciones; puedes desactivar para comparar.</small></span><span class="switch"><input type="checkbox" id="optCercanaRapida"><span></span></span></label>
+<label class="opcion"><span class="txt"><b>Optimizar cámara cercana</b><small>Reutiliza el decorado al seguir al jugador y evita superficies de pantalla innecesarias en el piso. Conserva la geometría, texturas y animaciones.</small></span><span class="switch"><input type="checkbox" id="optCercanaRapida"><span></span></span></label>
 <label class="opcion"><span class="txt"><b>Zoom con la rueda</b><small>Sobre la cancha, cambia el zoom local sin enviar teclas ni tocar la física.</small></span><span class="switch"><input type="checkbox" id="optZoomRueda"><span></span></span></label>
 <div class="opcion-col"><span class="txt"><b>Paso de zoom con rueda</b></span><div class="elegir" id="pasoZoom" role="group" aria-label="Paso de zoom"><button class="chip" data-v="10">10%</button><button class="chip" data-v="20">20%</button><button class="chip" data-v="30">30%</button></div></div>
 </div>
-<div class="tarjeta video-tarjeta"><h3>Equipo y gráficos</h3>        <div class="opcion-col"><span class="txt"><b>Motor gráfico</b><small>Motor solicitado a Chromium. DirectX 12 usa Graphite/Dawn; el modo alternativo evita DirectComposition para investigar pantallas blancas. Reinicia, verifica la GPU y comprueba la imagen antes de comparar FPS.</small></span>
-          <div class="elegir" id="grafica" role="group" aria-label="Motor gráfico"><button class="chip" data-v="auto">Automático</button><button class="chip" data-v="d3d11">DirectX 11</button><button class="chip" data-v="d3d12">DirectX 12 · Graphite (presentación alternativa)</button><button class="chip" data-v="d3d12original">DirectX 12 · Graphite (original)</button><button class="chip" data-v="d3d11on12">D3D11 sobre D3D12</button><button class="chip" data-v="vulkan">Vulkan</button><button class="chip" data-v="gl">OpenGL</button></div></div>
+<div class="tarjeta video-tarjeta"><h3>Equipo y gráficos</h3>        <div class="opcion-col"><span class="txt"><b>Motor gráfico</b><small>Selecciona el motor gráfico de la aplicación. Si tienes problemas de imagen, vuelve a Automático. Requiere reiniciar.</small></span>
+          <div class="elegir" id="grafica" role="group" aria-label="Motor gráfico"><button class="chip" data-v="auto">Automático</button><button class="chip" data-v="d3d11">DirectX 11</button><button class="chip" data-v="d3d11on12">D3D11 sobre D3D12</button><button class="chip" data-v="gl">OpenGL</button></div></div>
         <label class="opcion"><span class="txt"><b>Preferir GPU dedicada (NVIDIA / AMD)</b><small>Activa por defecto al iniciar. Windows puede aplicar su propia selección; puede consumir más batería.</small></span>
           <span class="switch"><input type="checkbox" id="optPlaca"><span></span></span></label>
-        <div class="opcion-col"><span class="txt"><b>GPU detectada</b><small id="gpuEstado" role="status">Consultando el motor gráfico…</small><small id="gpuRender"></small><small id="gpuDx12Aviso" role="status" style="display:block;margin-top:5px"></small></span>
+        <div class="opcion-col"><span class="txt"><b>GPU detectada</b><small id="gpuEstado" role="status">Consultando el motor gráfico…</small><small id="gpuRender"></small></span>
         <div class="fila-btns"><button class="btn chico" id="gpuVerificar">Verificar GPU</button><button class="btn chico" id="gpuWindows" hidden>Gráficos de Windows</button></div></div>
-        <div class="opcion-col"><span class="txt"><b>Diagnóstico gráfico</b><small>Abre pruebas independientes con el motor actual. Sal de la sala antes de probar; cierra cada ventana después de verla.</small></span><div class="fila-btns"><button class="btn chico" id="dx12Canvas">Probar Canvas</button><button class="btn chico" id="dx12Limpio">HaxBall limpio</button></div></div>
         <div class="reiniciar" id="reiniciarVideo"><span>Se aplica al reiniciar la app.</span><button class="btn chico rojo">Reiniciar ahora</button></div>
 <div class="opcion-col"><span class="txt"><b>Prioridad en Windows</b><small>Sólo procesos de T3A. Alta es opcional y puede perjudicar otras apps, audio o red si el PC está saturado. Normal es el valor de fábrica. Nunca usa tiempo real.</small></span><div class="elegir" id="prioridadVideo" role="group" aria-label="Prioridad en Windows"><button class="chip" data-v="normal">Normal</button><button class="chip" data-v="superior">Por encima de normal</button><button class="chip" data-v="alta">Alta</button></div></div>
 <label class="opcion"><span class="txt"><b>Mantener la pantalla encendida</b><small>Evita suspensión y apagado automático mientras T3A está abierta. Consume más batería.</small></span><span class="switch"><input type="checkbox" id="optPantallaActiva"><span></span></span></label>
@@ -1017,21 +1016,13 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
           <label><span><b>Perfil gráfico</b><small>Calidad de las texturas de cancha y estadio.</small></span><select class="entrada" id="rendCalidad"><option value="actual">Personalizado / conservar</option><option value="alta">Alto</option><option value="media">Medio</option><option value="baja">Bajo</option></select></label>
           <div class="rend-acciones"><button id="rendCancelar" class="btn">Cancelar</button><button id="rendAplicar" class="btn rojo">Aplicar cambios</button></div>
         </div>
-        <div class="rend-config"><h3>Encontrar el mejor rendimiento</h3>
-          <p class="nota">Compara configuraciones en una misma sala privada, con la misma cancha y cantidad de jugadores. Inicia la prueba, cierra Ajustes y juega 30–60 segundos moviéndote y pateando. Para cambiar motor gráfico necesitas reiniciar. Si todas las pruebas tienen al menos 25 cambios de control confirmados, se prioriza la menor demora tecla → dibujo. Si faltan muestras, se usa la espera de teclado P95 y los FPS, descartando picos excesivos. No mide latencia física hasta pantalla.</p>
-          <div class="fila-btns"><button class="btn chico rojo" id="pruebaRendIniciar">Iniciar prueba</button><button class="btn chico" id="pruebaRendVer">Ver resultado</button><button class="btn chico" id="pruebaRendBorrar">Borrar pruebas</button></div>
-          <p class="nota" id="pruebaRendEstado" role="status"></p><div id="pruebaRendLista"></div>
-        </div>
-        <details class="rend-diagnostico"><summary>Diagnóstico y conexión</summary><div class="fila-btns"><button id="monitorIniciar" class="btn chico rojo">Iniciar monitor</button><button id="monitorGPU" class="btn chico" disabled>Medir uso GPU</button></div>
+        <details class="rend-diagnostico"><summary>Monitor de rendimiento y conexión</summary><div class="fila-btns"><button id="monitorIniciar" class="btn chico rojo">Iniciar monitor</button><button id="monitorGPU" class="btn chico" disabled>Medir uso GPU</button></div>
         <p class="nota" id="monitorEstado">Inicia el monitor para consultar datos reales de la última partida.</p><div id="monitorDatos" class="video-grid"></div><p id="monitorConsejo" class="nota"></p><p id="monitorNota" class="nota"></p>
-        <h3>Comparar conexión</h3>
-        <p class="nota">Juega al menos 30 segundos en la misma sala y guarda una referencia. Cambia el modo de conexión o los FPS objetivo (sólo uno a la vez), sal y vuelve a entrar, juega otros 30 segundos y compara. Los datos se conservan sólo mientras la app está abierta.</p>
-        <div class="fila-btns"><button class="btn chico" id="redBase" disabled>Guardar referencia A</button><button class="btn chico" id="redComparar" disabled>Comparar con A</button><button class="btn chico" id="redBorrar" disabled>Borrar referencia</button></div>
-        <p id="redResultado" class="nota" role="status"></p></details>
+        </details>
       </article>
-      <h3>Conexión</h3><div class="tarjeta" style="padding:0 16px">        <div class="opcion-col"><span class="txt"><b>Conexión con las salas</b><small>Si una sala tiene ping alto, compara los modos en el mismo host. «Sólo IPv4» filtra candidatos IPv6 de la conexión; «Red principal» limita las interfaces ofrecidas por WebRTC (puede no funcionar con ciertas VPN). Sal de la sala y vuelve a entrar para aplicar los cambios; no se cambia la ruta durante un partido. Tocá el cuadro FPS/ping para abrir el diagnóstico de rendimiento y conexión en vivo.</small></span>
+      <h3>Conexión</h3><div class="tarjeta" style="padding:0 16px">        <div class="opcion-col"><span class="txt"><b>Conexión con las salas</b><small>Automática es la opción recomendada. Puedes elegir IPv4 o la red principal si tienes problemas de conexión. Vuelve a entrar a la sala para aplicar los cambios. Si no conecta, vuelve a Automática.</small></span>
           <div class="elegir" id="conexionModo" role="group" aria-label="Conexión con las salas">
-            <button class="chip" data-conexion="auto">Automática</button><button class="chip" data-conexion="ipv4">Sólo IPv4</button><button class="chip" data-conexion="principal">Red principal</button><button class="chip" data-conexion="ipv4principal">IPv4 + red principal</button></div></div><label class="opcion"><span class="txt"><b>Priorizar conexión y respuesta</b><small>Si el ping del juego supera repetidamente al RTT WebRTC, prueba menos dibujos extra y conserva la reducción sólo si observa una mejora. No cambia rutas ni extrapolación. Requiere Priorizar estabilidad y latencia.</small></span><span class="switch"><input type="checkbox" id="optPriorizarRed"><span></span></span></label>
+            <button class="chip" data-conexion="auto">Automática</button><button class="chip" data-conexion="ipv4">Sólo IPv4</button><button class="chip" data-conexion="principal">Red principal</button><button class="chip" data-conexion="ipv4principal">IPv4 + red principal</button></div></div><label class="opcion"><span class="txt"><b>Priorizar conexión y respuesta</b><small>Reduce temporalmente la carga de dibujo si afecta la respuesta de la conexión. No cambia rutas ni extrapolación. Requiere Priorizar estabilidad y latencia.</small></span><span class="switch"><input type="checkbox" id="optPriorizarRed"><span></span></span></label>
 </div></div>
       <div class="cat" data-cat="juego" data-sub="Ajustes de la jugabilidad y compensación del ping.">
       <h3>Juego</h3><div class="tarjeta" style="padding:0 16px">        <div class="opcion-col"><span class="txt"><b>Extrapolación <span class="hx-valor" data-hx-ver="extrapolation"></span></b><small>Adelanta lo que ves para compensar el ping. Compara cambios pequeños de 5–10 ms si el ping es estable; si ves que los jugadores «saltan», vuelve atrás. También se cambia por perfil.</small></span>
@@ -1182,12 +1173,8 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
           <input class="entrada" id="optAppId" style="width:100%" placeholder="Ej.: 1234567890123456789" inputmode="numeric" spellcheck="false">
           <p class="nota estado-discord" id="estadoDiscord" style="margin:8px 0 0"></p>
       </div>
-        <h3>Diagnóstico</h3>
-      <div class="tarjeta">
-        <p style="margin:0 0 12px" class="nota">Entrá a una sala con un partido andando y tocá Grabar. Tarda unos segundos y guarda cómo arma y dibuja Haxball la pantalla, para sumar pelotas, avatar con imagen y el estadio alrededor de la cancha.</p>
-        <button class="btn rojo" id="diag">Grabar diagnóstico</button>
-        <button class="btn" id="carpetaApp" style="margin-left:6px">Abrir carpeta</button>
-      </div>
+        <h3>Archivos locales</h3>
+      <div class="tarjeta"><button class="btn" id="carpetaApp">Abrir carpeta de T3A</button></div>
       </div>
       </div>
     </div>
@@ -1195,15 +1182,6 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
   </div>
 </aside>
 <div class="aviso" id="aviso" role="status" aria-live="polite"></div>
-<div id="t3aHerramientasInternas" hidden aria-hidden="true" inert style="display:none!important">
-<div class="opcion-col"><span class="txt"><b>Presentación GPU→GPU D3D11 (Alpha 3)</b><small>Copia texturas de la ventana directamente en D3D11, sin bitmaps de CPU. Se muestra al volver al partido; al mover el ratón vuelve a la vista original. F10 desactiva. Raw Input diagnóstico, sin sustituir las teclas de juego.</small></span><div class="fila-btns"><button class="btn chico" id="t3aPresentAbrir">Activar</button><button class="btn chico" id="t3aPresentCerrar">Desactivar</button></div><small id="t3aPresentEstado" aria-live="polite">Desactivado</small></div><div class="opcion-col"><span class="txt"><b>Raw Input independiente (Alpha 8)</b><small>Medición sola o prioridad experimental de dibujo: cede cuadros extra brevemente ante señales anónimas de teclado. No sustituye los controles oficiales. Al abrir Ajustes muestra la última lectura.</small></span><div class="fila-btns"><button class="btn chico" id="t3aRawAbrir">Sólo medición</button><button class="btn chico" id="t3aRawPrioridad">Prioridad experimental</button><button class="btn chico" id="t3aRawCerrar">Desactivar</button></div><small id="t3aRawEstado" aria-live="polite">Desactivado</small></div><div class="opcion-col"><span class="txt"><b>Vista táctica nativa D3D11 (experimental)</b><small>Dibuja los cuadros existentes de clips en una ventana T3A nativa, sin crear otra partida. Activa los clips; el juego original sigue recibiendo controles. No sustituye el mapa ni la física oficial.</small></span><div class="fila-btns"><button class="btn chico" id="t3aVisorAbrir">Abrir visor</button><button class="btn chico" id="t3aVisorCerrar">Cerrar visor</button></div></div>
-<label class="opcion"><span class="txt"><b>Caché de cancha y laterales</b><small>Reutiliza el césped, cemento y parquet a resolución de pantalla y los fotógrafos cuando la cámara está quieta. Las líneas, el balón y jugadores permanecen en el dibujo original. Desactívala para comparar.</small></span><span class="switch"><input type="checkbox" id="optCacheCancha"><span></span></span></label>
-<label class="opcion"><span class="txt"><b>Caché panorámica del estadio</b><small>Reutiliza la composición de la grada, ciudad y efectos cuando la cámara está quieta. Conserva resolución, animación y controles. Desactívala para comparar el rendimiento.</small></span><span class="switch"><input type="checkbox" id="optCacheEstadio"><span></span></span></label>
-<label class="opcion"><span class="txt"><b>Franjas compactas (cámara cercana)</b><small>Reserva sólo las partes visibles del decorado a resolución completa. Desactiva para volver a la textura panorámica completa y comparar.</small></span><span class="switch"><input type="checkbox" id="optFranjasCercanas"><span></span></span></label>
-<label class="opcion"><span class="txt"><b>Césped cercano: patrón original</b><small>Usa el mismo patrón de césped sin la textura intermedia de pantalla. Mantiene el dibujo nativo y la caché de laterales. No es copia directa de material.</small></span><span class="switch"><input type="checkbox" id="optMaterialCercanoOrigen"><span></span></span></label>
-<label class="opcion"><span class="txt"><b>Arcos y laterales unidos (cámara cercana)</b><small>Prueba de rendimiento: reutiliza red quieta y cámaras decorativas en una superficie por arco. Los impactos y festejos conservan su animación. Desactiva para comparar.</small></span><span class="switch"><input type="checkbox" id="optCacheArcosCercanos"><span></span></span></label>
-<label class="opcion"><span class="txt"><b>Tiempos de dibujo</b><small>Activa además el perfil CPU por capas y cámara (1 de cada 32 dibujos). Juega con el panel cerrado y consulta Rendimiento después. Desactiva para jugar normalmente. No mide tiempos GPU ni input lag.</small></span><span class="switch"><input type="checkbox" id="optMedirDibujo"><span></span></span></label>
-</div>
 <script src="buscar_ajustes.js"></script>
 <script src="color_tema.js"></script>
 <script src="camisetas.js"></script>
@@ -1342,7 +1320,7 @@ function irCat(k) {
   if ($("buscarAj").value) { $("buscarAj").value = ""; buscarAj(); }
   if(k!=="rendimiento"&&relojMonitorT3A)pararMonitorT3A();
   catAjustes = k;
-  if(k==="rendimiento"){sincronizarRendimiento030();consultarResumen030();if(typeof consultarPruebaRendimiento==="function")consultarPruebaRendimiento("estado");}
+  if(k==="rendimiento"){sincronizarRendimiento030();consultarResumen030();}
   document.querySelectorAll(".cats [data-ir]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.ir === k)));
   document.querySelectorAll(".cat").forEach((c) => c.classList.toggle("activa", c.dataset.cat === k));
   if (abierta === "ajustes") $("panelSub").textContent = document.querySelector(`.cat[data-cat="${k}"]`).dataset.sub;
@@ -1738,8 +1716,6 @@ $("verClave").onclick = () => { claveVisible = !claveVisible; pintarClave(); };
 $("copiarClave").onclick = async () => { const r = await river.auth("copiar"); avisar(r.ok ? "Clave copiada. No se la pases a nadie." : "Todavía no hay clave."); };
 $("guardarClave").onclick = async () => { const r = await river.auth("guardar"); if (r.mensaje) avisar(r.mensaje); };
 $("restaurarClave").onclick = async () => { const r = await river.auth("restaurar"); if (r.mensaje) avisar(r.mensaje); setTimeout(pintarClave, 2500); };
-$("diag").onclick = async () => { $("diag").disabled = true; avisar("Grabando… seguí jugando unos segundos");
-  await river.diagnostico(); $("diag").disabled = false; avisar("Listo: quedó diagnostico.html en Documentos\\T3A app"); };
 $("carpetaApp").onclick = () => river.abrirCarpeta();
 
 document.addEventListener("click", (e) => {
@@ -2487,29 +2463,23 @@ function pintarVideo() {
   const v = { grafica: aj.grafica || "auto", alEmpezar: aj.alEmpezar || "no" };
   for (const k of Object.keys(v)) $(k).querySelectorAll(".chip").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === v[k])));
   for(const [id,key,def] of [["prioridadVideo","prioridadVideo","normal"],["calidadCancha","calidadCancha","alta"],["calidadArena","calidadArena","alta"],["pasoZoom","pasoZoom","20"]]) $(id).querySelectorAll(".chip").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===String(aj[key]||def))));
-  for(const [id,key] of [["optPantallaActiva","pantallaActiva"],["optMedirDibujo","medirDibujo"],["optMenuLigero","menuLigero"],["optZoomRueda","zoomRueda"],["optCacheCompacta","cacheCompacta"]]) $(id).checked=aj[key]===true;
-  $("optCacheEstadio").checked=aj.cacheEstadio!==false;
-  $("optCacheCancha").checked=aj.cacheCancha!==false;
-  $("optFranjasCercanas").checked=aj.franjasCercanas===true;
-  $("optMaterialCercanoOrigen").checked=aj.materialCercanoOrigen!==false;
-  $("optCacheArcosCercanos").checked=aj.cacheArcosCercanos===true;
+  for(const [id,key] of [["optPantallaActiva","pantallaActiva"],["optMenuLigero","menuLigero"],["optZoomRueda","zoomRueda"],["optCacheCompacta","cacheCompacta"]]) $(id).checked=aj[key]===true;
   document.body.dataset.menuLigero=aj.menuLigero===true?"1":"0";
   $("optPlaca").checked = aj.placaPotente !== false; $("optCompleta").checked = aj.abrirCompleta === true;
   $("reiniciarVideo").classList.toggle("visible", !!videoAhora && (videoAhora.escala !== Number(aj.escala||1) || videoAhora.grafica !== v.grafica || videoAhora.placaPotente !== (aj.placaPotente === true)));
 }
 for (const k of ["grafica", "alEmpezar","prioridadVideo","calidadCancha","calidadArena","pasoZoom"]) $(k).querySelectorAll(".chip").forEach((b) => (b.onclick = () => guardar({ [k]: k==="pasoZoom"?Number(b.dataset.v):b.dataset.v })));
-for(const [id,key] of [["optPantallaActiva","pantallaActiva"],["optMedirDibujo","medirDibujo"],["optMenuLigero","menuLigero"],["optZoomRueda","zoomRueda"],["optCacheCompacta","cacheCompacta"],["optCacheEstadio","cacheEstadio"],["optCacheCancha","cacheCancha"],["optFranjasCercanas","franjasCercanas"],["optMaterialCercanoOrigen","materialCercanoOrigen"],["optCacheArcosCercanos","cacheArcosCercanos"]]) $(id).onchange=e=>guardar({[key]:e.target.checked});
+for(const [id,key] of [["optPantallaActiva","pantallaActiva"],["optMenuLigero","menuLigero"],["optZoomRueda","zoomRueda"],["optCacheCompacta","cacheCompacta"]]) $(id).onchange=e=>guardar({[key]:e.target.checked});
 $("optPlaca").onchange = (e) => guardar({ placaPotente: e.target.checked });
 $("optCompleta").onchange = (e) => guardar({ abrirCompleta: e.target.checked });
 $("reiniciarVideo").querySelector("button").onclick = () => river.reiniciarApp();
 $("limpiarCacheVideo").onclick=async()=>{const r=await river.limpiarCacheVideo();if(r?.mensaje)avisar(r.mensaje);};
 function pintarGpu(v){
   const g=v?.gpu;
-  $("gpuDx12Aviso").textContent=v?.fallosGpuD3D12?"Proceso gráfico falló: vuelve a Automático y reinicia.":v?.grafica==="d3d12"?"Presentación alternativa solicitada (DirectComposition desactivado).":v?.grafica==="d3d12original"?"Presentación original de Graphite.":"";
 
   $("gpuWindows").hidden=!v?.windows;
   $("gpuEstado").textContent=!g?"No se pudo confirmar la GPU.":g.software?"Renderizado por software. Revisa los controladores.":g.nvidiaActiva?"NVIDIA activa en Chromium":g.nvidia?"NVIDIA detectada, pero su uso no está confirmado":g.activa.length?"GPU activa: "+g.activa.map(x=>x.nombre||x.fabricante).join(", "):"No se pudo confirmar qué adaptador está activo.";
-  $("gpuRender").textContent=g?[g.renderer||(g.lista.map(x=>x.nombre||x.fabricante).join(" / ")),g.skia?"Skia: "+g.skia:"",["d3d12","d3d12original"].includes(v.grafica)?(g.d3d12Confirmado?"Graphite D3D12 confirmado (Canvas y composición acelerados)":"D3D12 no confirmado; no comparar FPS"):"","Canvas 2D: "+(g.canvas||"N/D"),g.composicion?"Composición: "+g.composicion:""].filter(Boolean).join(" · "):"";
+  $("gpuRender").textContent=g?[g.renderer||(g.lista.map(x=>x.nombre||x.fabricante).join(" / ")),g.skia?"Skia: "+g.skia:"","Canvas 2D: "+(g.canvas||"N/D"),g.composicion?"Composición: "+g.composicion:""].filter(Boolean).join(" · "):"";
 }
 async function consultarVideo(avisos=false){
   $("gpuVerificar").disabled=true;
@@ -2520,28 +2490,6 @@ async function consultarVideo(avisos=false){
 }
 $("gpuVerificar").onclick=()=>consultarVideo();
 $("gpuWindows").onclick=()=>river.abrirGraficosWindows();
-for(const [id,modo] of [["dx12Canvas","canvas"],["dx12Limpio","limpio"]]) $(id).onclick=async()=>{
-  try{const r=await river.diagnosticoDx12(modo);if(!r?.ok)avisar(r?.mensaje||"No se pudo abrir la prueba.");}
-  catch{avisar("No se pudo abrir la prueba.");}
-};
-for(const [id,accion] of [["t3aVisorAbrir","abrir"],["t3aVisorCerrar","cerrar"]]){
-  $(id).onclick=async()=>{try{const r=await river.visorNativo(accion);avisar(r.mensaje);}catch{avisar("No se pudo iniciar el visor nativo.");}};
-}
-
-async function consultarPresentador(){
-  try{const r=await river.presentador("estado");$("t3aPresentEstado").textContent=r.estado+(r.activo?" · "+r.origin+" cuadros/s de origen · "+r.fps+" Present/s (cuadros nuevos) · "+r.descartados+" descartadas · Raw Input "+(r.rawOk?r.raw+" eventos/s":"no confirmado")+(r.gpu?" · GPU "+(r.gpu===4318?"NVIDIA":r.gpu===32902?"Intel":r.gpu===4098?"AMD":r.gpu):""):"");}catch{}
-}
-for(const [id,accion] of [["t3aPresentAbrir","abrir"],["t3aPresentCerrar","cerrar"]]){
-  $(id).onclick=async()=>{try{const r=await river.presentador(accion);avisar(r.mensaje);consultarPresentador();}catch{avisar("Presentador no disponible.");}};
-}
-// El sondeo experimental queda reservado para herramientas internas.
-async function consultarRawT3A(){
-  try{const r=await river.rawT3A("estado");$("t3aRawEstado").textContent=r.estado+(r.activo&&r.rawOk?" · "+r.raw+" eventos/s (última lectura)"+(r.prioridad?" · "+r.pulsos+" señales":""):"");}catch{}
-}
-for(const [id,accion] of [["t3aRawAbrir","abrir"],["t3aRawPrioridad","prioridad"],["t3aRawCerrar","cerrar"]]){
-  $(id).onclick=async()=>{try{const r=await river.rawT3A(accion);avisar(r.mensaje);consultarRawT3A();}catch{avisar("Raw Input no disponible.");}};
-}
-// El monitor público consulta Raw Input sólo cuando se solicita.
 consultarVideo(true);
 
 /* ---------- el color de la app (color_tema.js) ---------- */
@@ -2711,44 +2659,7 @@ $("formCrearSala").addEventListener("click",actualizarVistaSala);
 <script src="teclado-ui.js"></script>
 <script src="pantallas-030.js"></script>
 <script>// Monitor explícito de hardware; durante el partido se consultan contadores WebRTC locales cada 2 s.
-let redReferencia=null,redActual=null;
-let pruebaRendOcupada=false;
-const etiquetaGrafica=m=>({auto:"Automático",d3d11:"DirectX 11",d3d12:"DX12 Graphite · alternativa",d3d12original:"DX12 Graphite · original",d3d11on12:"D3D11 sobre D3D12",vulkan:"Vulkan",gl:"OpenGL"}[m]||m);
-async function consultarPruebaRendimiento(accion){
-  if(pruebaRendOcupada)return;
-  pruebaRendOcupada=true;
-  try {
-    const r=await river.pruebaRendimiento(accion);if(!r)throw Error();
-    const estados={sin_prueba:"Selecciona un motor y FPS, entra a una sala e inicia la prueba.",sin_sala:"Entra a una sala privada en HaxBall antes de comenzar.",reiniciar:"Reinicia para aplicar los cambios gráficos.",software:"El motor está usando renderizado por software. Prueba otro.",sin_gpu:"No se pudo confirmar el motor gráfico.",d3d12_no_confirmado:"D3D12 no confirmado o proceso GPU fallido; no se guarda esta prueba.",imagen_no_validada:"Prueba cancelada: primero verifica la imagen.",midiendo:"Prueba en curso. Vuelve al juego y usa el teclado durante 30–60 s.",lista:"Prueba guardada.",insuficiente:"No hubo suficientes eventos de teclado. Repite moviéndote y pateando.",caducada:"La prueba caducó. Inicia otra.",invalidada:"Cambió la configuración o la sala. Inicia otra prueba.",borrado:"Pruebas eliminadas.",error:"No se pudo completar la prueba."};
-    $("pruebaRendEstado").textContent=(estados[r.estado]||"")+(r.estado==="midiendo"&&r.segundos!=null?" "+r.segundos+" s · "+r.teclas+" eventos.":"");
-    const fmt=m=>(m.conf.revisionGpu===2?etiquetaGrafica(m.conf.grafica):m.conf.grafica==="d3d12"?"DX12 Graphite · versión anterior":etiquetaGrafica(m.conf.grafica))+" · "+(m.conf.fps||"Monitor")+" FPS objetivo · prioridad "+m.conf.prioridad+" · escala "+Math.round(m.conf.escala*100)+"%"+(m.conf.competitivo?" · competitivo":"")+(m.conf.ab?" · reloj "+m.conf.ab.reloj+(m.conf.ab.raw?" · Raw":"")+(m.conf.ab.presentador?" · WGC":"")+(m.conf.ab.entradaOriginal?" · entrada original":"")+(m.conf.ab.canvasOriginal?" · canvas original":"")+(m.conf.ab.visualLigero?" · capa ligera":"")+(m.conf.ab.fotosOriginal?" · fotos originales":"")+(m.conf.ab.guardiaOff?" · guardia off":"")+(m.conf.ab.arcosOff?" · arcos separados":"")+(m.conf.ab.timersLegacy?" · timers legacy":"")+(m.conf.ab.respuestaOriginal===true?" · respuesta original":m.conf.ab.respuestaOriginal===false?" · respuesta directa":""):" · versión anterior");
-    $("pruebaRendLista").innerHTML=(r.recomendacion?'<p><b>Recomendación medida: '+esc(fmt(r.recomendacion))+'</b></p><small>Busca estos ajustes en Video y Rendimiento. Compara sólo con las mismas condiciones de juego.</small>':'')+(r.muestras||[]).map(m=>'<div class="opcion-col"><b>'+esc(fmt(m))+'</b><small>'+esc((m.renderer+(m.skia?" · "+m.skia:"")))+'</small><small>'+esc(m.fps+" FPS promedio · "+m.fpsP10+" FPS P10 · teclado P95 "+m.p95+" ms · pico "+m.max+" ms · evento → próximo dibujo P95 "+(m.respuestaP95??"N/D")+" ms · entrega nativa P95 "+(m.envioP95??"N/D")+" ms · entrega → dibujo P95 "+(m.postEnvioP95??"N/D")+" ms ("+(m.envios??0)+" cambios) · tecla confirmada → dibujo P95 "+(m.totalNativaP95??"N/D")+" ms ("+(m.totalNativaN??0)+" cambios) · intervalo de dibujo P95 "+(m.intervaloP95??"N/D")+" ms · CPU dibujo P95 "+(m.cpuP95??"N/D")+" ms · "+m.segundos+" s")+'</small></div>').join("");
-    if(accion==="iniciar"&&r.estado==="midiendo"){cerrar();avisar("Prueba iniciada. Juega 30–60 segundos y vuelve a Rendimiento.");}
-  }catch{$("pruebaRendEstado").textContent="No se pudo consultar la prueba.";}finally{pruebaRendOcupada=false;}
-}
-$("pruebaRendIniciar").onclick=()=>consultarPruebaRendimiento("iniciar");
-$("pruebaRendVer").onclick=()=>consultarPruebaRendimiento("estado");
-$("pruebaRendBorrar").onclick=()=>consultarPruebaRendimiento("borrar");
-const redEtiqueta=m=>({auto:"Automática",ipv4:"Sólo IPv4",principal:"Red principal",ipv4principal:"IPv4 + red principal"}[m]||"N/D");
-const mismaConfigRed=(a,b)=>a.modo===b.modo&&a.objetivoFPS===b.objetivoFPS;
-const detalleRed=a=>redEtiqueta(a.modo)+(a.objetivoFPS==null?"":" · "+(a.objetivoFPS||"Monitor")+" FPS objetivo")+(a.rtt==null?"":" · RTT "+a.rtt+" ms");
-function pintarComparacionRed(){
-  $("redBase").disabled=!redActual;
-  $("redComparar").disabled=!redReferencia||!redActual||mismaConfigRed(redReferencia,redActual);
-  $("redBorrar").disabled=!redReferencia;
-}
-$("redBase").onclick=()=>{
-  if(!redActual)return;
-  redReferencia={...redActual};$("redResultado").textContent="Referencia A: "+detalleRed(redReferencia)+" · promedio "+redReferencia.promedio+" ms · P95 "+redReferencia.p95+" ms · "+redReferencia.picos+"/"+redReferencia.n+" picos.";pintarComparacionRed();
-};
-$("redComparar").onclick=()=>{
-  if(!redReferencia||!redActual||mismaConfigRed(redReferencia,redActual))return;
-  const a=redReferencia,b=redActual,d=b.p95-a.p95;
-  $("redResultado").textContent="A ("+detalleRed(a)+"): promedio "+a.promedio+" ms, P95 "+a.p95+" ms, picos "+a.picos+"/"+a.n+". B ("+detalleRed(b)+"): promedio "+b.promedio+" ms, P95 "+b.p95+" ms, picos "+b.picos+"/"+b.n+". Diferencia P95 B − A: "+(d>0?"+":"")+d+" ms. Compara en la misma sala; no garantiza el mejor resultado en otros hosts.";
-};
-$("redBorrar").onclick=()=>{redReferencia=null;$("redResultado").textContent="";pintarComparacionRed();};
 function pararMonitorT3A(){
-  redActual=null;pintarComparacionRed();
   clearInterval(relojMonitorT3A);relojMonitorT3A=null;monitorSesion++;
   $("monitorIniciar").textContent="Iniciar monitor";$("monitorGPU").disabled=true;
   $("monitorEstado").textContent="Monitor detenido. Se conservan las últimas cifras.";
@@ -2764,11 +2675,10 @@ async function consultarMonitorT3A(gpu=false){
     if(!d)throw Error("sin datos");
     const grupo=(titulo,filas)=>'<div class="tarjeta video-tarjeta"><h3>'+esc(titulo)+'</h3>'+filas.map(([k,v])=>'<div class="opcion" style="gap:12px"><span class="txt"><small>'+esc(k)+'</small></span><b style="text-align:right;max-width:56%;overflow-wrap:anywhere;font-size:13px">'+esc(v)+'</b></div>').join("")+'</div>';
     pintarRendimiento030(d);
-    redActual=d.comparacion||null;pintarComparacionRed();
     $("monitorDatos").innerHTML=grupo("Rendimiento",d.rendimiento)+grupo("Conexión",d.conexion);
     $("monitorConsejo").textContent="Recomendación: "+d.consejo;$("monitorNota").textContent=d.nota;
     $("monitorEstado").textContent="En vivo · cada 2 segundos. La consulta GPU es manual y puede tardar unos segundos.";
-  }catch{if(id===monitorSesion){redActual=null;pintarComparacionRed();$("monitorEstado").textContent="Diagnóstico no disponible; vuelve a intentar.";}}
+  }catch{if(id===monitorSesion){$("monitorEstado").textContent="Diagnóstico no disponible; vuelve a intentar.";}}
   finally{monitorOcupado=false;if(relojMonitorT3A)$("monitorGPU").disabled=false;}
 }
 $("monitorIniciar").onclick=()=>{

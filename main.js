@@ -67,24 +67,27 @@ if (!ajustes.t3aBaja) { ajustes.fps = 0; ajustes.t3aBaja = true; }  // T3A: FPS 
 app.commandLine.appendSwitch("disable-features", "WebRtcHideLocalIpsWithMdns");
 const video = require("./video"), MARCA_CACHE=path.join(app.getPath("userData"),"limpiar-cache-grafica"), MARCA_VIDEO = path.join(app.getPath("userData"), "probando-video");
 const gpuMigrada=video.prepararGpu(ajustes);
+const graficaMigrada=ajustes.grafica!==video.graficaPublica(ajustes.grafica);
+ajustes.grafica=video.graficaPublica(ajustes.grafica);
 // Recuperación sin interfaz: arrancar una vez con --t3a-video-seguro.
 const videoSeguro=process.argv.includes("--t3a-video-seguro");
 if(videoSeguro){ajustes.grafica="auto";ajustes.placaPotente=false;}
 // A/B local, sólo al arrancar. No se guardan estas variables ni se envían a Discord.
+const envAB=app.isPackaged?{}:process.env;
 const ab=Object.freeze({
-  entradaOriginal:process.env.T3A_AB_ENTRADA==="original",
-  reloj: ["original","legacy"].includes(process.env.T3A_AB_RELOJ)?process.env.T3A_AB_RELOJ:"anclado",
-  canvasOriginal:process.env.T3A_AB_CANVAS==="original",
-  raw:process.env.T3A_AB_RAW==="1",
-  presentador:process.env.T3A_AB_PRESENTADOR==="1",
-  visualLigero:process.env.T3A_AB_CAPA==="ligera",
-  fotosOriginal:process.env.T3A_AB_FOTOS==="original",
-  timersLegacy:process.env.T3A_AB_TIMERS==="legacy",
-  guardiaOff:process.env.T3A_AB_GUARDIA==="off",
-  arcosOff:process.env.T3A_AB_ARCOS==="off",
-  dibujoOriginal:process.env.T3A_AB_DIBUJO==="original",
-  respuestaOriginal:process.env.T3A_AB_RESPUESTA==="original",
-  gpuAuto:process.env.T3A_AB_GPU==="auto"
+  entradaOriginal:envAB.T3A_AB_ENTRADA==="original",
+  reloj: ["original","legacy"].includes(envAB.T3A_AB_RELOJ)?envAB.T3A_AB_RELOJ:"anclado",
+  canvasOriginal:envAB.T3A_AB_CANVAS==="original",
+  raw:envAB.T3A_AB_RAW==="1",
+  presentador:envAB.T3A_AB_PRESENTADOR==="1",
+  visualLigero:envAB.T3A_AB_CAPA==="ligera",
+  fotosOriginal:envAB.T3A_AB_FOTOS==="original",
+  timersLegacy:envAB.T3A_AB_TIMERS==="legacy",
+  guardiaOff:envAB.T3A_AB_GUARDIA==="off",
+  arcosOff:envAB.T3A_AB_ARCOS==="off",
+  dibujoOriginal:envAB.T3A_AB_DIBUJO==="original",
+  respuestaOriginal:envAB.T3A_AB_RESPUESTA==="original",
+  gpuAuto:envAB.T3A_AB_GPU==="auto"
 });
 const arranqueVideo = video.alArrancar({ ...ajustes, grafica: ab.gpuAuto?"auto":(ajustes.grafica || "auto"), placaPotente:!ab.gpuAuto&&ajustes.placaPotente }, MARCA_VIDEO);
 if (arranqueVideo.volvio) { ajustes.grafica = "auto"; ajustes.placaPotente = false; }
@@ -356,6 +359,7 @@ const confPrueba=()=>({
 });
 const listaPruebas=()=>({muestras:pruebasRendimiento,recomendacion:monitor.recomendarRendimiento(pruebasRendimiento.filter(m=>m.conf?.revisionGpu===2&&JSON.stringify(m.conf?.ab)===JSON.stringify(ab)))});
 ipcMain.handle("prueba-rendimiento",async(e,accion)=>{
+  if(app.isPackaged)return null;
   if(e.sender!==interfaz?.webContents)return null;
   const marco=marcosHaxball().find(f=>/\/game\.html/i.test(f.url));
   const llamar=a=>marco?.executeJavaScript("window.__RC?.pruebaRendimiento("+JSON.stringify(a)+")||null");
@@ -430,12 +434,14 @@ const rawMonitor=crearPresentador({...opcionesPresentador,soloRaw:true,interval:
   if(marco&&!marco.detached)marco.send("t3a-prioridad-raw");
 }});
 ipcMain.handle("raw-t3a",(e,accion)=>{
+  if(app.isPackaged)return {ok:false,mensaje:"Herramienta interna."};
   if(e.sender!==interfaz?.webContents)return {ok:false,mensaje:"Origen no autorizado."};
   if(accion==="abrir"||accion==="prioridad"){presentador.cerrar();return rawMonitor.abrir(accion==="prioridad");}
   if(accion==="cerrar")return rawMonitor.cerrar();
   return rawMonitor.info();
 });
 ipcMain.handle("presentador-t3a",(e,accion)=>{
+  if(app.isPackaged)return {ok:false,mensaje:"Herramienta interna."};
   if(e.sender!==interfaz?.webContents)return {ok:false,mensaje:"Origen no autorizado."};
   if(accion==="abrir"){visorNativo.cerrar();rawMonitor.cerrar();return presentador.abrir();}
   if(accion==="cerrar")return presentador.cerrar();
@@ -457,6 +463,7 @@ const visorNativo = crearVisorNativo({
   }
 });
 ipcMain.handle("visor-nativo-t3a",(e,accion)=>{
+  if(app.isPackaged)return {ok:false,mensaje:"Herramienta interna."};
   if(e.sender!==interfaz?.webContents)return {ok:false,mensaje:"Origen no autorizado."};
   if(accion!=="cerrar")presentador.cerrar();
   return accion==="cerrar"?visorNativo.cerrar():visorNativo.abrir();
@@ -467,6 +474,7 @@ ipcMain.handle("video-ahora", async (e) => ({ ...videoAhora, volvio: arranqueVid
 // No sustituye ni altera la sesión de juego; diagnóstico visual, no comparativa de rendimiento.
 let ventanaDx12=null;
 ipcMain.handle("diagnostico-dx12",async(e,modo)=>{
+  if(app.isPackaged)return {ok:false,mensaje:"Herramienta interna."};
   if(e.sender!==interfaz?.webContents||e.senderFrame!==interfaz.webContents.mainFrame||!["canvas","limpio"].includes(modo))return {ok:false,mensaje:"Acción no autorizada."};
   if(partido.enSala||enCancha||ventanaSala||entrenar.activo())return {ok:false,mensaje:"Sal de la sala o de Entrenar antes de abrir la prueba."};
   if(ventanaDx12&&!ventanaDx12.isDestroyed())ventanaDx12.destroy();
@@ -556,6 +564,7 @@ ipcMain.on("fuentes-river", (e) => {
 });
 ipcMain.handle("guardar-ajustes", (e, cambios) => {
   Object.assign(ajustes, cambios, RENDIMIENTO_FIJO);
+  ajustes.grafica=video.graficaPublica(ajustes.grafica);
   if(pruebaActual&&JSON.stringify(confPrueba())!==JSON.stringify(pruebaActual.conf)){const f=pruebaActual.marco;pruebaActual=null;try{f?.executeJavaScript('window.__RC?.pruebaRendimiento("cancelar")').catch(()=>{});}catch{}}
   if("prioridadVideo" in cambios || "pantallaActiva" in cambios)ponerRendimientoPC();
   if("actualizacionesAutomaticas" in cambios){actualizadorT3A?.tick();if(ajustes.actualizacionesAutomaticas!==false)buscarActualizaciones();}
@@ -688,7 +697,8 @@ ipcMain.handle("favorita", (e, codigo) => {
 });
 ipcMain.handle("auth", (e, accion) => manejarAuth(accion));
 ipcMain.handle("probar-festejo", (e, tipo) => aLosMarcos("festejo", { tipo }));
-ipcMain.handle("diagnostico", async () => {
+ipcMain.handle("diagnostico", async (e) => {
+  if(app.isPackaged||e.sender!==interfaz?.webContents)return null;
   // Guarda cómo arma Haxball la pantalla (HTML) y qué dibuja en la cancha durante unos segundos.
   // Con eso se puede cambiar la cara de las pantallas de Haxball y hacer pelotas, avatar con imagen, estadio y palo.
   const partes = [`<!-- T3A app · diagnóstico · ${new Date().toISOString()} -->`];
@@ -1730,7 +1740,7 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   // otra vez abierto (doble clic, o una tarea del clic derecho en la barra de tareas): se usa la que ya está
   app.on("second-instance", (e, argv) => { if (process.env.RIVERHAX_DEBUG) console.log("[segunda]", argv.join(" ")); if (tareaDe(argv)) hacerTarea(argv); else mostrarVentana(); });
-  if(gpuMigrada||arranqueVideo.volvio||migradoRasgado||videoSeguro)guardarAjustes();
+  if(gpuMigrada||graficaMigrada||arranqueVideo.volvio||migradoRasgado||videoSeguro)guardarAjustes();
   // Nunca relanza durante un partido: prepara Automático para el próximo inicio.
   app.on("child-process-gone", (_e, detalle) => {
     if(cerrandoVideo||!video.falloGpuD3D12(videoAhora.grafica,detalle))return;

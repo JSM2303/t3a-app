@@ -9,7 +9,7 @@ try {
  assert.deepEqual(original,[["enable-skia-graphite"],["skia-graphite-dawn-backend","d3d12"],["force-high-performance-gpu"]]);
  for(const modo of ["auto","d3d11","d3d11on12","vulkan","gl"]) assert(!switches(modo).some(x=>x[0]==="disable-direct-composition"));
  assert(!alt.some(x=>["disable-gpu","disable-gpu-compositing","disable-frame-rate-limit","disable-gpu-vsync","ignore-gpu-blocklist"].includes(x[0])));
- assert.deepEqual(perfil.limpiarApp({grafica:"d3d12original"}),{grafica:"d3d12original"});
+ assert.deepEqual(perfil.limpiarApp({grafica:"d3d12original"}),{grafica:"auto"});
  video.probar(marca);assert(video.alArrancar({grafica:"d3d12",placaPotente:true},marca,()=>false).volvio);
  for(const m of ["d3d12","d3d12original"]){
   assert(video.falloGpuD3D12(m,{type:"GPU",reason:"crashed"}));
@@ -24,6 +24,6 @@ try {
  const main=fs.readFileSync("main.js","utf8"),html=fs.readFileSync("interfaz.html","utf8");
  assert(main.includes("child-process-gone")&&main.includes("fallosGpuD3D12++"));
  assert(main.includes('revisionGpu:2')&&main.includes('imagen_no_validada'));
- assert(html.includes('data-v="d3d12original"')&&html.includes('id="gpuDx12Aviso"'));
+ assert(!html.includes('data-v="d3d12original"')&&!html.includes('id="gpuDx12Aviso"'));
 }finally{fs.rmSync(dir,{recursive:true,force:true});}
 console.log("OK: D3D12 A/B sólo presentación, recuperación y rechazo de backend no acelerado.");

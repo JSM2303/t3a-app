@@ -4,7 +4,7 @@ const video=require("../video"),perfil=require("../ajustes_perfil");
 const marca=path.join(os.tmpdir(),"t3a-test-no-existe-"+process.pid);
 assert.deepEqual(video.alArrancar({grafica:"d3d12",placaPotente:true},marca).interruptores,[
  ["enable-skia-graphite"],["skia-graphite-dawn-backend","d3d12"],["disable-direct-composition"],["force-high-performance-gpu"]]);
-assert.deepEqual(perfil.limpiarApp({grafica:"d3d12"}),{grafica:"d3d12"});
+assert.deepEqual(perfil.limpiarApp({grafica:"d3d12"}),{grafica:"auto"});
 const info={auxAttributes:{glRenderer:"ANGLE NVIDIA Direct3D11",skiaBackendType:"GraphiteDawnD3D12"}};
 assert(video.resumirGpu(info,{"2d_canvas":"enabled",gpu_compositing:"enabled"}).d3d12Confirmado);
 assert(!video.resumirGpu(info,{"2d_canvas":"unavailable_software"}).d3d12Confirmado);

@@ -9,21 +9,24 @@ const main=leerTexto("main.js"),html=leerTexto("interfaz.html");
 assert(main.includes("else if(ab.raw)rawMonitor.abrir(true);\n  acomodar();"));assert(main.includes("soloRaw:true,interval:250"));
 assert(main.includes("Object.assign(ajustes,cambios, RENDIMIENTO_FIJO)")||main.includes("Object.assign(ajustes, cambios, RENDIMIENTO_FIJO)"));
 assert(main.includes("cacheCancha:true,cacheEstadio:true,franjasCercanas:false,materialCercanoOrigen:true,cacheArcosCercanos:false,medirDibujo:false"));
-const oculto=html.slice(html.indexOf('<div id="t3aHerramientasInternas"'),html.indexOf('<script src="buscar_ajustes.js">'));
-assert(oculto.includes("hidden aria-hidden=\"true\" inert style=\"display:none!important\""));
-for(const id of ["t3aPresentAbrir","t3aRawPrioridad","t3aVisorAbrir","optCacheCancha","optCacheEstadio","optFranjasCercanas","optMaterialCercanoOrigen","optCacheArcosCercanos","optMedirDibujo"]){
- assert(oculto.includes('id="'+id+'"'));assert(!html.slice(0,html.indexOf('<div id="t3aHerramientasInternas"')).includes('id="'+id+'"'));
+// La interfaz de publicación ya no contiene herramientas internas ni sus controles.
+for(const id of ["t3aHerramientasInternas","t3aPresentAbrir","t3aRawPrioridad","t3aVisorAbrir","optCacheCancha","optCacheEstadio","optFranjasCercanas","optMaterialCercanoOrigen","optCacheArcosCercanos","optMedirDibujo","diag","dx12Canvas","dx12Limpio","pruebaRendIniciar","redBase","redComparar"]){
+ assert(!html.includes('id="'+id+'"'));
+ assert(!html.includes('$("'+id+'")'));
 }
+assert(main.includes("const envAB=app.isPackaged?{}:process.env;"));
+for(const modo of ["auto","d3d11","d3d11on12","gl"])assert(html.includes('data-v="'+modo+'"'));
+for(const modo of ["d3d12","d3d12original","vulkan"])assert(!html.includes('data-v="'+modo+'"'));
 const d={fps:{actual:588,min:500,promedio:570,max:610,n:60}},s={rawT3A:{activo:true,rawOk:true,raw:25}};
 const interno=presentar(d,s),publico=presentarPublico(d,s);
 assert(interno.rendimiento.some(([k])=>k==="Arcos cercanos unidos"));
 assert(!publico.rendimiento.some(([k])=>k==="Arcos cercanos unidos"));
 assert(publico.rendimiento.some(([k,v])=>k==="FPS dibujados (partido)"&&v==="588"));
-assert(publico.rendimiento.some(([k,v])=>k==="Raw Input Windows"&&v.includes("25")));
+assert(!publico.rendimiento.some(([k])=>k==="Raw Input Windows"));
 assert.deepEqual(publico.conexion,interno.conexion);
 for(const workflow of ["armar.yml","native-preview.yml"]){const y=fs.readFileSync(".github/workflows/"+workflow,"utf8");assert(y.includes("cmake --build native/build --config Release"));assert(y.includes("npm run armar"));}
 assert(!require("../native/electron-builder-nativo.cjs").portable.artifactName.includes("Alpha"));
-console.log("OK: perfil fijo de publicación, herramientas ocultas fuera del buscador, monitor público, arranque Raw Input, versión, instalador y binarios nativos.");
+console.log("OK: perfil fijo de publicación, herramientas internas retiradas de la interfaz, monitor público, arranque Raw Input, versión, instalador y binarios nativos.");
 
 assert(require("../novedades").obtenerNovedades("0.2.7").cambios.some(x=>x[0]==="Césped"));
 const preview=leerTexto(".github/workflows/native-preview.yml");

@@ -91,7 +91,7 @@ function presentar(d,s){
 }
 function presentarPublico(d,s){
   const r=presentar(d,s);
-  const visibles=new Set(["FPS dibujados (partido)","Estado de la muestra","FPS mín. / prom. / máx.","Muestras de FPS","Espera local / pico","Teclado · espera P95 / máx.","Tecla → próximo dibujo P95 / máx.","Tecla → entrega nativa P95","Entrega nativa → dibujo P95","Intervenciones protectoras del teclado","Raw Input · señales / reservas","Raw Input Windows","CPU de T3A","RAM de T3A (suma residente)","GPU detectada","Motor GPU más ocupado de T3A"]);
+  const visibles=new Set(["FPS dibujados (partido)","Estado de la muestra","FPS mín. / prom. / máx.","Muestras de FPS","Espera local / pico","Teclado · espera P95 / máx.","Tecla → próximo dibujo P95 / máx.","Tecla → entrega nativa P95","Entrega nativa → dibujo P95","Intervenciones protectoras del teclado","Tecla confirmada → dibujo P95","CPU de T3A","RAM de T3A (suma residente)","GPU detectada","Motor GPU más ocupado de T3A"]);
   r.rendimiento=r.rendimiento.filter(([k])=>visibles.has(k));
   r.historialFPS=(Array.isArray(d?.historialFPS)?d.historialFPS:[]).filter(x=>finito(x)&&x>0).slice(-60);
   const p=d?.ping,red=d?.red;
@@ -99,7 +99,7 @@ function presentarPublico(d,s){
   // no se guarda IP, nombre de sala ni datos de otros jugadores.
   r.comparacion=d?.muestraRedValida===true&&p?.n>=30&&finito(p.p95)&&finito(p.promedio)&&finito(p.picos)&&red?.conexiones===1&&["auto","ipv4","principal","ipv4principal"].includes(red.modo)&&d?.muestraPartido?.edad<=60?
     {modo:red.modo,objetivoFPS:finito(d.objetivoFPS)?d.objetivoFPS:null,rtt:d.rtt?.n>=3&&finito(d.rtt.promedio)?d.rtt.promedio:null,promedio:p.promedio,p95:p.p95,picos:p.picos,n:p.n,variacion:finito(d.variacion)?d.variacion:null}:null;
-  r.nota="FPS y ping: últimas 60 muestras completas de un segundo durante el partido visible y enfocado; sin menús. FPS dibujados, no presentados. Espera local no equivale a latencia total de entrada. Teclado P95: espera de entrega al DOM, no pulsación a pantalla. Próximo dibujo: desde el evento DOM hasta el dibujo del cliente, no confirma movimiento ni presentación física. Entrega nativa: regreso del manejador original del cambio de controles, no confirmación del host. RTT ICE es una estimación basada en STUN, no en cada paquete del juego; la diferencia no demuestra por sí sola demora local. Picos: muestras de ping al menos 30 ms sobre su mediana. Raw Input prioriza la entrada sin sustituir los controles originales. GPU: medición manual del motor más ocupado.";
+  r.nota="FPS y ping: últimas 60 muestras completas de un segundo durante el partido visible y enfocado; sin menús. FPS dibujados, no presentados. Espera local no equivale a latencia total de entrada. Teclado P95: espera de entrega al DOM, no pulsación a pantalla. Próximo dibujo: desde el evento DOM hasta el dibujo del cliente, no confirma movimiento ni presentación física. Entrega nativa: regreso del manejador original del cambio de controles, no confirmación del host. RTT ICE es una estimación basada en STUN, no en cada paquete del juego; la diferencia no demuestra por sí sola demora local. Picos: muestras de ping al menos 30 ms sobre su mediana. GPU: medición manual del motor más ocupado.";
   return r;
 }
 // Sólo pruebas completadas; conserva las alternativas si el usuario prefiere otra.

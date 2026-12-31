@@ -19,7 +19,7 @@ assert.equal(perfil.fabrica().video.app.fps,0);assert.equal(perfil.fabrica().vid
 assert.deepEqual(perfil.limpiarApp({fps:1234,calidadArena:'mal',pasoZoom:90}),{});
 const html=fs.readFileSync(path.join(__dirname,'../interfaz.html'),'utf8');
 const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]).filter(x=>!x.includes('$'));
-for(const id of ['fpsModo','escala','calidadCancha','calidadArena','optCacheCompacta','optMedirDibujo','prioridadVideo','pasoZoom','optZoomRueda','limpiarCacheVideo'])assert.equal(ids.filter(x=>x===id).length,1);
+for(const id of ['fpsModo','escala','calidadCancha','calidadArena','optCacheCompacta','prioridadVideo','pasoZoom','optZoomRueda','limpiarCacheVideo'])assert.equal(ids.filter(x=>x===id).length,1);
 assert(html.includes('data-cat="video"')&&html.includes('data-ir="video"'));
 console.log('OK: prioridad limitada y reversible, limpieza acotada, guardado y restablecimiento de Video.');
 const {prepararGpu,alArrancar,probar,anduvo,resumirGpu}=require('../video');
@@ -27,7 +27,7 @@ const conf={placaPotente:false,grafica:"auto"};assert(prepararGpu(conf));assert(
 const marca=path.join(os.tmpdir(),"t3a-gpu-"+process.pid);
 try{
  conf.placaPotente=true;assert.deepEqual(alArrancar(conf,marca).interruptores,[["force-high-performance-gpu"]]);
- for(const backend of ["d3d11","d3d11on12","vulkan","gl"]){conf.grafica=backend;assert.deepEqual(alArrancar(conf,marca).interruptores,[["use-gl","angle"],["use-angle",backend],["force-high-performance-gpu"]]);assert.deepEqual(perfil.limpiarApp({grafica:backend,prioridadVideo:"alta"}),{grafica:backend,prioridadVideo:"alta"});}conf.grafica="auto";
+ for(const backend of ["d3d11","d3d11on12","vulkan","gl"]){conf.grafica=backend;assert.deepEqual(alArrancar(conf,marca).interruptores,[["use-gl","angle"],["use-angle",backend],["force-high-performance-gpu"]]);assert.deepEqual(perfil.limpiarApp({grafica:backend,prioridadVideo:"alta"}),{grafica:backend==="vulkan"?"auto":backend,prioridadVideo:"alta"});}conf.grafica="auto";
  probar(marca);assert(alArrancar(conf,marca,()=>false).volvio);assert(!fs.existsSync(marca));anduvo(marca);
 }finally{fs.rmSync(marca,{force:true});}
 const info={gpuDevice:[{vendorId:32902,active:true},{vendorId:4318,active:false}],auxAttributes:{glRenderer:"ANGLE (Intel UHD)"}};
@@ -36,3 +36,6 @@ info.auxAttributes.glRenderer="ANGLE (NVIDIA GeForce RTX 3050 Direct3D11)";asser
 info.auxAttributes.softwareRendering=true;assert(!resumirGpu(info).nvidiaActiva);
 assert.equal(perfil.fabrica().video.app.placaPotente,true);
 console.log("OK: GPU dedicada por defecto, migración única, fallback seguro y diagnóstico sin confundir presencia y uso.");
+
+for(const modo of ["d3d12","d3d12original","vulkan","desconocido",undefined])assert.equal(require("../video").graficaPublica(modo),"auto");
+for(const modo of ["auto","d3d11","d3d11on12","gl"])assert.equal(require("../video").graficaPublica(modo),modo);
