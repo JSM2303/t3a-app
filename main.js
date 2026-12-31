@@ -67,6 +67,9 @@ if (!ajustes.t3aBaja) { ajustes.fps = 0; ajustes.t3aBaja = true; }  // T3A: FPS 
 app.commandLine.appendSwitch("disable-features", "WebRtcHideLocalIpsWithMdns");
 const video = require("./video"), MARCA_CACHE=path.join(app.getPath("userData"),"limpiar-cache-grafica"), MARCA_VIDEO = path.join(app.getPath("userData"), "probando-video");
 const gpuMigrada=video.prepararGpu(ajustes);
+// Recuperación sin interfaz: arrancar una vez con --t3a-video-seguro.
+const videoSeguro=process.argv.includes("--t3a-video-seguro");
+if(videoSeguro){ajustes.grafica="auto";ajustes.placaPotente=false;}
 // A/B local, sólo al arrancar. No se guardan estas variables ni se envían a Discord.
 const ab=Object.freeze({
   entradaOriginal:process.env.T3A_AB_ENTRADA==="original",
@@ -99,7 +102,7 @@ function ponerRendimientoPC(){
     if(["superior","alta"].includes(ajustes.prioridadVideo)){temporizadorPrioridad=setInterval(()=>prioridadPC.aplicar(ajustes.prioridadVideo),5000);temporizadorPrioridad.unref?.();}
   }
 }
-let resultadoCache=null;
+let resultadoCache=null, fallosGpuD3D12=0, cerrandoVideo=false;
 const videoAhora = { escala:ajustes.escala, grafica: ab.gpuAuto?"auto":(ajustes.grafica || "auto"), placaPotente: !ab.gpuAuto&&ajustes.placaPotente === true, ab };
 const guardarAjustes = () => { try { fs.writeFileSync(RUTA_AJUSTES, JSON.stringify(ajustes, null, 2)); } catch { /* no es grave */ } };
 
@@ -342,13 +345,13 @@ const ARCHIVO_PRUEBAS=path.join(app.getPath("userData"),"rendimiento-pruebas-032
 let pruebasRendimiento=[],pruebaActual=null;
 try{const r=JSON.parse(fs.readFileSync(ARCHIVO_PRUEBAS,"utf8"));if(Array.isArray(r))pruebasRendimiento=r.slice(-24);}catch{}
 const confPrueba=()=>({
-  grafica:videoAhora.grafica,placaPotente:videoAhora.placaPotente,escala:videoAhora.escala,ab,
+  grafica:videoAhora.grafica,placaPotente:videoAhora.placaPotente,escala:videoAhora.escala,ab,revisionGpu:2,
   fps:ajustes.fps,prioridad:ajustes.prioridadVideo||"normal",competitivo:ajustes.modoCompetitivo===true,
   protección:ajustes.protegerLatencia!==false,red:ajustes.priorizarRed!==false,cercana:ajustes.camaraCercanaRapida!==false,calidadCancha:ajustes.calidadCancha,calidadArena:ajustes.calidadArena,
   // Comparar efectos y resolución bajo las mismas condiciones.
   capa:require("crypto").createHash("sha256").update(JSON.stringify(ajustes.capa||{})).digest("hex").slice(0,16)
 });
-const listaPruebas=()=>({muestras:pruebasRendimiento,recomendacion:monitor.recomendarRendimiento(pruebasRendimiento.filter(m=>JSON.stringify(m.conf?.ab)===JSON.stringify(ab)))});
+const listaPruebas=()=>({muestras:pruebasRendimiento,recomendacion:monitor.recomendarRendimiento(pruebasRendimiento.filter(m=>m.conf?.revisionGpu===2&&JSON.stringify(m.conf?.ab)===JSON.stringify(ab)))});
 ipcMain.handle("prueba-rendimiento",async(e,accion)=>{
   if(e.sender!==interfaz?.webContents)return null;
   const marco=marcosHaxball().find(f=>/\/game\.html/i.test(f.url));
@@ -360,7 +363,12 @@ ipcMain.handle("prueba-rendimiento",async(e,accion)=>{
       if((!ab.gpuAuto&&(videoAhora.grafica!==(ajustes.grafica||"auto")||videoAhora.placaPotente!==(ajustes.placaPotente===true)))||videoAhora.escala!==ajustes.escala)return {...listaPruebas(),estado:"reiniciar"};
       const conf=confPrueba(),actual=await video.detectarGpu(app);
       if(actual?.software)return {...listaPruebas(),estado:"software"};
-      if(videoAhora.grafica==="d3d12"&&!actual?.d3d12Confirmado)return {...listaPruebas(),estado:"d3d12_no_confirmado"};
+      if(video.esD3D12(videoAhora.grafica)){
+        if(fallosGpuD3D12||!actual?.d3d12Confirmado)return {...listaPruebas(),estado:"d3d12_no_confirmado"};
+        const confirmacion=await dialog.showMessageBox({type:"question",title:"Validar imagen D3D12",message:"¿La cancha, jugadores y menú se ven correctamente, sin zonas blancas ni parpadeos?",detail:"Los FPS no son comparables si el cliente no dibuja la escena completa.",buttons:["Cancelar prueba","Sí, se ve correctamente"],defaultId:0,cancelId:0});
+        if(confirmacion.response!==1)return {...listaPruebas(),estado:"imagen_no_validada"};
+        if(fallosGpuD3D12||marco!==marcosHaxball().find(f=>/\/game\.html/i.test(f.url))||JSON.stringify(confPrueba())!==JSON.stringify(conf))return {...listaPruebas(),estado:"invalidada"};
+      }
       if(!actual?.renderer)return {...listaPruebas(),estado:"sin_gpu"};
       if(!await llamar("iniciar"))return {...listaPruebas(),estado:"sin_sala"};
       pruebaActual={conf,renderer:actual.renderer,skia:actual.skia,marco,sala:partido.desde,inicio:Date.now()};return {...listaPruebas(),estado:"midiendo"};
@@ -372,7 +380,7 @@ ipcMain.handle("prueba-rendimiento",async(e,accion)=>{
       const r=await llamar("estado");
       if(r?.estado==="lista"){
         const gpuFinal=await video.detectarGpu(app);
-        if(pruebaActual.conf.grafica==="d3d12"&&!gpuFinal?.d3d12Confirmado){pruebaActual=null;return {...listaPruebas(),estado:"d3d12_no_confirmado"};}
+        if(video.esD3D12(pruebaActual.conf.grafica)&&(fallosGpuD3D12||!gpuFinal?.d3d12Confirmado)){pruebaActual=null;return {...listaPruebas(),estado:"d3d12_no_confirmado"};}
         const m={...r,conf:pruebaActual.conf,renderer:pruebaActual.renderer,skia:pruebaActual.skia,fecha:Date.now()};
         if(!monitor.recomendarRendimiento([m])){pruebaActual=null;return {...listaPruebas(),estado:"insuficiente"};}
         pruebasRendimiento=pruebasRendimiento.filter(x=>JSON.stringify(x.conf)!==JSON.stringify(m.conf)||x.renderer!==m.renderer).concat(m).slice(-24);
@@ -450,16 +458,16 @@ ipcMain.handle("visor-nativo-t3a",(e,accion)=>{
   if(accion!=="cerrar")presentador.cerrar();
   return accion==="cerrar"?visorNativo.cerrar():visorNativo.abrir();
 });
-ipcMain.handle("video-ahora", async (e) => ({ ...videoAhora, volvio: arranqueVideo.volvio, resultadoCache,
+ipcMain.handle("video-ahora", async (e) => ({ ...videoAhora, volvio: arranqueVideo.volvio||videoSeguro, resultadoCache, fallosGpuD3D12,
   gpu: e.sender===interfaz?.webContents ? await video.detectarGpu(app) : null, windows:process.platform==="win32" }));
 ipcMain.handle("abrir-graficos-windows",e=>e.sender===interfaz?.webContents&&process.platform==="win32"?shell.openExternal("ms-settings:display-advancedgraphics").then(()=>true).catch(()=>false):false);
 ipcMain.handle("limpiar-cache-video",async(e)=>{
   if(e.sender!==interfaz?.webContents)return {ok:false};
   const r=await dialog.showMessageBox({type:"warning",title:"Limpiar caché gráfica de T3A",message:"T3A se reiniciará y saldrás de la sala actual.",detail:"Sólo se borrarán las cachés gráficas propias de T3A. Tus perfiles, configuración y grabaciones se conservan.",buttons:["Cancelar","Limpiar y reiniciar"],defaultId:0,cancelId:0});
   if(r.response!==1)return {ok:false};
-  try{fs.writeFileSync(MARCA_CACHE,"1");video.anduvo(MARCA_VIDEO);app.relaunch();app.exit(0);return {ok:true};}catch{return {ok:false,mensaje:"No se pudo preparar la limpieza."};}
+  try{fs.writeFileSync(MARCA_CACHE,"1");video.anduvo(MARCA_VIDEO);app.relaunch({args:process.argv.slice(1).filter(a=>a!=="--t3a-video-seguro")});app.exit(0);return {ok:true};}catch{return {ok:false,mensaje:"No se pudo preparar la limpieza."};}
 });
-ipcMain.handle("reiniciar-app", () => { video.anduvo(MARCA_VIDEO); app.relaunch(); app.exit(0); });
+ipcMain.handle("reiniciar-app", () => { video.anduvo(MARCA_VIDEO); app.relaunch({args:process.argv.slice(1).filter(a=>a!=="--t3a-video-seguro")}); app.exit(0); });
 ipcMain.on("t3a-vista-partido-ya",e=>{e.returnValue=!!(esDelJuego(e)&&vistaPartidoActual());});
 ipcMain.on("ajustes-ya", (e) => { e.returnValue = ajustesParaJuego(); });  // el juego, antes de que arranque Haxball
 ipcMain.handle("version", () => app.getVersion());
@@ -1695,7 +1703,17 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   // otra vez abierto (doble clic, o una tarea del clic derecho en la barra de tareas): se usa la que ya está
   app.on("second-instance", (e, argv) => { if (process.env.RIVERHAX_DEBUG) console.log("[segunda]", argv.join(" ")); if (tareaDe(argv)) hacerTarea(argv); else mostrarVentana(); });
-  if(gpuMigrada||arranqueVideo.volvio||migradoRasgado)guardarAjustes();
+  if(gpuMigrada||arranqueVideo.volvio||migradoRasgado||videoSeguro)guardarAjustes();
+  // Nunca relanza durante un partido: prepara Automático para el próximo inicio.
+  app.on("child-process-gone", (_e, detalle) => {
+    if(cerrandoVideo||!video.falloGpuD3D12(videoAhora.grafica,detalle))return;
+    fallosGpuD3D12++;
+    if(video.esD3D12(ajustes.grafica)){
+      ajustes.grafica="auto";
+      guardarAjustes();
+      try{interfaz?.webContents.send("ajustes",ajustes);}catch{}
+    }
+  });
   if(arranqueVideo.interruptores.length)video.probar(MARCA_VIDEO);
   app.whenReady().then(async () => {
     if(fs.existsSync(MARCA_CACHE)){
@@ -1730,6 +1748,7 @@ if (!app.requestSingleInstanceLock()) {
   });
   let saliendo = false;
   app.on("before-quit", (e) => {
+    cerrandoVideo=true;
     const tecladoRestaurado=tecladoWindows.cerrar();
     if(!tecladoRestaurado.ok)console.warn(tecladoRestaurado.mensaje);
     visorNativo.cerrar();

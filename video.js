@@ -2,20 +2,30 @@
 // queda una marca; si la app se cerró sola antes de los 20 segundos, la próxima vez arranca en Automática.
 "use strict";
 const fs = require("fs");
-const GRAFICAS = ["auto", "d3d11", "d3d12", "d3d11on12", "vulkan", "gl"];
+const GRAFICAS = ["auto", "d3d11", "d3d12", "d3d12original", "d3d11on12", "vulkan", "gl"];
 // Migración una sola vez: activa GPU dedicada también en instalaciones anteriores.
 function prepararGpu(ajustes){
   if(ajustes.gpuPreferencia021===true)return false;
   ajustes.placaPotente=true;ajustes.gpuPreferencia021=true;return true;
 }
 const vive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
+const esD3D12 = (modo) => modo === "d3d12" || modo === "d3d12original";
+// D3D12 sigue siendo Graphite/Dawn. Sólo cambia la ruta de presentación.
+// No se desactiva GPU compositing, rasterización acelerada, seguridad ni VSync.
+function switchesD3D12(modo) {
+  const i = [["enable-skia-graphite"], ["skia-graphite-dawn-backend","d3d12"]];
+  if (modo === "d3d12") i.push(["disable-direct-composition"]);
+  return i;
+}
+const falloGpuD3D12 = (modo, detalle) => esD3D12(modo) && detalle?.type === "GPU" &&
+  ["abnormal-exit","killed","crashed","oom","launch-failed","integrity-failure"].includes(detalle.reason);
 // devuelve {interruptores, volvio}: qué pasarle a Chromium, y si hubo que volver a Automática
 function alArrancar(ajustes, marca, sigueVivo = vive) {
   let fallo = false;
   try { const pid = Number(fs.readFileSync(marca, "utf8")); fallo = !(pid > 0 && pid !== process.pid && sigueVivo(pid)); } catch { /* terminó bien */ }
   if (fallo) { try { fs.unlinkSync(marca); } catch { /* ya */ } return { interruptores: [], volvio: ajustes.grafica !== "auto" || !!ajustes.placaPotente }; }
   const i = [];
-  if (ajustes.grafica === "d3d12") i.push(["enable-skia-graphite"], ["skia-graphite-dawn-backend","d3d12"]);
+  if (esD3D12(ajustes.grafica)) i.push(...switchesD3D12(ajustes.grafica));
   else if (ajustes.grafica !== "auto" && GRAFICAS.includes(ajustes.grafica)) { i.push(["use-gl", "angle"], ["use-angle", ajustes.grafica]); }
   if (ajustes.placaPotente === true) i.push(["force-high-performance-gpu"]);
   return { interruptores: i, volvio: false };
@@ -63,7 +73,7 @@ function resumirGpu(info={},estado={}){
   const software=aux.softwareRendering===true||/SwiftShader|Microsoft Basic Render Driver|llvmpipe/i.test(renderer);
   const nvidiaActiva=!software&&(/NVIDIA/i.test(renderer)||(!renderer&&activa.some(d=>d.fabricante==="NVIDIA")));
   const skia=typeof aux.skiaBackendType==="string"?aux.skiaBackendType:"", canvas=estado.canvas_2d||"";
-  const d3d12Confirmado=!software&&skia==="GraphiteDawnD3D12"&&/^enabled/.test(canvas);
+  const d3d12Confirmado=!software&&skia==="GraphiteDawnD3D12"&&/^enabled/.test(canvas)&&/^enabled/.test(estado.gpu_compositing||"");
   return {lista,activa,renderer,nvidia,nvidiaActiva,software,canvas,skia,d3d12Confirmado,composicion:estado.gpu_compositing||""};
 }
 async function detectarGpu(app){
@@ -72,4 +82,4 @@ async function detectarGpu(app){
     return resumirGpu(i,app.getGPUFeatureStatus());
   }catch{return null;}
 }
-module.exports = { prepararGpu, resumirGpu, detectarGpu, limpiarCaches, crearPrioridad, GRAFICAS, alArrancar, probar, anduvo, dondeEstaba };
+module.exports = { esD3D12, falloGpuD3D12, switchesD3D12, prepararGpu, resumirGpu, detectarGpu, limpiarCaches, crearPrioridad, GRAFICAS, alArrancar, probar, anduvo, dondeEstaba };
