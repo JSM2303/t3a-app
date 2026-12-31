@@ -2,6 +2,3 @@ node_modules/
 dist/
 *.log
 .env
-
-# Estado privado del servicio social
-amigos-t3a.json*

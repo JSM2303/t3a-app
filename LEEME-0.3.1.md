@@ -1,15 +1,14 @@
-# T3A 0.3.1 – Grupos (candidata de prueba)
-La base es la 0.3.0 Relieve aprobada. El instalador se genera por GitHub Actions; este ZIP es código fuente, no un EXE. No reemplaza ninguna versión publicada.
-## 1. Activar el servicio de grupos
-Se incluye un servidor Node.js 22+ sin dependencias extra en social/servidor.cjs. Debe ejecutarse en una máquina accesible por todos los jugadores. Por defecto escucha 127.0.0.1:8787. Para producción, colocar un proxy HTTPS delante que reenvíe POST /social y GET /health al puerto local; no exponer HTTP directamente. Almacenar amigos-t3a.json en una ruta privada persistente (T3A_AMIGOS_ARCHIVO), no en un directorio web ni Git. Los nombres/identificadores de Discord, amistades y solicitudes se guardan; grupos y últimos 60 mensajes viven en memoria y se borran al acabar el grupo o reiniciar el servicio. Las sesiones vencen a las 8 horas; inactividad de 45 segundos elimina a un miembro del grupo.
-Iniciar: node social/servidor.cjs
-Prueba local: en PowerShell, $env:T3A_GRUPOS_URL="http://127.0.0.1:8787"; npm start
-Producción: escribir la URL HTTPS de TU servicio de confianza en grupos-config.json (sin /social al final), antes de compilar. No hay URL inventada ni servicio público activado. El archivo vacío deja el juego normal operativo.
-La app solicita autorización Discord con identify y guilds.members.read; el servidor recibe el permiso brevemente para verificar identidad y rol original T3A contra Discord y emite una sesión propia. No almacena el token OAuth. No se debe configurar un servidor de terceros no confiable. No se necesita token de bot ni modificar el servidor Discord. Las amistades son propias de T3A, no la lista privada de amigos de Discord.
-## 2. Voz
-WebRTC usa audio entre miembros que hayan activado voz expresamente. No envía el micrófono al servidor de grupos; el servidor reenvía únicamente señalización. La voz directa puede revelar IP a los interlocutores; se usa STUN público de Google por defecto, configurable con T3A_ICE_SERVERS (JSON de iceServers). Para NAT restrictivos configurar TURN propio (por ejemplo coturn): T3A_TURN_SECRET igual al secreto estático del servidor TURN y T3A_TURN_URLS como JSON de URLs turn/turns; las credenciales temporales se generan al iniciar sesión. Sin TURN algunas conexiones remotas pueden fallar; no se ha probado voz real desde esta máquina. Micrófono inicialmente apagado; salida/desconexión libera pistas de audio. El sonido sigue mientras se está en la cancha y conectado al grupo. Para abrir mensajes desde la partida, usar Grupo en la barra o volver al lobby (salir de pantalla completa si la barra está oculta). No añade captura global de teclado.
-## 3. Probar sin publicar
-Copiar el contenido del ZIP sobre una copia de la rama main, conservar .github, hacer commit y push. Actions > Compilar T3A 0.3.1 (sin publicar) > Run workflow. Descargar el artefacto cuando termine; no crear tag hasta aprobar.
-Prueba con 2–4 cuentas Discord distintas autorizadas, todas apuntando al mismo servicio. Pulsar Invitar/Amigos, conectar, crear grupo, copiar código o buscar usuario exacto conectado, aceptar solicitud e invitar. Ver fichas, mensajes, voz, silencio, salida y expiración. Repetir cámara cercana, lejana y sesión de juego con y sin voz; comparar FPS, frametime y respuesta de teclado con 0.3.0. No se garantizan los mismos FPS con voz activa sin medición.
-## 4. Verificaciones
-Las pruebas de Node incluyen HTTP, identidad simulada, solicitud, invitación, límite de 4, chat, señalización, permisos, salida y caducidad. No sustituyen las pruebas OAuth reales, audio WebRTC entre redes ni el instalador de Windows.
+# 0.3.1 — Discord
+Base: 0.3.0 aprobada (relieve HD). No contiene grupos, Neon ni Render.
+## Migración si copiaste la versión de grupos
+Antes de extraer este ZIP sobre el repositorio, elimina exclusivamente:
+- carpeta social/
+- grupos-cliente.cjs, grupos-config.json, grupos-ui.js, grupos.css
+- pruebas/grupos-031.cjs, pruebas/grupos-hosting.cjs, pruebas/grupos-ui-031.cjs
+- render.yaml, LEEME-HOSTING-031.md
+
+No elimines .git, .github, ajustes de usuario o archivos de replays. Extrae el ZIP en el repositorio, sobrescribe archivos, revisa cambios, commit y push. En GitHub Actions ejecuta Compilar T3A 0.3.1 (sin publicar), descarga el instalador del artifact y prueba antes de publicar.
+## Discord
+En el servidor, crea webhooks de canales de texto #ofis, #amistosos y #recs (Ajustes del servidor > Integraciones > Webhooks), nombre T3A Bot y avatar del club. Copia cada URL directamente en Ajustes > Discord > Publicaciones T3A Bot > Guardar. Prueba cada uno. No pases los webhooks por chat ni los guardes en GitHub. Solo los hosts autorizados necesitan configurarlos. No se requieren servicios externos ni proceso de bot persistente. Son webhooks, no un bot de comandos.
+En Crear sala (Ofis o Amis), elige si deseas anunciar el enlace o enviar la rec al terminar con victoria. Los enlaces privados no son publicados sin tu autorización; nunca se incluye la contraseña. Las grabaciones de cortes/reinicios se guardan localmente y se pueden enviar desde el diálogo. Grabaciones de más de 10 MB requieren publicación manual. Los envíos no se reintentan automáticamente; si se pierde la respuesta, revisa Discord antes de volver a enviar. Los webhooks se guardan cifrados localmente. Quitar un webhook lo elimina de la configuración local, no de Discord.
+No se ha probado contra un servidor real ni medido FPS/input lag en Windows.

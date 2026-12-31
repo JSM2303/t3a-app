@@ -1,8 +1,6 @@
-# Grupos T3A
-## Lobby
-- Amigos con identidad Discord verificada, fichas junto a la propia, grupos de hasta cuatro e invitaciones privadas.
-- Mensajes de grupo y voz opcional WebRTC, con silencio individual y salida del canal.
-## Rendimiento
-- El servicio social trabaja fuera del motor de juego. No se cambian gráficos, física, cachés, Raw Input ni atajos de Haxball.
-## Pendientes de publicación
-- Es necesario desplegar y configurar el servidor de grupos y confirmar la voz, FPS e input lag en Windows con varios equipos.
+# Discord · T3A Bot
+## Publicaciones de partidos
+- Anuncios de ofis y amistosos a canales de Discord elegidos por el administrador.
+- Envío opcional de recs HBR2 al finalizar con victoria; copia local y envío manual de cortes.
+## Continuidad
+- Lobby, perfiles, camisetas y rendimiento de 0.3.0. Sin grupos, amigos, servidor social ni chat de voz.

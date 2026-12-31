@@ -8,26 +8,6 @@ const crypto = require("crypto");
 const { crearVisorNativo } = require("./native-bridge.cjs");
 const { crearPresentador } = require("./native-present.cjs");
 const { Presencia, actividadDe } = require("./discord");
-const gruposCliente=require("./grupos-cliente.cjs").crearCliente({url:process.env.T3A_GRUPOS_URL||require("./grupos-config.json").servidor});
-let gruposLogin=false;
-ipcMain.handle("grupos-t3a",async(e,accion,dato)=>{
-  if(!interfaz||e.sender!==interfaz.webContents||e.senderFrame!==interfaz.webContents.mainFrame||!conAcceso)return {error:"Acceso inválido."};
-  try{
-    if(accion==="config")return {configurado:gruposCliente.configurado};
-    if(accion==="conectar"){
-      if(!gruposCliente.configurado)return {error:"El servidor de grupos aún no está configurado."};
-      if(gruposLogin)return {error:"Ya hay una conexión en curso."};
-      gruposLogin=true;
-      try{
-        await gruposCliente.preparar();
-        return await vincularDiscord("app",{permiso:PERMISO_ACCESO,usar:async llave=>({ok:true,...await gruposCliente.login(llave).catch(e=>({ok:false,mensaje:e.message}))})});
-      }finally{gruposLogin=false;}
-    }
-    if(accion==="desconectar"){gruposCliente.cerrar();return {ok:true};}
-    if(!["estado","crear","unir","salir","buscar","solicitar","aceptar","rechazar","eliminar","invitar","expulsar","mensaje","voz","senal"].includes(accion))return {error:"Acción inválida."};
-    return await gruposCliente.accion(accion,dato);
-  }catch(e){return {error:e.message||"No se pudo conectar."};}
-});
 
 const HAXBALL = process.env.RIVERHAX_URL || "https://www.haxball.com/play";  // RIVERHAX_URL solo para probar
 const BARRA = 56;  // la barra de T3A, arriba
@@ -285,7 +265,6 @@ function crearVentana() {
   ventana.on("blur",()=>{notificarVistaPartido();presentador.actualizar();rawMonitor.actualizar();});
   ventana.on("minimize",()=>{notificarVistaPartido();presentador.actualizar();rawMonitor.actualizar();});
   ventana.on("closed", () => {
-    gruposCliente.cerrar();
     visorNativo.cerrar();
     presentador.cerrar();rawMonitor.cerrar();
     // con BaseWindow, Electron no cierra solo lo de adentro: si no, Haxball seguiría en la sala de fondo
@@ -797,7 +776,7 @@ function avisarPartido(p, min) {
 }
 
 // ---------- la rec del partido: cuando Haxball la baja, la app pregunta qué hacer ----------
-// Se guarda localmente; compartirla en Discord es siempre manual.
+// Siempre se conserva una copia local; Discord es opcional.
 const carpetaRecs = () => path.join(carpetaBase(), "Recs");
 const motorReplays=require("./replays");
 let carpetaReplay=null,extraReplays=[],indiceReplays=new Map(),tareaReplay=null,replayCache=new Map();
@@ -829,6 +808,36 @@ ipcMain.handle("replays",async(e,accion,id,q)=>{
  try{const d=await tarea.promise;if(accion==="detalle"){replayCache.set(key,d);if(replayCache.size>15)replayCache.delete(replayCache.keys().next().value);}return d;}finally{if(tareaReplay===tarea)tareaReplay=null;}
 });
 
+// Publicaciones de administrador: claves cifradas localmente, nunca en el juego ni en ajustes exportables.
+const DC=require("./discord-publicar.cjs");
+const archivoDC=path.join(app.getPath("userData"),"discord-publicaciones.json");
+function clavesDC(){try{return JSON.parse(fs.readFileSync(archivoDC,"utf8"));}catch{return {};}}
+function claveDC(tipo){try{if(!safeStorage.isEncryptionAvailable())return null;const v=clavesDC()[tipo];if(!v)return null;return safeStorage.decryptString(Buffer.from(v,"base64"));}catch{return null;}}
+ipcMain.handle("discord-publicaciones",async(e,accion,tipo,valor)=>{
+ if(e.sender!==interfaz?.webContents)throw Error("Origen no autorizado");
+ const estado=()=>Object.fromEntries(DC.TIPOS.map(t=>[t,!!claveDC(t)]));
+ try{
+  if(accion==="estado")return estado();
+  if(!DC.TIPOS.includes(tipo))throw Error("Canal no válido.");
+  if(accion==="prueba"){const u=claveDC(tipo);if(!u)throw Error("Configura el webhook primero.");await DC.publicar(u,{content:"✅ T3A Bot · prueba de conexión"});return {ok:true,mensaje:"Prueba enviada.",estado:estado()};}
+  if(accion!=="guardar"&&accion!=="borrar")throw Error("Acción no válida.");
+  const datos=clavesDC();
+  if(accion==="borrar")delete datos[tipo];
+  else{if(!safeStorage.isEncryptionAvailable()||safeStorage.getSelectedStorageBackend?.()==="basic_text")throw Error("El cifrado del sistema no está disponible.");DC.validarWebhook(valor);datos[tipo]=safeStorage.encryptString(String(valor).trim()).toString("base64");}
+  await fs.promises.writeFile(archivoDC,JSON.stringify(datos),{mode:0o600});
+  return {ok:true,mensaje:"Configuración guardada.",estado:estado()};
+ }catch(err){return {ok:false,mensaje:accion==="prueba"?"No se pudo confirmar la prueba. Revisa el canal y el webhook.":"No se pudo guardar. Comprueba la URL de Discord y el cifrado local.",estado:estado()};}
+});
+const recEnviadas=new Set(), recEnCurso=new Set();
+async function publicarRec(ruta,tipo,meta){
+ const u=claveDC("recs");if(!u)return null;
+ if(recEnviadas.has(ruta))return {ok:true,mensaje:"Esta rec ya fue enviada."};
+ if(recEnCurso.has(ruta))return {ok:false,mensaje:"La rec ya se está enviando."};
+ recEnCurso.add(ruta);
+ try{await DC.publicar(u,DC.grabacion(tipo,meta),ruta);recEnviadas.add(ruta);if(recEnviadas.size>256)recEnviadas.delete(recEnviadas.values().next().value);return {ok:true,mensaje:"Rec enviada a Discord."};}
+ catch(err){return {ok:false,mensaje:err.message+" La rec sigue guardada en tu PC."};}
+ finally{recEnCurso.delete(ruta);}
+}
 const TITULOS_REC = { ofi: "🏆 Rec del ofi", amistoso: "🤝 Rec del amistoso", entrenamiento: "🏋️ Rec del entrenamiento" };
 let descargasVigiladas = false;
 function vigilarDescargas(sesion) {
@@ -855,7 +864,8 @@ async function mandarRec(ruta, tipo) {
   }
   if (tipo === "guardar") { shell.showItemInFolder(ruta); return { ok: true, mensaje: "Quedó guardada en Documentos\\T3A app\\Recs." }; }
   if (!Object.hasOwn(TITULOS_REC, tipo)) return { ok: false, mensaje: "Tipo de grabación no válido." };
-  // a mano: el título copiado, la carpeta con la rec y #recs abierto en Discord
+  const envio=await publicarRec(ruta,tipo);if(envio)return envio;
+  // Sin webhook: conservar el flujo manual de 0.3.0.
   if (!datosClub) await traerProximos();
   clipboard.writeText(TITULOS_REC[tipo]);
   shell.showItemInFolder(ruta);
@@ -866,7 +876,7 @@ async function mandarRec(ruta, tipo) {
   }
   return { ok: true, manual: true, mensaje: "Te abrí la carpeta con la rec. Elegí el canal de Discord donde quieras compartirla y pegá el título con Ctrl+V (ya está copiado)." };
 }
-ipcMain.handle("mandar-rec", (e, ruta, tipo) => mandarRec(ruta, tipo));
+ipcMain.handle("mandar-rec", (e, ruta, tipo) => {if(e.sender!==interfaz?.webContents)throw Error("Origen no autorizado");return mandarRec(ruta, tipo);});
 
 // ---------- la sala de T3A (script de host) ----------
 // Se abre la página headless oficial en una ventana chica para que la persona pase el captcha; cuando aparece el link,
@@ -901,7 +911,7 @@ async function crearSala(pedido) {
   ventanaSala.webContents.on("page-title-updated", (e) => e.preventDefault());
   ventanaSala.webContents.setWindowOpenHandler(({ url }) => { abrirWeb(url); return { action: "deny" }; });
   ventanaSala.on("closed", () => { ventanaSala = null; sala = null; avisarSala(); });
-  sala = { modo, nombre: config.nombre, clave: config.clave, claveAdmin: config.claveAdmin, link: null, jugadores: 0, riverEs: config.riverEs };
+  sala = { modo, nombre: config.nombre, clave: config.clave, claveAdmin: config.claveAdmin, link: null, jugadores: 0, riverEs: config.riverEs, anunciar: pedido.anunciar===true, enviarRecs: pedido.enviarRecs===true, anuncioEstado:"" };
   avisarSala();
   try {
     await ventanaSala.loadURL(HEADLESS);
@@ -923,30 +933,47 @@ async function cerrarSala() {
   ventanaSala?.destroy();
 }
 
-function guardarRecDeSala(datos, modo) {
+async function guardarRecDeSala(datos, actual, final) {
   if (!(datos instanceof Uint8Array) || datos.length < 200 || datos.length > 60 * 1024 * 1024) return;
-  fs.mkdirSync(carpetaRecs(), { recursive: true });
-  // el mismo formato de nombre que usa Haxball (el bot saca la fecha de ahí)
-  let ruta = path.join(carpetaRecs(), `HBReplay-${fechaRec()}-${modo}.hbr2`);
-  for (let n = 2; fs.existsSync(ruta); n++) ruta = path.join(carpetaRecs(), `HBReplay-${fechaRec()}-${modo} (${n}).hbr2`);
-  fs.writeFileSync(ruta, Buffer.from(datos));
-  if (process.env.RIVERHAX_DEBUG) console.log("[sala] rec", ruta, datos.length);
-  interfaz?.webContents.send("rec", { ruta, nombre: path.basename(ruta), tipo: TIPO_DE_MODO[modo] || null });
+  try{
+   await fs.promises.mkdir(carpetaRecs(), { recursive: true });
+   const modo=actual.modo, tipo=TIPO_DE_MODO[modo]||null;
+   let ruta=path.join(carpetaRecs(), "HBReplay-"+fechaRec()+"-"+modo+"-"+crypto.randomBytes(4).toString("hex")+".hbr2");
+   await fs.promises.writeFile(ruta,datos,{flag:"wx"});
+   const rec={ruta,nombre:path.basename(ruta),tipo};
+   if(actual.enviarRecs&&final&&(modo==="ofis"||modo==="amis")){
+    const r=await publicarRec(ruta,tipo,final);
+    if(r?.ok){interfaz?.webContents.send("rec-publicada",r.mensaje);return;}
+    rec.error=r?.mensaje||"Falta configurar el webhook de recs.";
+   }
+   interfaz?.webContents.send("rec",rec);
+  }catch{interfaz?.webContents.send("rec-publicada","No se pudo guardar la rec. Revisa la carpeta de Documentos.");}
 }
+async function anunciarSala(actual){
+ if(!actual.link||!["ofis","amis"].includes(actual.modo)||actual.anuncioEstado==="Enviando…"||actual.anuncioEstado==="Publicado")return;
+ actual.anuncioEstado="Enviando…";if(sala===actual)avisarSala();
+ try{const u=claveDC(TIPO_DE_MODO[actual.modo]);if(!u)throw Error("Configura el webhook en Ajustes → Discord.");
+ await DC.publicar(u,DC.anuncio(actual));actual.anuncioEstado="Publicado";}
+ catch(err){actual.anuncioEstado=err.message;}
+ if(sala===actual)avisarSala();
+}
+ipcMain.handle("anunciar-sala",async e=>{if(e.sender!==interfaz?.webContents)throw Error("Origen no autorizado");if(sala)await anunciarSala(sala);});
 
 ipcMain.on("sala-evento", (e, evento) => {
   if (!ventanaSala || e.sender !== ventanaSala.webContents || !sala || !evento) return;  // sólo la ventana de la sala
   if (process.env.RIVERHAX_DEBUG && evento.tipo !== "rec") console.log("[sala]", JSON.stringify(evento));
   if (evento.tipo === "link" && typeof evento.link === "string" && esHaxball(evento.link)) {
+    const primerLink=!sala.link;
     sala.link = evento.link;
     ventanaSala.hide();  // la sala sigue andando escondida
     mostrarVentana();
     avisarSala();
+    if(primerLink&&sala.anunciar)void anunciarSala(sala);
   } else if (evento.tipo === "jugadores") {
     sala.jugadores = Number(evento.cantidad) || 0;
     avisarSala();
   } else if (evento.tipo === "rec") {
-    guardarRecDeSala(evento.datos, sala.modo);
+    void guardarRecDeSala(evento.datos,sala,evento.final || null);
   }
 });
 ipcMain.handle("crear-sala", (e, pedido) => crearSala(pedido || {}));
@@ -1588,7 +1615,6 @@ if (!app.requestSingleInstanceLock()) {
   });
   let saliendo = false;
   app.on("before-quit", (e) => {
-    gruposCliente.cerrar();
     const tecladoRestaurado=tecladoWindows.cerrar();
     if(!tecladoRestaurado.ok)console.warn(tecladoRestaurado.mensaje);
     visorNativo.cerrar();

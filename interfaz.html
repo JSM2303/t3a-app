@@ -406,7 +406,6 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
 <link rel="stylesheet" href="pantallas.css">
 <link rel="stylesheet" href="replays.css">
 <link rel="stylesheet" href="lobby.css">
-<link rel="stylesheet" href="grupos.css">
 <link rel="stylesheet" href="pantallas-030.css">
 <style>.opcion:has(#kitDaltonico){display:none!important}</style>
 <style>#paginaClub{display:none!important}</style>
@@ -429,7 +428,6 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
   <button class="nav" id="navEntrenar" title="Entrenar contra la IA (sin internet)" aria-label="Entrenar contra la IA">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v4l3.5 2.5M12 7.5 8.5 10l1.3 4h4.4l1.3-4M9.8 14l-2.3 3.2M14.2 14l2.3 3.2M3.6 11l4.9-1M20.4 11l-4.9-1"/></svg><span class="txt">Entrenar</span></button>
   <div class="espacio"></div>
-  <button class="nav" id="navGrupo" title="Grupo T3A" hidden><span class="txt">Grupo</span><span id="grupoNavCuenta"></span></button>
   <button class="yo" id="yo" title="Tu perfil"><span class="ava" id="yoAva"></span><span id="yoNombre"></span></button>
   <button class="nav solo-icono" data-panel="ajustes" title="Ajustes" aria-label="Ajustes">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg></button>
@@ -450,8 +448,7 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
     <div class="lobby-banner"><img src="recursos/logo.png" alt="Escudo original T3A"><h1>T3A APP</h1><p>ESTADIO TRES AGUJAS</p></div>
     <div class="lobby-center">
       <div class="lobby-nameplate"><b id="lobbyCenterName">Tu perfil</b><small><i></i> EN EL LOBBY</small></div>
-      <div class="lobby-player grupo-fichas"><div id="grupoIzquierda" class="grupo-slot"><button class="lobby-invite" id="grupoInvitar" title="Invitar amigos"><b>＋</b><small>INVITAR</small></button></div><span class="lobby-disc" id="lobbyDisc">?</span><div id="grupoDerecha" class="grupo-slot"><button class="lobby-invite" id="grupoAbrir" title="Amigos y grupo"><b>♙</b><small>AMIGOS</small></button></div><div id="grupoExtra" class="grupo-slot" hidden></div></div>
-      <div class="grupo-controles" id="grupoControles" hidden><button id="grupoVozLobby" class="grupo-pill">Micrófono</button><button id="grupoChatLobby" class="grupo-pill">Chat de grupo</button></div>
+      <div class="lobby-player"><button class="lobby-invite" id="lobbyInvite" title="Copiar invitación a una sala"><b>＋</b><small>INVITAR</small></button><span class="lobby-disc" id="lobbyDisc">?</span><button class="lobby-invite" data-lobby="perfiles" title="Abrir tu perfil"><b>♙</b><small>PERFIL</small></button></div>
       <span class="lobby-mode">HAXBALL · T3A</span>
     </div>
     <div class="lobby-play"><div><h2>LISTO PARA JUGAR</h2><p>Entra a una sala de Haxball.</p></div><button class="lobby-primary" data-lobby="jugar">BUSCAR SALA <span>›</span></button><button class="lobby-outline" data-lobby="link">ENTRAR CON LINK</button><button class="lobby-link" id="lobbyResume">Volver a Haxball</button></div>
@@ -462,25 +459,11 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
     <button class="lobby-action" data-lobby="replays"><span>▶</span><div><b>REPLAYS</b><small>Analiza tus partidos</small></div><i>›</i></button>
     <button class="lobby-action" data-lobby="clips"><span>▧</span><div><b>CLIPS</b><small>Tus mejores jugadas</small></div><i>›</i></button>
     <button class="lobby-action" data-lobby="ajustes"><span>⚙</span><div><b>AJUSTES</b><small>Personaliza tu experiencia</small></div><i>›</i></button>
-    <div class="lobby-card lobby-notes"><img src="recursos/logo.png" alt=""><h3>T3A APP 0.3.1</h3><p>Tu grupo. El mismo juego.</p><button class="lobby-outline" id="lobbyNews">Novedades <span>›</span></button></div>
+    <div class="lobby-card lobby-notes"><img src="recursos/logo.png" alt=""><h3>T3A APP 0.3.1</h3><p>Publicaciones de Discord.</p><button class="lobby-outline" id="lobbyNews">Novedades <span>›</span></button></div>
   </aside>
   <footer class="lobby-footer"><span>T3A APP · Tres Agujas</span><span>Haxball · ESC para volver al juego</span></footer>
-  <button id="lobbyInvite" class="lobby-link" hidden>Invitar a sala</button><dialog id="lobbyInviteDialog" class="lobby-dialog"><form method="dialog"><h2>Invitar a una sala</h2><p>Copia el enlace y envíalo a quien quieras invitar.</p><input id="lobbyInviteLink" aria-label="Enlace o código Haxball" placeholder="Link o código de la sala"><p id="lobbyInviteStatus" role="status"></p><div class="fila-btns"><button type="button" class="lobby-primary" id="lobbyCopy">Copiar enlace</button><button class="lobby-outline">Cerrar</button></div></form></dialog>
+  <dialog id="lobbyInviteDialog" class="lobby-dialog"><form method="dialog"><h2>Invitar a una sala</h2><p>Copia el enlace y envíalo a quien quieras invitar.</p><input id="lobbyInviteLink" aria-label="Enlace o código Haxball" placeholder="Link o código de la sala"><p id="lobbyInviteStatus" role="status"></p><div class="fila-btns"><button type="button" class="lobby-primary" id="lobbyCopy">Copiar enlace</button><button class="lobby-outline">Cerrar</button></div></form></dialog>
 </section>
-<dialog id="grupoDialog" class="lobby-dialog grupo-dialog">
-  <header><div><small>COMUNIDAD T3A</small><h2>Amigos y grupo</h2></div><button id="grupoCerrar" class="grupo-pill" aria-label="Cerrar">×</button></header>
-  <p id="grupoEstado" role="status"></p>
-  <div id="grupoLogin"><p>Conecta tu identidad de Discord para jugar con amigos de T3A.</p><button id="grupoConectar" class="lobby-primary">Conectar Discord</button></div>
-  <div id="grupoContenido" hidden>
-    <div class="grupo-bloque"><div class="grupo-linea"><b id="grupoTitulo">Tu grupo</b><button id="grupoCrear" class="grupo-pill">Crear grupo</button><button id="grupoSalir" class="grupo-pill" hidden>Salir</button></div>
-      <div id="grupoMiembros"></div><div id="grupoCodigoArea" class="grupo-linea" hidden><input id="grupoCodigo" readonly aria-label="Código de invitación del grupo"><button id="grupoCopiar" class="grupo-pill">Copiar</button></div>
-      <div class="grupo-linea"><input id="grupoUnirCodigo" placeholder="Código de invitación" aria-label="Código para unirse"><button id="grupoUnir" class="grupo-pill">Unirme</button></div>
-      <div id="grupoInvitaciones"></div></div>
-    <div class="grupo-bloque"><b>Amigos de T3A</b><div class="grupo-linea"><input id="grupoBuscarTexto" placeholder="Usuario exacto de Discord o ID" aria-label="Buscar amigo"><button id="grupoBuscar" class="grupo-pill">Buscar</button></div><div id="grupoResultados"></div><div id="grupoSolicitudes"></div><div id="grupoAmigos"></div></div>
-    <div class="grupo-bloque" id="grupoChatArea" hidden><div class="grupo-linea"><b>Chat privado del grupo</b><button id="grupoVoz" class="grupo-pill">Activar voz</button><button id="grupoMute" class="grupo-pill" hidden>Silenciar</button></div><div id="grupoMensajes" role="log" aria-live="polite"></div><form id="grupoMensajeForm" class="grupo-linea"><input id="grupoMensaje" maxlength="500" placeholder="Escribe un mensaje" aria-label="Mensaje al grupo"><button class="grupo-pill" type="submit">Enviar</button></form><button id="grupoSala" class="lobby-link">Copiar enlace de sala Haxball</button></div>
-    <button id="grupoDesconectar" class="lobby-link">Desconectar del servicio de grupos</button>
-  </div>
-</dialog>
 
 <section id="replays" hidden aria-label="Biblioteca de replays">
  <div class="rec-head"><div><h1>Biblioteca de replays</h1><small>Revisa, reproduce y analiza tus partidos. También puedes ver y gestionar tus clips.</small></div><button id="recClose">Volver ×</button></div>
@@ -706,6 +689,10 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
           <label class="opcion" style="border:0;padding-bottom:0"><span class="txt"><b>Pública</b><small>Que aparezca en la lista de salas de Haxball.</small></span>
             <span class="switch"><input type="checkbox" id="salaPublica"><span></span></span></label>
         </div>
+        <div class="tarjeta" id="salaDiscordOpciones" style="margin-top:12px">
+          <label class="opcion"><span class="txt"><b>Anunciar en Discord</b><small>Publica el enlace cuando se crea la sala, incluso si es privada. Nunca publica contraseñas.</small></span><span class="switch"><input type="checkbox" id="salaAnunciar"><span></span></span></label>
+          <label class="opcion"><span class="txt"><b>Enviar rec al finalizar</b><small>Sube la grabación al terminar con victoria; conserva una copia local. Los cortes se comparten manualmente.</small></span><span class="switch"><input type="checkbox" id="salaEnviarRecs"><span></span></span></label>
+        </div>
         <button class="btn rojo" type="submit" id="crearSala" style="margin-top:14px;width:100%;justify-content:center;height:42px">Crear sala</button>
         <p class="nota" style="margin-top:10px">Se abre una ventanita de Haxball: pasá el captcha y listo. La sala vive mientras T3A app esté abierto, y Haxball deja hostear pocas salas por conexión.</p>
       </div><aside class="crear-preview lobby-card"><div class="lobby-label">CONFIGURACIÓN DE SALA</div><div class="mini-pitch" aria-hidden="true"><i></i><b></b></div><h2 id="crearPreviewName">Sala T3A</h2><p id="crearPreviewInfo"></p><small>Vista ilustrativa. El mapa y los límites se ajustan en la sala de Haxball.</small></aside></form>
@@ -718,6 +705,7 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
             <button class="btn" id="cerrarSala">Cerrar sala</button>
           </div>
           <p class="aviso-bot esperando" id="salaAdmin" hidden></p>
+          <button class="btn" id="salaAnunciarAhora" type="button" hidden>Publicar enlace en Discord</button><p class="nota" id="salaAnuncioEstado" role="status"></p>
         </div>
         <h3>Comandos en el chat</h3>
         <p class="nota" id="salaComandos" style="margin:0"></p>
@@ -728,7 +716,7 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
     <section class="seccion" data-seccion="rec" data-titulo="Rec del partido" data-sub="La grabación está guardada. ¿Qué querés hacer?">
       <div class="tarjeta">
         <p class="nota" id="recNombre" style="margin:0 0 12px;overflow-wrap:anywhere"></p>
-        <p style="margin:0 0 4px">Elegí el tipo de grabación para compartirla manualmente en Discord:</p>
+        <p style="margin:0 0 4px">Elige el tipo para enviar la rec a Discord (si está configurado) o compartirla manualmente:</p>
         <div class="grilla">
           <button class="btn rojo" data-rec="ofi">Ofi</button>
           <button class="btn" data-rec="amistoso">Amistoso</button>
@@ -737,7 +725,7 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
         </div>
         <p class="aviso-bot esperando" id="recAviso" hidden></p>
       </div>
-      <p class="nota" style="margin-top:12px">No se envía nada automáticamente. Todas las recs quedan en Documentos\T3A app\Recs.</p>
+      <p class="nota" style="margin-top:12px">Todas las recs quedan en Documentos\T3A app\Recs.</p>
     </section>
 
     <!-- GRÁFICOS -->
@@ -1119,6 +1107,12 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
         <p class="nota tk-mal" id="unirseNota" hidden>Para esto prendé también «Mejoras de T3A adentro de Haxball» en General: sin eso la app no sabe en qué sala estás.</p>
       </div>
       <div class="tarjeta" style="margin-top:12px;display:flex;align-items:center;gap:12px"><span class="nota" style="flex:1">Para usar tu foto de Discord como avatar, vinculá tu cuenta en Perfiles.</span><button class="btn chico" data-ir-panel="perfiles">Ir a Perfiles</button></div>
+      <h3>Publicaciones T3A Bot</h3>
+      <div class="tarjeta campos">
+        <p class="nota">Solo para administradores del servidor. Crea un webhook por canal en Discord → Ajustes del servidor → Integraciones. Se guarda cifrado en esta PC, no se incluye en el instalador.</p>
+        <div id="dcPublicaciones"></div>
+        <p class="nota" id="dcResultado" role="status"></p>
+      </div>
       </div>
       <div class="cat" data-cat="teclas" data-sub="Tus teclas de T3A app y mensajes con una tecla.">
         <h3>Macros</h3>
@@ -1722,6 +1716,7 @@ const COMANDOS_MODO = {
 COMANDOS_MODO.amis = COMANDOS_MODO.ofis;
 function elegirModo(m) {
   modoSala = m;
+  $("salaDiscordOpciones").hidden=!(m==="ofis"||m==="amis");
   document.querySelectorAll("[data-modo]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.modo === m)));
   $("campoRiver").hidden = !(m === "ofis" || m === "amis");
   $("campoPorEquipo").hidden = m !== "trains" && m !== "gana";
@@ -1738,7 +1733,7 @@ $("formCrearSala").onsubmit = async (e) => {
   e.preventDefault();
   $("crearSala").disabled = true;
   const r = await river.crearSala({ modo: modoSala, nombre: $("salaNombre").value, clave: $("salaClave").value,
-    maxJugadores: $("salaMax").value, riverEs: $("salaRiver").value, porEquipo: $("salaPorEquipo").value, publica: $("salaPublica").checked });
+    maxJugadores: $("salaMax").value, riverEs: $("salaRiver").value, porEquipo: $("salaPorEquipo").value, publica: $("salaPublica").checked, anunciar:["ofis","amis"].includes(modoSala)&&$("salaAnunciar").checked, enviarRecs:["ofis","amis"].includes(modoSala)&&$("salaEnviarRecs").checked });
   $("crearSala").disabled = false;
   if (!r.ok) avisar(r.mensaje || "No pude crear la sala.");
 };
@@ -1758,7 +1753,11 @@ function pintarSala(s) {
   $("salaAdmin").hidden = !s.link;
   $("salaAdmin").textContent = `Sos admin si entrás primero. Si no, escribí !admin ${s.claveAdmin} en el chat (esta clave la ves sólo vos).`;
   $("salaComandos").textContent = COMANDOS_MODO[s.modo] || "";
+  $("salaAnunciarAhora").hidden=!s.link||!["ofis","amis"].includes(s.modo);
+  $("salaAnunciarAhora").disabled=["Publicado","Enviando…"].includes(s.anuncioEstado);
+  $("salaAnuncioEstado").textContent=s.anuncioEstado||"";
 }
+$("salaAnunciarAhora").onclick=()=>river.anunciarSala();
 river.alSala(pintarSala);
 river.salaActual().then(pintarSala);
 $("copiarLink").onclick = async () => { await river.copiar($("salaLink").textContent); avisar("Link copiado"); };
@@ -1845,13 +1844,36 @@ river.actualizacion().then(pintarActualizacion);
 $("actBuscar").onclick = async () => {if(!await river.buscarActualizacion())avisar("Sal de la sala o del entrenamiento para buscar actualizaciones.");};
 $("actInstalar").onclick = async () => {if(!await river.instalarActualizacion())avisar("La actualización se ofrecerá cuando salgas de la sala.");};
 
+/* ---------- publicaciones Discord ---------- */
+const dcNombres={ofi:"Ofis",amistoso:"Amistosos",recs:"Recs"};
+function pintarDC(estado){
+ const el=$("dcPublicaciones");
+ for(const t of Object.keys(dcNombres)){
+  const fila=el.querySelector('[data-dc="'+t+'"]');if(!fila)continue;
+  fila.querySelector("small").textContent=estado[t]?"Configurado":"Sin configurar";
+ }
+}
+for(const [t,n] of Object.entries(dcNombres)){
+ const fila=document.createElement("div");fila.dataset.dc=t;fila.style.marginBottom="12px";
+ fila.innerHTML='<label>'+n+' <small class="nota"></small><input class="entrada" type="password" autocomplete="off" spellcheck="false" placeholder="URL del webhook"></label><div class="fila-btns"><button type="button" class="btn chico">Guardar</button><button type="button" class="btn chico">Probar</button><button type="button" class="btn chico">Quitar</button></div>';
+ const inp=fila.querySelector("input"),btns=[...fila.querySelectorAll("button")];
+ btns.forEach((b,i)=>b.onclick=async()=>{
+  btns.forEach(x=>x.disabled=true);
+  try{const r=await river.discordPublicaciones(["guardar","prueba","borrar"][i],t,inp.value);if(r.ok)inp.value="";$("dcResultado").textContent=r.mensaje;pintarDC(r.estado);}
+  catch{$("dcResultado").textContent="No se pudo completar la acción.";}finally{btns.forEach(x=>x.disabled=false);}
+ });
+ $("dcPublicaciones").append(fila);
+}
+river.discordPublicaciones("estado").then(pintarDC).catch(()=>{});
+river.alRecPublicada(m=>avisar(m));
 /* ---------- la rec que bajó Haxball ---------- */
 let recActual = null;
 river.alRec((rec) => {
   recActual = rec;
   $("recNombre").textContent = rec.nombre + (rec.tipo ? " · grabada por tu sala" : "");
   document.querySelectorAll("[data-rec]").forEach((b) => b.classList.toggle("rojo", rec.tipo ? b.dataset.rec === rec.tipo : b.dataset.rec === "ofi"));
-  $("recAviso").hidden = true;
+  $("recAviso").hidden = !rec.error;
+  $("recAviso").textContent=rec.error||"";
   document.querySelectorAll("[data-rec]").forEach((b) => (b.disabled = false));
   if (abierta !== "rec") abrir("rec");
 });
@@ -2608,7 +2630,6 @@ $("formCrearSala").addEventListener("input",actualizarVistaSala);
 $("formCrearSala").addEventListener("click",actualizarVistaSala);
 </script>
 <script src="inicio.js"></script>
-<script src="grupos-ui.js"></script>
 <script src="teclado-ui.js"></script>
 <script src="pantallas-030.js"></script>
 <script>// Monitor explícito: no se consulta hardware ni red si el usuario no lo abre.

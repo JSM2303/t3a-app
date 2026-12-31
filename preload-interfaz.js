@@ -2,7 +2,6 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("river", {
-  grupo: (accion,dato) => ipcRenderer.invoke("grupos-t3a",accion,dato),
   ajustes: () => ipcRenderer.invoke("ajustes"),
   guardarAjustes: (cambios) => ipcRenderer.invoke("guardar-ajustes", cambios),
   mapas: (accion, archivo, dato) => ipcRenderer.invoke("mapas", accion, archivo, dato),
@@ -17,6 +16,9 @@ contextBridge.exposeInMainWorld("river", {
   paginaClub: () => ipcRenderer.invoke("pagina-club"),
   probarFestejo: (tipo) => ipcRenderer.invoke("probar-festejo", tipo),
   diagnostico: () => ipcRenderer.invoke("diagnostico"),
+  discordPublicaciones:(accion,tipo,valor)=>ipcRenderer.invoke("discord-publicaciones",accion,tipo,valor),
+  anunciarSala:()=>ipcRenderer.invoke("anunciar-sala"),
+  alRecPublicada:fn=>ipcRenderer.on("rec-publicada",(e,m)=>fn(m)),
   estadoDiscord: () => ipcRenderer.invoke("estado-discord"),
   proximoPartido: () => ipcRenderer.invoke("proximo-partido"),
   favorita: (codigo) => ipcRenderer.invoke("favorita", codigo),

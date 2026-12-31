@@ -1,8 +1,0 @@
-{
-  "name": "t3a-social",
-  "version": "0.3.1",
-  "private": true,
-  "engines": { "node": "22.x" },
-  "scripts": { "start": "node servidor.cjs" },
-  "dependencies": { "pg": "8.16.3" }
-}

@@ -80,10 +80,7 @@
       "teclado-ui.js",
       "pantallas-030.css",
       "pantallas-030.js",
-      "grupos-config.json",
-      "grupos-cliente.cjs",
-      "grupos-ui.js",
-      "grupos.css"
+      "discord-publicar.cjs"
     ],
     "asarUnpack": [
       "ia/**",

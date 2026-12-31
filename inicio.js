@@ -66,7 +66,7 @@
   river.alCerrarInicio?.(cerrarInicio);river.alCompetitivo?.(()=>{if(abierto&&!abierta)actualizarLobby();});
   window.inicioAbierto=()=>abierto;window.abrirInicio=abrirInicio;window.cerrarInicio=cerrarInicio;window.actualizarLobby=actualizarLobby;window.sincronizarLobby=navActivo;
   document.addEventListener("keydown",e=>{
-    if(e.key==="Escape"&&abierto&&!abierta&&$("visor").hidden&&$("replays").hidden&&!$("lobbyInviteDialog").open&&!$("grupoDialog")?.open&&$("novedades").hidden&&$("bienvenida").hidden){e.preventDefault();e.stopPropagation();cerrarInicio();}
+    if(e.key==="Escape"&&abierto&&!abierta&&$("visor").hidden&&$("replays").hidden&&!$("lobbyInviteDialog").open&&$("novedades").hidden&&$("bienvenida").hidden){e.preventDefault();e.stopPropagation();cerrarInicio();}
   },true);
   river.ajustes().then(a=>{if(!a||a.abrirEnInicio!==false)abrirInicio();}).catch(()=>abrirInicio());
 })();

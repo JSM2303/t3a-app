@@ -45,11 +45,11 @@ function riverCampHost(cfg) {
     grabando = true;
     grabandoDesde = Date.now();
   }
-  function cortarRec() {
+  function cortarRec(final=null) {
     if (!grabando) return false;
     grabando = false;
     const datos = room.stopRecording();  // siempre se corta: si no, la memoria crece sin parar
-    if (datos && datos.length > 200) enviar({ tipo: "rec", datos, modo });
+    if (datos && datos.length > 200) enviar({ tipo: "rec", datos, modo, final });
     return true;
   }
   window.riverCerrar = () => cortarRec();  // la app lo llama antes de cerrar la sala
@@ -246,6 +246,7 @@ function riverCampHost(cfg) {
       }, 2500);
     };
   }
+  if(modo==="ofis"||modo==="amis")room.onTeamVictory=sc=>cortarRec({rojo:sc.red,azul:sc.blue});
   room.onGameStart = () => { arrancarRec(); toques = []; posesion = { [ROJO]: 0, [AZUL]: 0 }; velocidades = {}; };
   room.onPositionsReset = () => { toques = []; pararTitila(); };
   room.onPlayerBallKick = (p) => {
@@ -303,5 +304,5 @@ function riverCampHost(cfg) {
     decir(texto, null, equipo === ROJO ? 0xFF8A8A : 0x8AB4FF, "bold", 2);
     toques = [];
   };
-  room.onGameStop = () => { toques = []; pararTitila(); };
+  room.onGameStop = () => { toques = []; pararTitila(); if(modo==="ofis"||modo==="amis")cortarRec(); };
 }
