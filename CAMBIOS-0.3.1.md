@@ -1,7 +1,7 @@
 # Discord · T3A Bot
-## Publicaciones de partidos
-- Anuncios de ofis y amistosos a canales de Discord elegidos por el administrador.
-- Envío opcional de recs HBR2 al finalizar con victoria; copia local y envío manual de cortes.
+## Grabaciones
+- Envío de recs HBR2 de salas propias y externas. Selección manual o envío opcional al guardar en la sala actual, con autorización explícita.
+- Envío del anfitrión propio al finalizar con victoria; siempre conserva copia local. Sin anuncios de partidos ni publicación de enlaces de salas.
 ## Continuidad
 - Lobby, perfiles, camisetas y rendimiento de 0.3.0. Sin grupos, amigos, servidor social ni chat de voz.
 ## Lobby

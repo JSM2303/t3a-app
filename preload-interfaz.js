@@ -18,7 +18,7 @@ contextBridge.exposeInMainWorld("river", {
   diagnostico: () => ipcRenderer.invoke("diagnostico"),
   cronograma:forzar=>ipcRenderer.invoke("cronograma",forzar===true),
   discordPublicaciones:(accion,tipo,valor)=>ipcRenderer.invoke("discord-publicaciones",accion,tipo,valor),
-  anunciarSala:()=>ipcRenderer.invoke("anunciar-sala"),
+  discordPartidoExterno:(accion,pedido)=>ipcRenderer.invoke("discord-partido-externo",accion,pedido),
   alRecPublicada:fn=>ipcRenderer.on("rec-publicada",(e,m)=>fn(m)),
   estadoDiscord: () => ipcRenderer.invoke("estado-discord"),
   proximoPartido: () => ipcRenderer.invoke("proximo-partido"),

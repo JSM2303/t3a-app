@@ -643,8 +643,9 @@ ipcMain.on("juego", (e, evento) => {
     else if (ajustes.alEmpezar === "frente") { if (ventana.isMinimized()) ventana.restore(); ventana.show(); ventana.focus(); juego.webContents.focus(); }
     return;
   }
-  if (evento.tipo === "sala") {partido = { enSala: true, codigo: null, nombre: evento.nombre || "", desde: Date.now(), rojo: 0, azul: 0, equipo: partido.equipo };actualizadorT3A?.tick();}
+  if (evento.tipo === "sala") {autoRecExterna=null;partido = { enSala: true, codigo: null, nombre: evento.nombre || "", desde: Date.now(), rojo: 0, azul: 0, equipo: partido.equipo };actualizadorT3A?.tick();}
   else if (evento.tipo === "salir") {
+    autoRecExterna=null;
     partido = { enSala: false, nombre: "", desde: null, rojo: 0, azul: 0, equipo: null };
     setTimeout(()=>{actualizadorT3A?.tick();buscarActualizaciones();},1500);
   }
@@ -653,7 +654,7 @@ ipcMain.on("juego", (e, evento) => {
   else if (evento.tipo === "nombre") partido.nombre = evento.nombre || partido.nombre;
   else if (evento.tipo === "codigo" && partido.enSala) {  // en qué sala estás, entres por link o por la lista
     const codigo = /^[\w-]{6,30}$/.test(evento.codigo || "") ? evento.codigo : null;
-    if (partido.codigo && partido.codigo !== codigo) partido.nombre = "";  // pasaste a otra: el nombre llega enseguida
+    if (partido.codigo && partido.codigo !== codigo) {partido.nombre = "";autoRecExterna=null;}  // pasaste a otra: el nombre llega enseguida
     if (codigo && codigo !== partido.codigo && ajustes.salasRecientes[0]?.codigo !== codigo) anotarSala(`?c=${codigo}`);
     Object.assign(partido, { codigo, conClave: evento.conClave === true });
     nombrarSala(partido.nombre);
@@ -841,7 +842,7 @@ ipcMain.handle("discord-publicaciones",async(e,accion,tipo,valor)=>{
   if(!DC.TIPOS.includes(tipo))throw Error("Canal no válido.");
   if(accion==="prueba"){const u=claveDC(tipo);if(!u)throw Error("Configura el webhook primero.");await DC.publicar(u,{content:"✅ T3A Bot · prueba de conexión"});return {ok:true,mensaje:"Prueba enviada.",estado:estado()};}
   if(accion!=="guardar"&&accion!=="borrar")throw Error("Acción no válida.");
-  const datos=clavesDC();
+  const datos=Object.fromEntries(Object.entries(clavesDC()).filter(([k])=>DC.TIPOS.includes(k)));
   if(accion==="borrar")delete datos[tipo];
   else{if(!safeStorage.isEncryptionAvailable()||safeStorage.getSelectedStorageBackend?.()==="basic_text")throw Error("El cifrado del sistema no está disponible.");DC.validarWebhook(valor);datos[tipo]=safeStorage.encryptString(String(valor).trim()).toString("base64");}
   await fs.promises.writeFile(archivoDC,JSON.stringify(datos),{mode:0o600});
@@ -858,22 +859,58 @@ async function publicarRec(ruta,tipo,meta){
  catch(err){return {ok:false,mensaje:err.message+" La rec sigue guardada en tu PC."};}
  finally{recEnCurso.delete(ruta);}
 }
+// Publicaciones de salas externas, por acción explícita. Sin temporizadores ni cambios al juego.
+let autoRecExterna=null;
+function salaParaPublicar(){
+ const codigo=partido.enSala&&/^[\w-]{1,128}$/.test(partido.codigo||"")?partido.codigo:null;
+ const configurada=!!claveDC("recs");
+ const propia=!!(codigo&&sala?.enviarRecs&&sala.link==="https://www.haxball.com/play?c="+codigo);
+ const activa=!!(!propia&&autoRecExterna&&autoRecExterna.sala===partido&&autoRecExterna.codigo===codigo&&codigo);
+ if(!activa)autoRecExterna=null;
+ return {enSala:!!partido.enSala,link:codigo?"https://www.haxball.com/play?c="+codigo:"",autoTipo:activa?autoRecExterna.tipo:null,recs:configurada,propia};
+}
+ipcMain.handle("discord-partido-externo",async(e,accion,pedido)=>{
+ if(e.sender!==interfaz?.webContents)throw Error("Origen no autorizado");
+ try{
+  if(accion==="estado")return salaParaPublicar();
+  if(accion==="auto"){
+   if(pedido?.tipo==="off"){autoRecExterna=null;return {ok:true,mensaje:"Envío automático desactivado.",estado:salaParaPublicar()};}
+   const estado=salaParaPublicar();
+   if(!estado.enSala||!estado.link)throw Error("Entra a una sala reconocida por T3A primero. Puedes enviar la rec manualmente.");
+   if(estado.propia)throw Error("Tu anfitrión T3A ya tiene el envío automático habilitado.");
+   if(!estado.recs)throw Error("Configura primero el webhook de Recs en Ajustes → Discord.");
+   if(!["ofi","amistoso","entrenamiento"].includes(pedido?.tipo)||pedido.autorizado!==true)throw Error("Elige el tipo y confirma que puedes compartir las grabaciones.");
+   autoRecExterna={sala:partido,codigo:partido.codigo,tipo:pedido.tipo};
+   return {ok:true,mensaje:"Envío automático activado solo para esta sala. Guarda la grabación normalmente en Haxball.",estado:salaParaPublicar()};
+  }
+  throw Error("Acción no válida.");
+ }catch(err){return {ok:false,mensaje:err.message,estado:salaParaPublicar()};}
+});
 const TITULOS_REC = { ofi: "🏆 Rec del ofi", amistoso: "🤝 Rec del amistoso", entrenamiento: "🏋️ Rec del entrenamiento" };
 let descargasVigiladas = false;
 function vigilarDescargas(sesion) {
   if (descargasVigiladas) return;
   descargasVigiladas = true;
-  sesion.on("will-download", (e, item) => {
-    const nombre = item.getFilename();
+  sesion.on("will-download", (e, item, origen) => {
+    const nombre = path.basename(item.getFilename());
     if (!/\.hbr2?$/i.test(nombre)) return;  // sólo las recs; lo demás se baja como siempre
     fs.mkdirSync(carpetaRecs(), { recursive: true });
     let destino = path.join(carpetaRecs(), nombre);
     for (let n = 2; fs.existsSync(destino); n++) destino = path.join(carpetaRecs(), nombre.replace(/(\.hbr2?)$/i, ` (${n})$1`));
     item.setSavePath(destino);  // sin el cartel de "Guardar como"
-    item.once("done", (ev, estado) => {
+    // Autorizar solo grabaciones descargadas desde la vista real del juego, con la opción de esta sala.
+    const auto=juego&&origen===juego.webContents&&salaParaPublicar().autoTipo?autoRecExterna:null;
+    item.once("done", async (ev, estado) => {
       if (estado !== "completed") return;
       if (process.env.RIVERHAX_DEBUG) console.log("[rec]", destino);
-      interfaz?.webContents.send("rec", { ruta: destino, nombre: path.basename(destino) });
+      const rec={ruta:destino,nombre:path.basename(destino)};
+      if(auto&&auto===autoRecExterna&&salaParaPublicar().autoTipo&&auto===autoRecExterna){
+       rec.tipo=auto.tipo;rec.externa=true;
+       const r=await publicarRec(destino,auto.tipo);
+       if(r?.ok){interfaz?.webContents.send("rec-publicada",r.mensaje);return;}
+       rec.error=r?.mensaje||"Falta configurar el webhook de recs.";
+      }
+      interfaz?.webContents.send("rec",rec);
       if (ventana && !ventana.isFocused()) ventana.flashFrame(true);
     });
   });
@@ -931,7 +968,7 @@ async function crearSala(pedido) {
   ventanaSala.webContents.on("page-title-updated", (e) => e.preventDefault());
   ventanaSala.webContents.setWindowOpenHandler(({ url }) => { abrirWeb(url); return { action: "deny" }; });
   ventanaSala.on("closed", () => { ventanaSala = null; sala = null; avisarSala(); });
-  sala = { modo, nombre: config.nombre, clave: config.clave, claveAdmin: config.claveAdmin, link: null, jugadores: 0, riverEs: config.riverEs, anunciar: pedido.anunciar===true, enviarRecs: pedido.enviarRecs===true, anuncioEstado:"" };
+  sala = { modo, nombre: config.nombre, clave: config.clave, claveAdmin: config.claveAdmin, link: null, jugadores: 0, riverEs: config.riverEs, enviarRecs: pedido.enviarRecs===true };
   avisarSala();
   try {
     await ventanaSala.loadURL(HEADLESS);
@@ -969,26 +1006,14 @@ async function guardarRecDeSala(datos, actual, final) {
    interfaz?.webContents.send("rec",rec);
   }catch{interfaz?.webContents.send("rec-publicada","No se pudo guardar la rec. Revisa la carpeta de Documentos.");}
 }
-async function anunciarSala(actual){
- if(!actual.link||!["ofis","amis"].includes(actual.modo)||actual.anuncioEstado==="Enviando…"||actual.anuncioEstado==="Publicado")return;
- actual.anuncioEstado="Enviando…";if(sala===actual)avisarSala();
- try{const u=claveDC(TIPO_DE_MODO[actual.modo]);if(!u)throw Error("Configura el webhook en Ajustes → Discord.");
- await DC.publicar(u,DC.anuncio(actual));actual.anuncioEstado="Publicado";}
- catch(err){actual.anuncioEstado=err.message;}
- if(sala===actual)avisarSala();
-}
-ipcMain.handle("anunciar-sala",async e=>{if(e.sender!==interfaz?.webContents)throw Error("Origen no autorizado");if(sala)await anunciarSala(sala);});
-
 ipcMain.on("sala-evento", (e, evento) => {
   if (!ventanaSala || e.sender !== ventanaSala.webContents || !sala || !evento) return;  // sólo la ventana de la sala
   if (process.env.RIVERHAX_DEBUG && evento.tipo !== "rec") console.log("[sala]", JSON.stringify(evento));
   if (evento.tipo === "link" && typeof evento.link === "string" && esHaxball(evento.link)) {
-    const primerLink=!sala.link;
     sala.link = evento.link;
     ventanaSala.hide();  // la sala sigue andando escondida
     mostrarVentana();
     avisarSala();
-    if(primerLink&&sala.anunciar)void anunciarSala(sala);
   } else if (evento.tipo === "jugadores") {
     sala.jugadores = Number(evento.cantidad) || 0;
     avisarSala();

@@ -427,6 +427,8 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
     <span class="punto" id="puntoSala" hidden></span></button>
   <button class="nav" id="navEntrenar" title="Entrenar contra la IA (sin internet)" aria-label="Entrenar contra la IA">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v4l3.5 2.5M12 7.5 8.5 10l1.3 4h4.4l1.3-4M9.8 14l-2.3 3.2M14.2 14l2.3 3.2M3.6 11l4.9-1M20.4 11l-4.9-1"/></svg><span class="txt">Entrenar</span></button>
+  <button class="nav solo-icono" data-panel="publicar" title="Enviar grabaciones a Discord" aria-label="Enviar grabaciones a Discord">
+    <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg><span class="txt">Recs</span></button>
   <div class="espacio"></div>
   <button class="yo" id="yo" title="Tu perfil"><span class="ava" id="yoAva"></span><span id="yoNombre"></span></button>
   <button class="nav solo-icono" data-panel="ajustes" title="Ajustes" aria-label="Ajustes">
@@ -459,7 +461,7 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
     <button class="lobby-action" data-lobby="replays"><span>▶</span><div><b>REPLAYS</b><small>Analiza tus partidos</small></div><i>›</i></button>
     <button class="lobby-action" data-lobby="clips"><span>▧</span><div><b>CLIPS</b><small>Tus mejores jugadas</small></div><i>›</i></button>
     <button class="lobby-action" data-lobby="ajustes"><span>⚙</span><div><b>AJUSTES</b><small>Personaliza tu experiencia</small></div><i>›</i></button>
-    <div class="lobby-card lobby-notes"><img src="recursos/logo.png" alt=""><h3>T3A APP 0.3.1</h3><p>Publicaciones de Discord.</p><button class="lobby-outline" id="lobbyNews">Novedades <span>›</span></button></div>
+    <div class="lobby-card lobby-notes"><img src="recursos/logo.png" alt=""><h3>T3A APP 0.3.1</h3><p>Cronograma y recs de Discord.</p><button class="lobby-outline" id="lobbyNews">Novedades <span>›</span></button></div>
   </aside>
   <footer class="lobby-footer"><span>T3A APP · Tres Agujas</span><span>Haxball · ESC para volver al juego</span></footer>
   <dialog id="lobbyInviteDialog" class="lobby-dialog"><form method="dialog"><h2>Invitar a una sala</h2><p>Copia el enlace y envíalo a quien quieras invitar.</p><input id="lobbyInviteLink" aria-label="Enlace o código Haxball" placeholder="Link o código de la sala"><p id="lobbyInviteStatus" role="status"></p><div class="fila-btns"><button type="button" class="lobby-primary" id="lobbyCopy">Copiar enlace</button><button class="lobby-outline">Cerrar</button></div></form></dialog>
@@ -690,7 +692,6 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
             <span class="switch"><input type="checkbox" id="salaPublica"><span></span></span></label>
         </div>
         <div class="tarjeta" id="salaDiscordOpciones" style="margin-top:12px">
-          <label class="opcion"><span class="txt"><b>Anunciar en Discord</b><small>Publica el enlace cuando se crea la sala, incluso si es privada. Nunca publica contraseñas.</small></span><span class="switch"><input type="checkbox" id="salaAnunciar"><span></span></span></label>
           <label class="opcion"><span class="txt"><b>Enviar rec al finalizar</b><small>Sube la grabación al terminar con victoria; conserva una copia local. Los cortes se comparten manualmente.</small></span><span class="switch"><input type="checkbox" id="salaEnviarRecs"><span></span></span></label>
         </div>
         <button class="btn rojo" type="submit" id="crearSala" style="margin-top:14px;width:100%;justify-content:center;height:42px">Crear sala</button>
@@ -705,11 +706,23 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
             <button class="btn" id="cerrarSala">Cerrar sala</button>
           </div>
           <p class="aviso-bot esperando" id="salaAdmin" hidden></p>
-          <button class="btn" id="salaAnunciarAhora" type="button" hidden>Publicar enlace en Discord</button><p class="nota" id="salaAnuncioEstado" role="status"></p>
         </div>
         <h3>Comandos en el chat</h3>
         <p class="nota" id="salaComandos" style="margin:0"></p>
       </div>
+    </section>
+
+    <section class="seccion" data-seccion="publicar" data-titulo="Enviar recs" data-sub="Discord · Salas propias y de otros anfitriones">
+      <div class="tarjeta campos">
+        <h3>Grabaciones de esta sala</h3>
+        <p class="nota" id="extSalaEstado">Comprobando la sala actual…</p>
+        <label>Tipo de grabación<select class="entrada" id="extRecTipo"><option value="ofi">Oficial</option><option value="amistoso">Amistoso</option><option value="entrenamiento">Entrenamiento</option></select></label>
+        <label><input type="checkbox" id="extPermisoRec"> Tengo autorización para compartir las grabaciones.</label>
+        <div class="fila-btns"><button class="btn rojo" id="extAuto" type="button" disabled>Activar envío al guardar</button><button class="btn" id="extAutoOff" type="button">Desactivar</button></div>
+        <p class="nota">Inicia y guarda la rec en Haxball como siempre. La copia local se conserva. El envío automático solo vale para esta sala; no inicia la grabación ni cambia los controles.</p>
+        <p class="nota" id="extAutoResultado" role="status"></p>
+      </div>
+      <button class="btn" type="button" id="extAjustes">Configurar canales de Discord</button>
     </section>
 
     <!-- REC NUEVA (se abre sola cuando Haxball baja una rec) -->
@@ -1109,7 +1122,8 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
       <div class="tarjeta" style="margin-top:12px;display:flex;align-items:center;gap:12px"><span class="nota" style="flex:1">Para usar tu foto de Discord como avatar, vinculá tu cuenta en Perfiles.</span><button class="btn chico" data-ir-panel="perfiles">Ir a Perfiles</button></div>
       <h3>Publicaciones T3A Bot</h3>
       <div class="tarjeta campos">
-        <p class="nota">Solo para administradores del servidor. Crea un webhook por canal en Discord → Ajustes del servidor → Integraciones. Se guarda cifrado en esta PC, no se incluye en el instalador.</p>
+        <p class="nota">Solo para administradores del servidor. Crea un webhook en el canal de recs en Discord → Ajustes del servidor → Integraciones. Se guarda cifrado en esta PC, no se incluye en el instalador.</p>
+        <button class="btn" type="button" data-ir-panel="publicar">Configurar envío de recs desde cualquier sala</button>
         <div id="dcPublicaciones"></div>
         <p class="nota" id="dcResultado" role="status"></p>
       </div>
@@ -1291,6 +1305,7 @@ function abrir(nombre, lado) {
   if (nombre === "ajustes") { claveVisible = false; pintarClave(); }
   if (nombre === "perfiles") { compSeleccion=aj.perfilActivo; avisoPerfil(""); pintarPerfiles(); }
   if(nombre==="sala") actualizarVistaSala();
+  if(nombre==="publicar") prepararPublicacionExterna();
 }
 // los temas de Ajustes (General, Cancha, Rendimiento…)
 let catAjustes = "general";
@@ -1733,7 +1748,7 @@ $("formCrearSala").onsubmit = async (e) => {
   e.preventDefault();
   $("crearSala").disabled = true;
   const r = await river.crearSala({ modo: modoSala, nombre: $("salaNombre").value, clave: $("salaClave").value,
-    maxJugadores: $("salaMax").value, riverEs: $("salaRiver").value, porEquipo: $("salaPorEquipo").value, publica: $("salaPublica").checked, anunciar:["ofis","amis"].includes(modoSala)&&$("salaAnunciar").checked, enviarRecs:["ofis","amis"].includes(modoSala)&&$("salaEnviarRecs").checked });
+    maxJugadores: $("salaMax").value, riverEs: $("salaRiver").value, porEquipo: $("salaPorEquipo").value, publica: $("salaPublica").checked, enviarRecs:["ofis","amis"].includes(modoSala)&&$("salaEnviarRecs").checked });
   $("crearSala").disabled = false;
   if (!r.ok) avisar(r.mensaje || "No pude crear la sala.");
 };
@@ -1753,11 +1768,7 @@ function pintarSala(s) {
   $("salaAdmin").hidden = !s.link;
   $("salaAdmin").textContent = `Sos admin si entrás primero. Si no, escribí !admin ${s.claveAdmin} en el chat (esta clave la ves sólo vos).`;
   $("salaComandos").textContent = COMANDOS_MODO[s.modo] || "";
-  $("salaAnunciarAhora").hidden=!s.link||!["ofis","amis"].includes(s.modo);
-  $("salaAnunciarAhora").disabled=["Publicado","Enviando…"].includes(s.anuncioEstado);
-  $("salaAnuncioEstado").textContent=s.anuncioEstado||"";
 }
-$("salaAnunciarAhora").onclick=()=>river.anunciarSala();
 river.alSala(pintarSala);
 river.salaActual().then(pintarSala);
 $("copiarLink").onclick = async () => { await river.copiar($("salaLink").textContent); avisar("Link copiado"); };
@@ -1845,7 +1856,8 @@ $("actBuscar").onclick = async () => {if(!await river.buscarActualizacion())avis
 $("actInstalar").onclick = async () => {if(!await river.instalarActualizacion())avisar("La actualización se ofrecerá cuando salgas de la sala.");};
 
 /* ---------- publicaciones Discord ---------- */
-const dcNombres={ofi:"Ofis",amistoso:"Amistosos",recs:"Recs"};
+const dcNombres={recs:"Recs"};
+const recTipos={ofi:"Oficial",amistoso:"Amistoso",entrenamiento:"Entrenamiento"};
 function pintarDC(estado){
  const el=$("dcPublicaciones");
  for(const t of Object.keys(dcNombres)){
@@ -1866,11 +1878,31 @@ for(const [t,n] of Object.entries(dcNombres)){
 }
 river.discordPublicaciones("estado").then(pintarDC).catch(()=>{});
 river.alRecPublicada(m=>avisar(m));
+// Panel de publicaciones de salas externas. Solo consulta mediante acciones, no hay sondeo.
+function pintarExterna(d){
+ $("extSalaEstado").textContent=d?.autoTipo?"Envío automático activo: "+recTipos[d.autoTipo]+".":d?.propia?"Tu anfitrión T3A ya tiene el envío automático activo.":d?.link?(d.recs?"Sala reconocida.":"Configura el webhook de Recs."):"No se reconoce la sala actual; el envío manual sigue disponible.";
+ $("extAuto").disabled=!d?.link||!d?.recs||!!d?.autoTipo||!!d?.propia;
+ $("extAutoOff").disabled=!d?.autoTipo;
+ if(d?.autoTipo)$("extRecTipo").value=d.autoTipo;
+}
+async function prepararPublicacionExterna(){
+ $("extAutoResultado").textContent="";$("extPermisoRec").checked=false;$("extAuto").disabled=true;$("extAutoOff").disabled=true;
+ try{const d=await river.discordPartidoExterno("estado");if(abierta!=="publicar")return;pintarExterna(d);}catch{$("extSalaEstado").textContent="No se pudo consultar la sala.";}
+}
+async function ajustarAutoExterna(tipo){
+ $("extAuto").disabled=$("extAutoOff").disabled=true;
+ try{const r=await river.discordPartidoExterno("auto",{tipo,autorizado:$("extPermisoRec").checked});$("extAutoResultado").textContent=r.mensaje;pintarExterna(r.estado);}
+ catch{$("extAutoResultado").textContent="No se pudo confirmar la configuración.";try{pintarExterna(await river.discordPartidoExterno("estado"));}catch{}}
+}
+$("extAuto").onclick=()=>ajustarAutoExterna($("extRecTipo").value);
+$("extAutoOff").onclick=()=>ajustarAutoExterna("off");
+$("extAjustes").onclick=()=>{abrir("ajustes");irCat("discord");};
+
 /* ---------- la rec que bajó Haxball ---------- */
 let recActual = null;
 river.alRec((rec) => {
   recActual = rec;
-  $("recNombre").textContent = rec.nombre + (rec.tipo ? " · grabada por tu sala" : "");
+  $("recNombre").textContent = rec.nombre + (rec.tipo ? (rec.externa?" · grabación de Haxball":" · grabada por tu sala") : "");
   document.querySelectorAll("[data-rec]").forEach((b) => b.classList.toggle("rojo", rec.tipo ? b.dataset.rec === rec.tipo : b.dataset.rec === "ofi"));
   $("recAviso").hidden = !rec.error;
   $("recAviso").textContent=rec.error||"";
