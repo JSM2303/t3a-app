@@ -49,6 +49,9 @@ const RENDIMIENTO_FIJO=Object.freeze({cacheCancha:true,cacheEstadio:true,franjas
 Object.assign(ajustes,RENDIMIENTO_FIJO);
 // Nuevo estadio de T3A de fábrica, respetando el diseño que se hubiera elegido.
 ajustes.capa={arenaEstilo:"monumental",...(ajustes.capa||{})};
+// Migración única de 0.2.8: el usuario prueba rasgado en lugar de pisadas.
+const migradoRasgado=ajustes.t3aRasgado028!==true;
+if(migradoRasgado){ajustes.capa={...ajustes.capa,pisadas:false,sueloRasgado:true};ajustes.t3aRasgado028=true;}
 // Ya no hay límite de FPS: Chromium sin tope de cuadros (disable-frame-rate-limit + disable-gpu-vsync) hacía que las
 // teclas llegaran con segundos de delay. La cancha se dibuja siempre a la par del monitor.
 ajustes.atajosChat = (ajustes.atajosChat || []).map((a) => (a.atajo === ";vr" ? { atajo: ";vt", texto: "VAMOS AGUJAS" } : a));  // T3A
@@ -391,7 +394,7 @@ function visualCancha() {
       cacheCompacta:ajustes.cacheCompacta===true,cacheEstadio:ajustes.cacheEstadio!==false,cacheCancha:ajustes.cacheCancha!==false,franjasCercanas:ajustes.franjasCercanas===true,materialCercanoOrigen:ajustes.materialCercanoOrigen!==false,cacheArcosCercanos:ajustes.cacheArcosCercanos===true, escala:ajustes.escala, modoCompetitivo:ajustes.modoCompetitivo===true, pasoZoom:ajustes.pasoZoom, zoomRueda:ajustes.zoomRueda===true,
       fuegosBienvenida:ajustes.fuegosBienvenida!==false,pirotecnia:ajustes.pirotecnia!==false,marcarVos:ajustes.marcarVos!==false,camisetasEntreno:camisetas.limpiar(ajustes.camisetas)};
     // Only visual options are used in the offline exercise. No profile credentials are sent.
-    if(v.modoCompetitivo)Object.assign(v,{arenaT3A:false,estadio:"no",redT3A:false,sombraFichas:false,relieveFichas:false,pisadas:false,genteT3A:false,pastoRealista:false,pisoFutsal:"no",fuegosBienvenida:false,pirotecnia:false,camisetasEntreno:null,escala:Math.min(.75,Number(v.escala)||1)});
+    if(v.modoCompetitivo)Object.assign(v,{arenaT3A:false,estadio:"no",redT3A:false,sombraFichas:false,relieveFichas:false,pisadas:false,sueloRasgado:false,genteT3A:false,pastoRealista:false,pisoFutsal:"no",fuegosBienvenida:false,pirotecnia:false,camisetasEntreno:null,escala:Math.min(.75,Number(v.escala)||1)});
     return v;
 }
 entrenar.registrar({
@@ -1514,7 +1517,7 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   // otra vez abierto (doble clic, o una tarea del clic derecho en la barra de tareas): se usa la que ya está
   app.on("second-instance", (e, argv) => { if (process.env.RIVERHAX_DEBUG) console.log("[segunda]", argv.join(" ")); if (tareaDe(argv)) hacerTarea(argv); else mostrarVentana(); });
-  if(gpuMigrada||arranqueVideo.volvio)guardarAjustes();
+  if(gpuMigrada||arranqueVideo.volvio||migradoRasgado)guardarAjustes();
   if(arranqueVideo.interruptores.length)video.probar(MARCA_VIDEO);
   app.whenReady().then(async () => {
     if(fs.existsSync(MARCA_CACHE)){

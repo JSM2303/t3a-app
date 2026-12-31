@@ -30,7 +30,7 @@ const N={juego:"gameState",estadio:"stadium",limiteX:"width",limiteY:"height",se
   fisica:"physicsState",discos:"discs",pos:"pos",radio:"radius",color:"color",id:"id",
   mapaLocal:()=>mapaDibujo};
 function prepararVisual(){
-  const base={pastoRealista:false,pastoEstilo:"natural",pastoFranjas:"vertical",pisoFutsal:"cemento",sombraFichas:true,relieveFichas:true,redT3A:true,pisadas:true,genteT3A:true,arenaEstilo:"monumental",pelota:"no"};
+  const base={pastoRealista:false,pastoEstilo:"natural",pastoFranjas:"vertical",pisoFutsal:"cemento",sombraFichas:true,relieveFichas:true,redT3A:true,pisadas:false,sueloRasgado:true,genteT3A:true,arenaEstilo:"monumental",pelota:"no"};
   ajVisual={...window.T3AEstadio.ESTADIO_BASE,...base,...(recursos?.visual||{})};
   // El centro usa el balón nativo del mapa; el relieve se aplica también al balón.
   ajVisual.pelota="no";

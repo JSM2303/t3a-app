@@ -1331,7 +1331,8 @@ const CAPA = [
   { k: "pastoEstilo", def: "natural", t: "Tipo de césped", ops: [["natural", "Natural"], ["sintetico", "Sintético"]], si: c => c.pastoRealista },
   { k: "pastoFranjas", def: "vertical", t: "Franjas del césped", ops: [["vertical", "Verticales"], ["horizontal", "Horizontales"], ["no", "Sin franjas"]], si: c => c.pastoRealista },
   { k: "pisoFutsal", def: "cemento", t: "Superficie futsal", d: "En mapas con pista nativa; no altera líneas ni colisiones.", ops: [["original", "Original"], ["cemento", "Cemento fino"], ["parquet", "Parquet"]] },
-  { k: "pisadas", def: true, t: "Pisadas de los jugadores", d: "Huellas sutiles al avanzar, con desaparición gradual. No modifica la física." },
+  { k: "pisadas", def: false, t: "Pisadas de los jugadores", d: "Huellas sutiles al avanzar, con desaparición gradual. No modifica la física." },
+  { k: "sueloRasgado", def: true, t: "Suelo rasgado", d: "Raspón tenue en el césped al moverse, como máximo cada 8 segundos por jugador. Desaparece en 2,3 s." },
   { k: "relieveFichas", def: true, t: "Relieve de las fichas", d: "Brillo suave y borde con volumen, sin cambiar camiseta, avatar ni tamaño." },
   { k: "sombraFichas", def: true, t: "Sombras de las fichas", d: "Sombra suave debajo de los jugadores y la pelota sin cambiar el piso." },
   { k: "redT3A", en: "estadioOpciones", def: true, t: "Redes de los arcos", d: "Arcos 3D con malla diagonal y deformación elástica al recibir un gol." },
@@ -1412,7 +1413,7 @@ const CAPA = [
   { k: "flechas", def: 1, t: "Tamaño de las flechas", d: "Las que marcan a los que quedaron fuera de la pantalla.", min: 0.5, max: 3, paso: 0.25, pct: true },
 ];
 const capaDe = () => ({ ...Object.fromEntries(CAPA.map((o) => [o.k, o.def])), ...(aj.capa || {}) });
-const guardarCapa = (k, v) => { aj.capa = { ...(aj.capa || {}), [k]: v }; return guardar({ capa: aj.capa }); };  // primero acá: dos cambios seguidos no se pisan
+const guardarCapa = (k, v) => { aj.capa = { ...(aj.capa || {}), [k]: v }; if(v===true&&k==="pisadas")aj.capa.sueloRasgado=false; if(v===true&&k==="sueloRasgado")aj.capa.pisadas=false; return guardar({ capa: aj.capa }); };  // primero acá: dos cambios seguidos no se pisan
 const capaTexto = (o, v) => (o.pct ? Math.round(v * 100) + "%" : String(v).replace(".", ",") + (o.u || ""));
 const filaCapa = (o) => {
   const txt = `<span class="txt"><b>${o.t}${o.min != null ? ` <span class="hx-valor" id="capaV-${o.k}"></span>` : ""}</b>${o.d ? `<small>${o.d}</small>` : ""}</span>`;

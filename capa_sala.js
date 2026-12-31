@@ -4,7 +4,7 @@
 // N = cómo se llama cada cosa en esta versión de Haxball (los nombres cambian: los encuentra `encontrarNombres`).
 // Si algo falla 3 veces, la capa se apaga sola y Haxball sigue dibujando como siempre.
 
-const CAPA_BASE = { pastoRealista: false, pastoEstilo: "natural", pastoFranjas: "vertical", pisoFutsal: "cemento", pisadas: true, sombraFichas: true, relieveFichas: true, redT3A: true, genteT3A: true, festejoVisual: true, golVisual: true, toque: "no", toquePos: "arriba", estela: false, halo: false, haloColor: "#ffffff", haloTam: 25,
+const CAPA_BASE = { pastoRealista: false, pastoEstilo: "natural", pastoFranjas: "vertical", pisoFutsal: "cemento", pisadas: false, sueloRasgado: true, sombraFichas: true, relieveFichas: true, redT3A: true, genteT3A: true, festejoVisual: true, golVisual: true, toque: "no", toquePos: "arriba", estela: false, halo: false, haloColor: "#ffffff", haloTam: 25,
                     mini: false, miniPos: "abajo-der", miniTam: 220, miniOpacidad: 0.75, miniZoom: 1, pelota: "no", pelFoto: "", pelColor: "#ffffff", pelColor2: "#111111", lineas: 3, borde: 2, flechas: 1, lado: "no", falseo: false,
                     fps: 0, graba: false, conexion: "auto", camisetas: null, clipSeg: 30 };  // fps 0 = a la par del monitor, 5000 = sin límite · graba = guardar los últimos segundos (clips y repetición)
 
@@ -1037,6 +1037,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   function observarEntrada(e){
     if(!aj.fps||frenado||!vistaDisponible()||e.repeat||!e.isTrusted)return;
     const demora=performance.now()-e.timeStamp;if(demora<0||demora>10000)return;
+    if(sala&&aj.protegerLatencia!==false)window.__TP?.priorizarEntrada?.();
     if(modoFluido()){
       if(sala&&vistaDisponible())fluido.entrada(demora,aj.protegerLatencia!==false);
       else if(demora<5)fluido.entrada();
@@ -1045,7 +1046,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     tarde.push(demora);if(tarde.length>12)tarde.shift();
     if(tarde.filter(d=>d>45).length>=3){frenado=true;tarde=[];plan.actualizar();window.dispatchEvent(new CustomEvent("river-fps-frenado"));}
   }
-  document.addEventListener("t3a-prioridad-raw",()=>{if(sala&&vistaDisponible()&&document.hasFocus()&&modoFluido())fluido.pulsoNativo();});
+  document.addEventListener("t3a-prioridad-raw",()=>{if(sala&&vistaDisponible()&&document.hasFocus()&&modoFluido()){if(aj.protegerLatencia!==false)window.__TP?.priorizarEntrada?.();fluido.pulsoNativo();}});
   window.addEventListener("keydown",observarEntrada,true);
   window.addEventListener("keyup",observarEntrada,true);
   // La vista se modifica sólo localmente; Ctrl +/- no cambian la física ni el zoom de la página.
