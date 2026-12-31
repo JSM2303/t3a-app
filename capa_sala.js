@@ -391,10 +391,16 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   function mirarToque(s, pelota) {
     const p = pos(pelota);
     let mejor = null, cerca = Infinity;
-    for (const j of jugadoresEnCancha(s)) {
-      const d = pos(j[N.disco]);
-      const aire = Math.hypot(d.x - p.x, d.y - p.y) - j[N.disco][N.radio] - pelota[N.radio];
-      if (aire < (j[N.patea] ? 4 : 0.6) && aire < cerca) { mejor = j; cerca = aire; }
+    // Sin array temporal de jugadores por muestra. La prueba por ejes
+    // descarta contactos imposibles antes de hypot (misma distancia final).
+    const radioPelota=pelota[N.radio];
+    for (const j of s[N.jugadores]) {
+      const disco=j[N.disco];if(disco==null)continue;
+      const d=pos(disco), dx=d.x-p.x,dy=d.y-p.y,r=disco[N.radio],umbral=j[N.patea]?4:0.6;
+      const alcance=r+radioPelota+umbral;
+      if(Number.isFinite(alcance)&&alcance>=0&&(Math.abs(dx)>alcance+1e-7||Math.abs(dy)>alcance+1e-7))continue;
+      const aire = Math.hypot(dx,dy) - r - radioPelota;
+      if (aire < umbral && aire < cerca) { mejor = j; cerca = aire; }
     }
     if (mejor) toque = { id: mejor[N.id], nombre: String(mejor[N.nombre] || ""), color: color(mejor[N.equipo][N.color]) };
   }

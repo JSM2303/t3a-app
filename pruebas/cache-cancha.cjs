@@ -215,3 +215,54 @@ tp.ajustar({pisoFutsal:"cemento",cacheCancha:true,camaraCercanaRapida:true,mater
 const normales=drawPista();assert(normales.every(p=>p.repetition==="repeat"&&!p.tile.mosaico));
 assert.equal(tp.cacheEstado().materialCercaSinClave,ultimos.materialCercaSinClave);
 console.log("OK: 100 traslaciones cercanas, dos patrones inmutables reutilizados, ruta A/B original disponible.");
+
+// 0.3.3: cemento y parquet reutilizan sus dos mosaicos con cualquier zoom.
+// Incluye cámara quieta y desplazada, así como mapa protegido con detección por color.
+for(const modo of ["cemento","parquet"]){
+  tp.ajustar({pisoFutsal:modo,cacheCancha:true,camaraCercanaRapida:true,materialCercanoOrigen:true,dibujoOptimizado:true});
+  for(const esc of [.8,1.3,2.2,3]){
+    c.setTransform(esc,0,0,esc,960,540);
+    const patrones=drawPista(),base=tp.cacheEstado();
+    assert(patrones.every(p=>p.repetition==="repeat"&&p.tile.mosaico));
+    assert.notEqual(patrones[0],patrones[1]);
+    for(let i=0;i<120;i++){
+      now+=2;
+      if(i>=60)c.setTransform(esc,0,0,esc,960+i*.2,540+i*.1);
+      assert.deepEqual(drawPista(),patrones);
+    }
+    const fin=tp.cacheEstado();
+    assert.equal(fin.materialBuild,base.materialBuild);
+    assert.equal(fin.materialCapas,0);
+    assert.equal(fin.origenConsultas,base.origenConsultas);
+    assert.equal(fin.origenHits-base.origenHits,240);
+  }
+}
+const protegido={X:440,Y:230,exportar(){throw Error("protegido");}};
+c.setTransform(.8,0,0,.8,960,540);
+const protegidos=drawPista(protegido),baseProtegido=tp.cacheEstado();
+assert(protegidos.every(p=>p.repetition==="repeat"&&p.tile.mosaico));
+now+=50;assert.deepEqual(drawPista(protegido),protegidos);
+assert.equal(tp.cacheEstado().materialBuild,baseProtegido.materialBuild);
+// Al volver a césped de lejos, se conserva su ruta habitual.
+tp.ajustar({...opts,camaraCercanaRapida:true,materialCercanoOrigen:true,dibujoOptimizado:true});
+c.setTransform(1.8,0,0,1.8,960,540);drawGrass();now+=41;assert.equal(drawGrass().repetition,"no-repeat");
+// Cámara lejana sigue reutilizando laterales mientras se desplaza. Con 14
+// jugadores, no reexportar ni reconstruir la geometría si la red está desactivada.
+let exportaciones=0;
+const futsal={...gs,exportar(){exportaciones++;return gs.exportar();}};
+const jugadores=Array.from({length:14},(_,id)=>({id,d:{p:{x:id*12-84,y:id%2?20:-20},r:15}}));
+const partido={...s,g:{...s.g,est:futsal},js:jugadores};
+tp.ajustar({...opts,redT3A:false,camaraCercanaRapida:true,dibujoOptimizado:true});
+c.setTransform(.8,0,0,.8,960,540);now+=4000;
+tp.preparar(partido);tp.dibujar(c,partido);now+=41;tp.preparar(partido);tp.dibujar(c,partido);
+const lateralesBase=tp.cacheEstado();
+assert.equal(lateralesBase.lateralesActivos,2);
+for(let i=0;i<120;i++){
+  now+=2;c.setTransform(.8,0,0,.8,960+i*.1,540);
+  tp.preparar(partido);tp.dibujar(c,partido);
+}
+assert.equal(exportaciones,1);
+assert.equal(tp.cacheEstado().lateralesBuild,lateralesBase.lateralesBuild);
+assert.equal(tp.cacheEstado().lateralesCercanosHits-lateralesBase.lateralesCercanosHits,240);
+assert(!tp.estado().desactivada);
+console.log("OK 0.3.3: 960 cuadros de pista en cuatro zooms, mapa protegido, cámara fija/móvil, decorado lejano y una exportación con 14 jugadores.");

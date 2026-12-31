@@ -238,7 +238,10 @@ function presentacionSala(N,reconocerVictoria) {
     estadio=e; medidas={X,Y,ancho,alto,arcos}; return medidas;
   }
   function preparar(s) {
-    try { if(s?.[N.juego] && aj.redT3A && !desactivada) geometria(s); else medidas=null; }
+    // El decorado lateral también necesita geometría: no descartarla cada
+    // cuadro cuando las redes 3D están apagadas. En futsal el mapa puede
+    // contener cientos de segmentos y discos; sólo calcular al cambiarlo.
+    try { if(s?.[N.juego] && (aj.redT3A||aj.genteT3A) && !desactivada) geometria(s); else medidas=null; }
     catch { medidas=null; }
   }
   // Oculta sólo el marco original que sobresale detrás de los postes, sea blanco, negro o de otro color.
@@ -676,6 +679,12 @@ function presentacionSala(N,reconocerVictoria) {
     }
   }
   const patronExterior=(c,e,tr)=>texturaPista(c,e,aj.pisoFutsal,true,tr),patronInterior=(c,e,tr)=>texturaPista(c,e,aj.pisoFutsal,false,tr);
+  // 0.3.3: el patrón periódico de futsal no depende del zoom ni de la
+  // traslación de pantalla. Mantener el mismo path y la resolución del mosaico.
+  function pistaDirecta(){
+    return aj.dibujoOptimizado===true&&aj.materialCercanoOrigen===true&&aj.camaraCercanaRapida===true&&
+      (aj.pisoFutsal==="cemento"||aj.pisoFutsal==="parquet");
+  }
   function pintarPasto(c,estado,original,args){
     if(!estado.activo || args.length || typeof c.fillStyle!=="object")return original.apply(c,args);
     const info=estado.info,tono=info.tipo==null?String(c.strokeStyle).toLowerCase().replace(/\s/g,""):"";
@@ -688,6 +697,8 @@ function presentacionSala(N,reconocerVictoria) {
         if(patron)patron=materialEnPantalla(c,estado,patron,tr,slot);
       }
       else if(esPista&&(aj.pisoFutsal==="cemento"||aj.pisoFutsal==="parquet")){
+        // También cubre mapas cuyo tipo de fondo se reconoce por el trazo.
+        if(pistaDirecta())estado.pistaCerca=true;
         const exterior=estado.rellenosPista++===0,tr=c.getTransform();
         slot=exterior?"pista-ext":"pista-int";
         patron=patronOrigen(c,estado,tr,slot,exterior?patronExterior:patronInterior);
@@ -713,10 +724,11 @@ function presentacionSala(N,reconocerVictoria) {
     // En planos cercanos el patrón vive en coordenadas del mapa: mover la
     // cámara NO cambia su escala. No crear claves de pantalla ni invalidar
     // cachés vacías cada vez que la ficha arrastra la cámara.
-    if(aj.dibujoOptimizado===true&&aj.materialCercanoOrigen===true&&aj.camaraCercanaRapida===true&&
-       cobertura(c,estado.matriz,estado.info.ancho,estado.info.alto)>=.60){
+    const pista=pistaDirecta()&&(estado.info.tipo==="hockey"||estado.info.tipo===2);
+    if(pista||(aj.dibujoOptimizado===true&&aj.materialCercanoOrigen===true&&aj.camaraCercanaRapida===true&&
+       cobertura(c,estado.matriz,estado.info.ancho,estado.info.alto)>=.60)){
       if(materialesVista.size||esperasMaterial.size||claveCamaraMaterial!==null)liberarMaterial();
-      estado.vista=null;estado.rutaOrigenCerca=estado.pistaCerca=true;
+      estado.vista=null;estado.rutaOrigenCerca=!pista;estado.pistaCerca=true;
       estado.activo=true;estado.rellenosPista=0;cacheCerca.materialCercaSinClave++;
       try{return fn.call(dib,est);}finally{estado.activo=false;}
     }
@@ -1009,8 +1021,8 @@ function presentacionSala(N,reconocerVictoria) {
        !mezclaNormal(c)||!matrizAxial(tr)||!Number.isFinite(w*h)||w<1||h<1||w*h>8294400||anim!==0){
       if(laterales.size||arcosUnidos.size||vistaLaterales)liberarLaterales();directo();return;
     }
-    const cerca=aj.camaraCercanaRapida===true&&cobertura(c,tr,m.ancho,m.alto)>=.60;
-    // In camera-follow mode, cache the entire static block at this zoom, not the cropped screen.
+    const cerca=aj.camaraCercanaRapida===true&&(aj.dibujoOptimizado===true||cobertura(c,tr,m.ancho,m.alto)>=.60);
+    // 0.3.3: cache the entire static block at every zoom, not the cropped screen.
     // Translation alone is not a reason to regenerate the bitmap.
     const vistaClave=cerca?{a:tr.a,b:tr.b,c:tr.c,d:tr.d,e:0,f:0}:tr;
     if(!mismaVista(vistaLaterales?.vista,c,vistaClave)||vistaLaterales.m!==m||vistaLaterales.ctx!==c||vistaLaterales.cerca!==cerca){
@@ -1179,7 +1191,7 @@ function presentacionSala(N,reconocerVictoria) {
     if(desactivada||materialNo||cambio(["pastoRealista","pastoEstilo","pastoFranjas","pisoFutsal","calidadCancha","cacheCompacta","cacheCancha","materialCercanoOrigen","camaraCercanaRapida","dibujoOptimizado"])){
       liberarMaterial();materialNo=false;revisionMaterial++;
     }
-    if(desactivada||lateralesNo||cambio(["cacheCancha","cacheCompacta","cacheArcosCercanos","redT3A","genteT3A","calidadCancha","sombraFichas","camaraCercanaRapida"])){
+    if(desactivada||lateralesNo||cambio(["cacheCancha","cacheCompacta","cacheArcosCercanos","redT3A","genteT3A","calidadCancha","sombraFichas","camaraCercanaRapida","dibujoOptimizado"])){
       liberarLaterales();lateralesNo=false;
     }
     aj={...v};desactivada=false;}, observar,local(s){preparar(s);if(s?.[N.juego])muestrearPisadas(s,s[N.juego],performance.now());},reiniciarPisadas,priorizarEntrada,patada,golLocal,redReplay,preparar,ocultarSegmento,redes,avatar,fondo:fondoMedido,dibujar,arriba,perfilInicio,perfilMarca,perfilFin,perfilCierre,perfilEstado,avisoVictoria,principal:marcarPrincipal,gol:marcarGol, cacheEstado:()=>({...cacheCerca,materialActivo:materialesVista.size>0,materialCapas:materialesVista.size,lateralesActivos:laterales.size+arcosUnidos.size,arcosUnidosActivos:arcosUnidos.size}), estado:()=>({marcador,victoria,gol,desactivada,pisadas:marcas.length,rasgados:marcasRasgado.length,redReplay:edadReplay===null?null:{edad:edadReplay,lado:ladoImpacto,equipo:equipoGol,impactoY,fuerza:fuerzaImpacto,ondas:(medidas?.arcos||[]).map(a=>({x:a.x,onda:ondaRed(a,edadReplay)}))}}) };
