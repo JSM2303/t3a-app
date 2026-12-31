@@ -6,7 +6,7 @@ for(const n of ["T3A-Visor-D3D11.exe","T3A-Presentador-D3D11.exe"])assert(pkg.bu
 // Git puede entregar CRLF en Windows y LF en otros sistemas. Normalizar sólo el texto de verificación.
 const leerTexto=f=>fs.readFileSync(f,"utf8").replace(/\r\n/g,"\n");
 const main=leerTexto("main.js"),html=leerTexto("interfaz.html");
-assert(main.includes("rawMonitor.abrir(true);\n  acomodar();"));assert(main.includes("soloRaw:true,interval:250"));
+assert(main.includes("else if(ab.raw)rawMonitor.abrir(true);\n  acomodar();"));assert(main.includes("soloRaw:true,interval:250"));
 assert(main.includes("Object.assign(ajustes,cambios, RENDIMIENTO_FIJO)")||main.includes("Object.assign(ajustes, cambios, RENDIMIENTO_FIJO)"));
 assert(main.includes("cacheCancha:true,cacheEstadio:true,franjasCercanas:false,materialCercanoOrigen:true,cacheArcosCercanos:false,medirDibujo:false"));
 const oculto=html.slice(html.indexOf('<div id="t3aHerramientasInternas"'),html.indexOf('<script src="buscar_ajustes.js">'));

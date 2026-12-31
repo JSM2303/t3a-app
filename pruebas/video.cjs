@@ -26,8 +26,8 @@ const {prepararGpu,alArrancar,probar,anduvo,resumirGpu}=require('../video');
 const conf={placaPotente:false,grafica:"auto"};assert(prepararGpu(conf));assert(conf.placaPotente);conf.placaPotente=false;assert(!prepararGpu(conf));assert(!conf.placaPotente);
 const marca=path.join(os.tmpdir(),"t3a-gpu-"+process.pid);
 try{
- conf.placaPotente=true;assert.deepEqual(alArrancar(conf,marca).interruptores,[["force_high_performance_gpu"]]);
- for(const backend of ["d3d11","d3d11on12","vulkan","gl"]){conf.grafica=backend;assert.deepEqual(alArrancar(conf,marca).interruptores,[["use-gl","angle"],["use-angle",backend],["force_high_performance_gpu"]]);assert.deepEqual(perfil.limpiarApp({grafica:backend,prioridadVideo:"alta"}),{grafica:backend,prioridadVideo:"alta"});}conf.grafica="auto";
+ conf.placaPotente=true;assert.deepEqual(alArrancar(conf,marca).interruptores,[["force-high-performance-gpu"]]);
+ for(const backend of ["d3d11","d3d11on12","vulkan","gl"]){conf.grafica=backend;assert.deepEqual(alArrancar(conf,marca).interruptores,[["use-gl","angle"],["use-angle",backend],["force-high-performance-gpu"]]);assert.deepEqual(perfil.limpiarApp({grafica:backend,prioridadVideo:"alta"}),{grafica:backend,prioridadVideo:"alta"});}conf.grafica="auto";
  probar(marca);assert(alArrancar(conf,marca,()=>false).volvio);assert(!fs.existsSync(marca));anduvo(marca);
 }finally{fs.rmSync(marca,{force:true});}
 const info={gpuDevice:[{vendorId:32902,active:true},{vendorId:4318,active:false}],auxAttributes:{glRenderer:"ANGLE (Intel UHD)"}};

@@ -1,0 +1,745 @@
+--- a/ajustes_perfil.js
++++ b/ajustes_perfil.js
+@@ -23,7 +23,7 @@
+   camisetas: { app: { camisetas: { def: camisetas.limpiar({}), limpiar: (v) => (v && typeof v === "object" ? camisetas.limpiar(v) : undefined) } } },
+   rendimiento: { app: { conexion: uno("auto", "auto", "ipv4", "principal", "ipv4principal"), priorizarRed:si(true) } },
+   video: { app: { protegerLatencia:si(true),camaraCercanaRapida:si(true),escala:uno(1,1,0.75,0.5,0.25),fps:uno(0,0,120,144,165,240,360,480,1100,5000),
+-    grafica:uno("auto","auto","d3d11","d3d11on12","vulkan","gl"),placaPotente:si(true),abrirCompleta:si(false),alEmpezar:uno("no","no","parpadea","frente"),
++    grafica:uno("auto","auto","d3d11","d3d12","d3d11on12","vulkan","gl"),placaPotente:si(true),abrirCompleta:si(false),alEmpezar:uno("no","no","parpadea","frente"),
+     prioridadVideo:uno("normal","normal","superior","alta"),pantallaActiva:si(false),medirDibujo:si(false),menuLigero:si(false),cacheCompacta:si(false),cacheEstadio:si(true),cacheCancha:si(true),franjasCercanas:si(false),materialCercanoOrigen:si(true),cacheArcosCercanos:si(false),zoomRueda:si(false),pasoZoom:uno(20,10,20,30),calidadCancha:uno("alta","alta","media","baja"),calidadArena:uno("alta","alta","media","baja") },
+     haxball:["view_mode","show_indicators","team_colors","show_avatars","low_latency_canvas","chat_opacity","chat_bg_mode"] },
+   juego: { app: {}, haxball:["extrapolation"] },
+--- a/capa_sala.js
++++ b/capa_sala.js
+@@ -329,14 +329,15 @@
+   return {k,x:w/2,y:h*.48,bx,by};
+ }
+ 
+-function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuardianLatencia, resumirRuta, tiempoCine, encuadreCine, muestraCine, puntoCine, resolucionReplay, encuadrePanoramico, crearProtectorRed) {
++function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuardianLatencia, resumirRuta, tiempoCine, encuadreCine, muestraCine, puntoCine, resolucionReplay, encuadrePanoramico, crearProtectorRed, AB) {
+   "use strict";
+   if (window.__RC) return;
+-  let aj = { ...BASE }, fallas = 0, panorama=false, panoramaZoom=1, zoomManual=1, panoramaDibujo=false;
++  AB=AB||{};
++  let aj = { ...BASE }, fallas = 0, fallasInicio=0, epocaFallas=0, panorama=false, panoramaZoom=1, zoomManual=1, panoramaDibujo=false;
+   // La presentación de baja latencia puede mostrar un frame a medio dibujar
+   // (cancha sin discos). Pedir un contexto compuesto cuando se usa la arena.
+   // No cambia VSync del sistema ni el reloj adaptativo.
+-  if(typeof HTMLCanvasElement!=="undefined"){
++  if(!AB.canvasOriginal&&typeof HTMLCanvasElement!=="undefined"){
+     const anterior=HTMLCanvasElement.prototype.getContext;
+     HTMLCanvasElement.prototype.getContext=function(tipo,opciones,...resto){
+       if(tipo==="2d"&&opciones?.desynchronized===true&&(aj.arenaT3A!==false||!!aj.fps))
+@@ -349,11 +350,16 @@
+   const pos = (disco) => disco[N.pos];
+   const num = (v, min, max, def) => (Number.isFinite(+v) ? Math.min(max, Math.max(min, +v)) : def);
+ 
+-  function cuidado(fn) {
++  // Un fallo de una decoración no apaga la captura de posiciones ni la identidad.
++  // Tras tres fallos se bloquea sólo ese hook; el reloj deja de añadir cuadros extra.
++  function cuidado(fn, critico=false) {
++    let locales=0, epoca=-1;
+     return function (...args) {
+-      if (fallas >= 3) return undefined;
+-      try { return fn(...args); } catch (e) {
+-        if (++fallas >= 3) console.warn("T3A: apagué la capa de la cancha", e);
++      if(epoca!==epocaFallas){epoca=epocaFallas;locales=0;}
++      if(locales>=3)return undefined;
++      try { return fn(...args); } catch(e) {
++        locales++;fallas++;if(critico)fallasInicio++;
++        if(locales===3)console.warn("T3A: hook desactivado; reloj original",e);
+         return undefined;
+       }
+     };
+@@ -483,6 +489,7 @@
+     }
+   }
+   const inicio = cuidado((s, miId, dibujador) => {
++    if(prueba&&!prueba.fin&&dibujador!==aparte&&s[N.juego]&&vistaDisponible())prueba.cpuInicio=performance.now();
+     if (dibujador !== aparte || !aparte) ultimaSala = s;
+     if (dibujador && aj.modoCompetitivo!==true) marcarMio(dibujador, miId);
+     if (dibujador === aparte) { window.__TP?.preparar(s); return; }  // sólo geometría, no el estado del partido
+@@ -495,7 +502,7 @@
+     if (yo !== miId) { yo = miId; window.__TE?.identidad(miId);document.documentElement.dataset.rvYo = miId; }  // para el VOS de la lista: hay quien juega con tu mismo nick
+     if (aj.graba) guardarCuadro(s, dibujador);
+     const juego = s[N.juego];
+-    if(juego&&vistaDisponible())guardia.latido();else guardia.parar();
++    if(juego&&vistaDisponible()&&aj.fps&&!AB.guardiaOff&&AB.reloj!=="original"&&aj.protegerLatencia!==false)guardia.latido();else guardia.parar();
+     if (window.__RE) window.__RE.mirar(s, miId);
+     window.__TP?.observar(s);
+     mirarLado(s);
+@@ -512,7 +519,7 @@
+       rastro.push({ x: p.x, y: p.y, t });
+       while (rastro.length > 90 || (rastro.length && rastro[0].t < t - 450)) rastro.shift();
+     } else if (rastro.length) rastro = [];
+-  });
++  },true);
+ 
+   // ---------- jugar siempre del mismo lado ----------
+   // El rojo ataca hacia la derecha y el azul hacia la izquierda. Si mi equipo arranca del otro lado del que elegí, la cancha
+@@ -521,7 +528,7 @@
+   const espejo = () => (dibujandoAparte ? vueltaAparte : dadoVuelta);
+   function mirarLado(s) {
+     let vuelta = false;
+-    if (aj.lado !== "no" && N.numEquipo) {
++    if (!AB.entradaOriginal && aj.lado !== "no" && N.numEquipo) {
+       const j = s[N.jugadores].find((x) => x[N.id] === yo), eq = j ? j[N.equipo][N.numEquipo] : 0;
+       vuelta = (eq === 1 && aj.lado === "der") || (eq === 2 && aj.lado === "izq");
+     }
+@@ -716,7 +723,8 @@
+       c.strokeRect(0, zona.desde, zona.w, zona.hasta - zona.desde);
+     }
+     c.restore();
+-    } finally { window.__TP?.perfilCierre?.();if(dibujoInicio!==null)finMedicion(); }
++    } finally { window.__TP?.perfilCierre?.();if(dibujoInicio!==null)finMedicion();
++      if(prueba&&!prueba.fin&&prueba.cpuInicio!==null){const ms=performance.now()-prueba.cpuInicio;if(ms>=0&&prueba.cpu.length<100000)prueba.cpu.push(ms);prueba.cpuInicio=null;} }
+   });
+ 
+   function lugar(donde, w, h, zona) {
+@@ -874,7 +882,6 @@
+   }
+   // op: alto (720 o 1080), marcador (sí/no), antes (que termine hace tantos segundos)
+   async function clip(seg, fps, op = {}) {
+-    if(aj.modoCompetitivo===true)return null;
+     if (armando) return { ocupado: true };
+     const lista = elegir(seg, fps, op.antes || 0);
+     if (lista.length < fps) return null;
+@@ -896,16 +903,15 @@
+         },
+         error: (e) => { error = e; } });
+       codificador.configure({ codec, width: w, height: h, bitrate: grande ? (fps > 30 ? 14e6 : 9e6) : 5e6, framerate: fps, avc: { format: "avc" } });
+-      for (let i = 0; i < lista.length && !error && aj.modoCompetitivo!==true; i++) {
++      for (let i = 0; i < lista.length && !error; i++) {
+         let dibujo = dibujarCuadro(lista[i], w, h);
+         if (mezcla) { const g = mezcla.getContext("2d"); g.drawImage(dibujo, 0, 0); pintarMarcador(g, w, lista[i].d); dibujo = mezcla; }
+         const cuadro = new VideoFrame(dibujo, { timestamp: Math.round((i * 1e6) / fps) });
+         codificador.encode(cuadro, { keyFrame: i % fps === 0 });
+         cuadro.close();
+         await esperar(aj.fps ? 12 : 8); // ceder tiempo al partido sin perder cuadros del clip
+-        while (codificador.encodeQueueSize > 2 && !error && aj.modoCompetitivo!==true) await esperar(8);
+-      }
+-      if(aj.modoCompetitivo===true)return null;
++        while (codificador.encodeQueueSize > 2 && !error) await esperar(8);
++      }
+       if (error) throw error;
+       await codificador.flush();
+       return descripcion && pedazos.length ? { ancho: w, alto: h, codec, descripcion, pedazos } : null;
+@@ -1049,9 +1055,9 @@
+   // Si llegan tarde, reduce temporalmente cuadros extra y se recupera sin intervención.
+   let pausaHasta=0, dibujados=0, mostrados=0, contando=false, desdeCuenta=0, ultimoMonitor=0, intervaloMonitor=16.7, saltos=0;
+   let enPantalla=null, contextoReal=null;
+-  const modoFluido=()=>aj.fps===5000||aj.fps===1100;
++  const modoFluido=()=>!!aj.fps&&(AB.reloj!=="legacy"||aj.fps===5000||aj.fps===1100);
+   const manualRapido=()=>!!aj.fps&&!modoFluido()&&vistaDisponible()&&performance.now()>=pausaHasta;
+-  const esFluido=()=>modoFluido()&&vistaDisponible();
++  const esFluido=()=>AB.reloj!=="original"&&fallas<3&&modoFluido()&&vistaDisponible();
+   function contar(t) {
+     if(!manualRapido()){contando=false;ultimoMonitor=0;return;}
+     window.requestAnimationFrame(contar);
+@@ -1086,7 +1092,7 @@
+   function anotarEntradaDibujo(t){pendientesEntradaDibujo.push(t);if(pendientesEntradaDibujo.length>32)pendientesEntradaDibujo.shift();}
+   function confirmarDibujoEntrada(t){
+     if(!pendientesEntradaDibujo.length)return;
+-    for(const inicio of pendientesEntradaDibujo){const demora=t-inicio;if(demora>=0&&demora<=1000){muestrasEntradaDibujo.push({t,demora});if(muestrasEntradaDibujo.length>64)muestrasEntradaDibujo.shift();}}
++    for(const inicio of pendientesEntradaDibujo){const demora=t-inicio;if(demora>=0&&demora<=1000){if(prueba&&!prueba.fin&&prueba.respuesta.length<4096)prueba.respuesta.push(demora);muestrasEntradaDibujo.push({t,demora});if(muestrasEntradaDibujo.length>64)muestrasEntradaDibujo.shift();}}
+     pendientesEntradaDibujo.length=0;
+   }
+   function estadoEntradaDibujo(){
+@@ -1095,16 +1101,17 @@
+   }
+   let prueba=null;
+   function pruebaRendimiento(accion){
+-    if(accion==="iniciar"){prueba={inicio:performance.now(),fps:[],entradas:[],fin:false};resetIntervalo();return {estado:"midiendo"};}
++    if(accion==="iniciar"){prueba={inicio:performance.now(),fps:[],entradas:[],respuesta:[],intervalos:[],cpu:[],cpuInicio:null,ultimo:null,fin:false};resetIntervalo();return {estado:"midiendo"};}
+     if(accion==="cancelar"){prueba=null;return {estado:"cancelada"};}
+     if(!prueba)return {estado:"sin_prueba"};
+     if(!prueba.fin&&performance.now()-prueba.inicio>300000){prueba=null;return {estado:"caducada"};}
+     const f=prueba.fps.slice().sort((a,b)=>a-b),k=prueba.entradas.slice().sort((a,b)=>a-b);
++    const p95=a=>a.length?Math.round(a.slice().sort((x,y)=>x-y)[Math.ceil(a.length*.95)-1]*10)/10:null;
+     return {estado:prueba.fin?(k.length>=25?"lista":"insuficiente"):"midiendo",segundos:f.length,teclas:k.length,
+-      fps:f.length?Math.round(f.reduce((a,b)=>a+b,0)/f.length):null,fpsP10:f.length?f[Math.max(0,Math.ceil(f.length*.1)-1)]:null,
++      respuestaP95:p95(prueba.respuesta),intervaloP95:p95(prueba.intervalos),cpuP95:p95(prueba.cpu),fps:f.length?Math.round(f.reduce((a,b)=>a+b,0)/f.length):null,fpsP10:f.length?f[Math.max(0,Math.ceil(f.length*.1)-1)]:null,
+       p95:k.length?Math.round(k[Math.ceil(k.length*.95)-1]*10)/10:null,max:k.length?Math.round(k.at(-1)*10)/10:null};
+   }
+-  function resetIntervalo(){pendientesEntradaDibujo.length=0;fpsDesde=0;fpsCuadros=0;delete document.documentElement.dataset.t3aFpsReal;}
++  function resetIntervalo(){if(prueba){prueba.ultimo=null;prueba.cpuInicio=null;}pendientesEntradaDibujo.length=0;fpsDesde=0;fpsCuadros=0;delete document.documentElement.dataset.t3aFpsReal;}
+   function resetHistorial(){resetIntervalo();muestrasEntradaDibujo.length=0;fpsReal=0;histFPS.length=histPing.length=0;reiniciarRed();histConexion=null;ultimaMuestra=null;plan.reiniciarEntrada();fluido.actualizar();}
+   function guardarMuestra(a,v){if(!Number.isFinite(v))return;a.push(v);if(a.length>60)a.shift();}
+   function resumirMuestras(a){return a.length?{actual:a.at(-1),min:Math.min(...a),max:Math.max(...a),promedio:Math.round(a.reduce((s,v)=>s+v,0)/a.length),n:a.length}:null;}
+@@ -1124,6 +1131,7 @@
+     if(!enJuego||!c.canvas?.isConnected||!vistaDisponible())return;
+     const t=performance.now();
+     confirmarDibujoEntrada(t);
++    if(prueba&&!prueba.fin){if(prueba.ultimo!==null&&t-prueba.ultimo<1000&&prueba.intervalos.length<100000)prueba.intervalos.push(t-prueba.ultimo);prueba.ultimo=t;}
+     if(!fpsDesde||t-fpsDesde>3000){fpsDesde=t;fpsCuadros=0;}
+     fpsCuadros++;
+     if(t-fpsDesde>=1000){fpsReal=Math.round(fpsCuadros*1000/(t-fpsDesde));fpsDesde=t;fpsCuadros=0;
+@@ -1150,18 +1158,20 @@
+     }
+     return infoCanvas.get(ctx);
+   }
+-  const fluido=crearPlanificadorFluido(window,esFluido,frena,()=>aj.modoCompetitivo===true||aj.fps===1100,()=>aj.fps===1100?1100:0,()=>aj.priorizarRed===false||aj.protegerLatencia===false?1:protectorRed.factor());
+-  const rapido=()=>aj.arenaT3A!==false || !!aj.fps;
++  const fluido=crearPlanificadorFluido(window,esFluido,frena,()=>aj.modoCompetitivo===true||aj.fps===1100,()=>AB.reloj==="legacy"?(aj.fps===1100?1100:0):(aj.fps===5000?0:aj.fps),()=>aj.priorizarRed===false||aj.protegerLatencia===false?1:protectorRed.factor());
++  const rapido=()=>!AB.canvasOriginal&&(aj.arenaT3A!==false || !!aj.fps);
+   const plan=crearPlanificador(window,()=>manualRapido()&&frena(),()=>aj.fps?Math.min(aj.fps,Math.max(1000/intervaloMonitor,aj.fps*(aj.priorizarRed===false||aj.protegerLatencia===false?1:protectorRed.factor()))):0,()=>{dibujados++;});
+-  const estadoTeclado=()=>modoFluido()?fluido.estadoEntrada():plan.estadoEntrada();
++  const estadoTeclado=()=>AB.reloj!=="original"&&modoFluido()?fluido.estadoEntrada():plan.estadoEntrada();
+   const estadoPlan=()=>modoFluido()?fluido.estado():{...plan.estado(),hz:Math.round(1000/intervaloMonitor),factor:plan.estadoEntrada().reducido?.5:1,saltos,limites:plan.estadoEntrada().protecciones};
+   const guardia=crearGuardianLatencia(window,(ms,demora)=>{
+-    if(aj.protegerLatencia===false||!aj.fps)return;
++    if(AB.guardiaOff||AB.reloj==="original"||aj.protegerLatencia===false||!aj.fps)return;
+     if(modoFluido()){fluido.congestión(ms,demora);return;}
+     const t=performance.now(),ya=t<pausaHasta;pausaHasta=Math.max(pausaHasta,t+ms);
+     if(!ya)plan.actualizar();
+   });
+   function cuadro(fn){
++    // Monitor y fallback: ruta original, sin MessageChannel ni temporizador.
++    if(!aj.fps||AB.reloj==="original"||fallas>=3)return window.requestAnimationFrame(fn);
+     if(modoFluido())return fluido.pedir(fn);
+     if(manualRapido()&&frena()&&!contando)contar(performance.now());
+     return plan.pedir(fn);
+@@ -1178,11 +1188,12 @@
+     if(prueba&&!prueba.fin&&performance.now()-prueba.inicio<=300000&&prueba.entradas.length<4096)prueba.entradas.push(demora);
+     const proteger=aj.protegerLatencia!==false;
+     if(proteger)window.__TP?.priorizarEntrada?.();
++    if(!aj.fps||AB.reloj==="original"||fallas>=3){plan.entrada(demora,false);return;}
+     if(modoFluido())fluido.entrada(demora,proteger);
+     else plan.entrada(demora,proteger);
+   }
+   document.addEventListener("t3a-prioridad-raw",()=>{
+-    if(!sala||!vistaDisponible()||!document.hasFocus()||aj.protegerLatencia===false)return;
++    if(!AB.raw||AB.reloj==="original"||!aj.fps||fallas>=3||!sala||!vistaDisponible()||!document.hasFocus()||aj.protegerLatencia===false)return;
+     window.__TP?.priorizarEntrada?.();
+     if(modoFluido())fluido.pulsoNativo();else if(aj.fps)plan.pulsoNativo();
+   });
+@@ -1271,8 +1282,8 @@
+     vistaNativa,vistaPartido,reiniciarKits,
+     inicio, abajo, arriba, cuadro, cancelar, rapido, clip, repetir, red, diagnostico, pruebaRendimiento, espejo, entrada, pateo, camiseta, mapa,
+     fondoReplay,
+-    repite:()=>aj.graba&&fallas<3,
+-    graba: () => aj.graba && fallas < 3 && typeof VideoEncoder !== "undefined",
++    repite:()=>aj.graba&&fallasInicio<3,
++    graba: () => aj.graba && fallasInicio < 3 && typeof VideoEncoder !== "undefined",
+     sinHalo: () => aj.halo && fallas < 3 && !dibujandoAparte,
+     lineas: () => aj.lineas, borde: () => aj.borde, flechas: () => panoramaDibujo&&!dibujandoAparte?0:aj.flechas,
+     ajustar(n) {
+@@ -1306,9 +1317,9 @@
+       kits = nuevosKits;
+       if (aj.toque === "no") toque = null;
+       if(pelotaAnterior!==[aj.pelota,aj.pelColor,aj.pelColor2,aj.pelFoto].join("|")){dibujoPelota=null;prepararEsfera();}
+-      fallas = 0;
++      fallas = fallasInicio = 0;epocaFallas++;
+     },
+-    estado: () => ({ fallas, toque, rastro: rastro.length, yo, aj, kits, miEquipo, dadoVuelta, falseos: aviso, cuadros: cuadros.length, frenado:estadoTeclado().freno, enPausa: performance.now() < pausaHasta, planificador:plan.estado(),fluido:fluido.estado(),fpsReal,latenciaLocal:guardia.estado(),relojEnganchado:N.relojEnganchado, panorama, zoomManual, panoramaZoom }),
++    estado: () => ({ ab:AB, fallas, toque, rastro: rastro.length, yo, aj, kits, miEquipo, dadoVuelta, falseos: aviso, cuadros: cuadros.length, frenado:estadoTeclado().freno, enPausa: performance.now() < pausaHasta, planificador:plan.estado(),fluido:fluido.estado(),fpsReal,latenciaLocal:guardia.estado(),relojEnganchado:N.relojEnganchado, panorama, zoomManual, panoramaZoom }),
+   };
+   window.__RC.ajustar(window.__riverCapa);
+ }
+--- a/interfaz.html
++++ b/interfaz.html
+@@ -972,7 +972,7 @@
+ <div class="opcion-col"><span class="txt"><b>Paso de zoom con rueda</b></span><div class="elegir" id="pasoZoom" role="group" aria-label="Paso de zoom"><button class="chip" data-v="10">10%</button><button class="chip" data-v="20">20%</button><button class="chip" data-v="30">30%</button></div></div>
+ </div>
+ <div class="tarjeta video-tarjeta"><h3>Equipo y gráficos</h3>        <div class="opcion-col"><span class="txt"><b>Motor gráfico</b><small>Motor solicitado a Chromium/ANGLE. DirectX 11 suele ser una buena base en Windows; Vulkan y D3D11 sobre D3D12 son experimentales. Reinicia y verifica qué GPU y motor se usan realmente. Si falla el arranque, vuelve a Automático.</small></span>
+-          <div class="elegir" id="grafica" role="group" aria-label="Motor gráfico"><button class="chip" data-v="auto">Automático</button><button class="chip" data-v="d3d11">DirectX 11</button><button class="chip" data-v="d3d11on12">D3D11 sobre D3D12</button><button class="chip" data-v="vulkan">Vulkan</button><button class="chip" data-v="gl">OpenGL</button></div></div>
++          <div class="elegir" id="grafica" role="group" aria-label="Motor gráfico"><button class="chip" data-v="auto">Automático</button><button class="chip" data-v="d3d11">DirectX 11</button><button class="chip" data-v="d3d12">DirectX 12 · Graphite (experimental)</button><button class="chip" data-v="d3d11on12">D3D11 sobre D3D12</button><button class="chip" data-v="vulkan">Vulkan</button><button class="chip" data-v="gl">OpenGL</button></div></div>
+         <label class="opcion"><span class="txt"><b>Preferir GPU dedicada (NVIDIA / AMD)</b><small>Activa por defecto al iniciar. Windows puede aplicar su propia selección; puede consumir más batería.</small></span>
+           <span class="switch"><input type="checkbox" id="optPlaca"><span></span></span></label>
+         <div class="opcion-col"><span class="txt"><b>GPU detectada</b><small id="gpuEstado" role="status">Consultando el motor gráfico…</small><small id="gpuRender"></small></span>
+@@ -2506,7 +2506,7 @@
+   const g=v?.gpu;
+   $("gpuWindows").hidden=!v?.windows;
+   $("gpuEstado").textContent=!g?"No se pudo confirmar la GPU.":g.software?"Renderizado por software. Revisa los controladores.":g.nvidiaActiva?"NVIDIA activa en Chromium":g.nvidia?"NVIDIA detectada, pero su uso no está confirmado":g.activa.length?"GPU activa: "+g.activa.map(x=>x.nombre||x.fabricante).join(", "):"No se pudo confirmar qué adaptador está activo.";
+-  $("gpuRender").textContent=g?[g.renderer||(g.lista.map(x=>x.nombre||x.fabricante).join(" / ")),g.composicion?"Composición: "+g.composicion:""].filter(Boolean).join(" · "):"";
++  $("gpuRender").textContent=g?[g.renderer||(g.lista.map(x=>x.nombre||x.fabricante).join(" / ")),g.skia?"Skia: "+g.skia:"",v.grafica==="d3d12"?(g.d3d12Confirmado?"Graphite D3D12 confirmado":"D3D12 no confirmado; prueba Automático"):"",g.composicion?"Composición: "+g.composicion:""].filter(Boolean).join(" · "):"";
+ }
+ async function consultarVideo(avisos=false){
+   $("gpuVerificar").disabled=true;
+@@ -2706,16 +2706,16 @@
+ <script>// Monitor explícito de hardware; durante el partido se consultan contadores WebRTC locales cada 2 s.
+ let redReferencia=null,redActual=null;
+ let pruebaRendOcupada=false;
+-const etiquetaGrafica=m=>({auto:"Automático",d3d11:"DirectX 11",d3d11on12:"D3D11 sobre D3D12",vulkan:"Vulkan",gl:"OpenGL"}[m]||m);
++const etiquetaGrafica=m=>({auto:"Automático",d3d11:"DirectX 11",d3d12:"DirectX 12 · Graphite",d3d11on12:"D3D11 sobre D3D12",vulkan:"Vulkan",gl:"OpenGL"}[m]||m);
+ async function consultarPruebaRendimiento(accion){
+   if(pruebaRendOcupada)return;
+   pruebaRendOcupada=true;
+   try {
+     const r=await river.pruebaRendimiento(accion);if(!r)throw Error();
+-    const estados={sin_prueba:"Selecciona un motor y FPS, entra a una sala e inicia la prueba.",sin_sala:"Entra a una sala privada en HaxBall antes de comenzar.",reiniciar:"Reinicia para aplicar los cambios gráficos.",software:"El motor está usando renderizado por software. Prueba otro.",sin_gpu:"No se pudo confirmar el motor gráfico.",midiendo:"Prueba en curso. Vuelve al juego y usa el teclado durante 30–60 s.",lista:"Prueba guardada.",insuficiente:"No hubo suficientes eventos de teclado. Repite moviéndote y pateando.",caducada:"La prueba caducó. Inicia otra.",invalidada:"Cambió la configuración o la sala. Inicia otra prueba.",borrado:"Pruebas eliminadas.",error:"No se pudo completar la prueba."};
++    const estados={sin_prueba:"Selecciona un motor y FPS, entra a una sala e inicia la prueba.",sin_sala:"Entra a una sala privada en HaxBall antes de comenzar.",reiniciar:"Reinicia para aplicar los cambios gráficos.",software:"El motor está usando renderizado por software. Prueba otro.",sin_gpu:"No se pudo confirmar el motor gráfico.",d3d12_no_confirmado:"D3D12 no confirmado por Chromium; no se guarda esta prueba.",midiendo:"Prueba en curso. Vuelve al juego y usa el teclado durante 30–60 s.",lista:"Prueba guardada.",insuficiente:"No hubo suficientes eventos de teclado. Repite moviéndote y pateando.",caducada:"La prueba caducó. Inicia otra.",invalidada:"Cambió la configuración o la sala. Inicia otra prueba.",borrado:"Pruebas eliminadas.",error:"No se pudo completar la prueba."};
+     $("pruebaRendEstado").textContent=(estados[r.estado]||"")+(r.estado==="midiendo"&&r.segundos!=null?" "+r.segundos+" s · "+r.teclas+" eventos.":"");
+-    const fmt=m=>etiquetaGrafica(m.conf.grafica)+" · "+(m.conf.fps||"Monitor")+" FPS objetivo · prioridad "+m.conf.prioridad+" · escala "+Math.round(m.conf.escala*100)+"%"+(m.conf.competitivo?" · competitivo":"");
+-    $("pruebaRendLista").innerHTML=(r.recomendacion?'<p><b>Recomendación medida: '+esc(fmt(r.recomendacion))+'</b></p><small>Busca estos ajustes en Video y Rendimiento. Compara sólo con las mismas condiciones de juego.</small>':'')+(r.muestras||[]).map(m=>'<div class="opcion-col"><b>'+esc(fmt(m))+'</b><small>'+esc(m.renderer)+'</small><small>'+esc(m.fps+" FPS promedio · "+m.fpsP10+" FPS P10 · teclado P95 "+m.p95+" ms · pico "+m.max+" ms · "+m.segundos+" s")+'</small></div>').join("");
++    const fmt=m=>etiquetaGrafica(m.conf.grafica)+" · "+(m.conf.fps||"Monitor")+" FPS objetivo · prioridad "+m.conf.prioridad+" · escala "+Math.round(m.conf.escala*100)+"%"+(m.conf.competitivo?" · competitivo":"")+(m.conf.ab?" · reloj "+m.conf.ab.reloj+(m.conf.ab.raw?" · Raw":"")+(m.conf.ab.presentador?" · WGC":"")+(m.conf.ab.entradaOriginal?" · entrada original":"")+(m.conf.ab.canvasOriginal?" · canvas original":"")+(m.conf.ab.visualLigero?" · capa ligera":"")+(m.conf.ab.fotosOriginal?" · fotos originales":"")+(m.conf.ab.guardiaOff?" · guardia off":"")+(m.conf.ab.arcosOff?" · arcos separados":"")+(m.conf.ab.timersLegacy?" · timers legacy":""):" · versión anterior");
++    $("pruebaRendLista").innerHTML=(r.recomendacion?'<p><b>Recomendación medida: '+esc(fmt(r.recomendacion))+'</b></p><small>Busca estos ajustes en Video y Rendimiento. Compara sólo con las mismas condiciones de juego.</small>':'')+(r.muestras||[]).map(m=>'<div class="opcion-col"><b>'+esc(fmt(m))+'</b><small>'+esc((m.renderer+(m.skia?" · "+m.skia:"")))+'</small><small>'+esc(m.fps+" FPS promedio · "+m.fpsP10+" FPS P10 · teclado P95 "+m.p95+" ms · pico "+m.max+" ms · evento → próximo dibujo P95 "+(m.respuestaP95??"N/D")+" ms · intervalo de dibujo P95 "+(m.intervaloP95??"N/D")+" ms · CPU dibujo P95 "+(m.cpuP95??"N/D")+" ms · "+m.segundos+" s")+'</small></div>').join("");
+     if(accion==="iniciar"&&r.estado==="midiendo"){cerrar();avisar("Prueba iniciada. Juega 30–60 segundos y vuelve a Rendimiento.");}
+   }catch{$("pruebaRendEstado").textContent="No se pudo consultar la prueba.";}finally{pruebaRendOcupada=false;}
+ }
+--- a/main.js
++++ b/main.js
+@@ -67,7 +67,21 @@
+ app.commandLine.appendSwitch("disable-features", "WebRtcHideLocalIpsWithMdns");
+ const video = require("./video"), MARCA_CACHE=path.join(app.getPath("userData"),"limpiar-cache-grafica"), MARCA_VIDEO = path.join(app.getPath("userData"), "probando-video");
+ const gpuMigrada=video.prepararGpu(ajustes);
+-const arranqueVideo = video.alArrancar({ ...ajustes, grafica: ajustes.grafica || "auto" }, MARCA_VIDEO);
++// A/B local, sólo al arrancar. No se guardan estas variables ni se envían a Discord.
++const ab=Object.freeze({
++  entradaOriginal:process.env.T3A_AB_ENTRADA==="original",
++  reloj: ["original","legacy"].includes(process.env.T3A_AB_RELOJ)?process.env.T3A_AB_RELOJ:"anclado",
++  canvasOriginal:process.env.T3A_AB_CANVAS==="original",
++  raw:process.env.T3A_AB_RAW==="1",
++  presentador:process.env.T3A_AB_PRESENTADOR==="1",
++  visualLigero:process.env.T3A_AB_CAPA==="ligera",
++  fotosOriginal:process.env.T3A_AB_FOTOS==="original",
++  timersLegacy:process.env.T3A_AB_TIMERS==="legacy",
++  guardiaOff:process.env.T3A_AB_GUARDIA==="off",
++  arcosOff:process.env.T3A_AB_ARCOS==="off",
++  gpuAuto:process.env.T3A_AB_GPU==="auto"
++});
++const arranqueVideo = video.alArrancar({ ...ajustes, grafica: ab.gpuAuto?"auto":(ajustes.grafica || "auto"), placaPotente:!ab.gpuAuto&&ajustes.placaPotente }, MARCA_VIDEO);
+ if (arranqueVideo.volvio) { ajustes.grafica = "auto"; ajustes.placaPotente = false; }
+ for (const i of arranqueVideo.interruptores) app.commandLine.appendSwitch(...i);
+ // Ajustes de sistema limitados a los procesos de esta app; no se toca la prioridad del resto de Windows.
+@@ -86,7 +100,7 @@
+   }
+ }
+ let resultadoCache=null;
+-const videoAhora = { escala:ajustes.escala, grafica: ajustes.grafica || "auto", placaPotente: ajustes.placaPotente === true };
++const videoAhora = { escala:ajustes.escala, grafica: ab.gpuAuto?"auto":(ajustes.grafica || "auto"), placaPotente: !ab.gpuAuto&&ajustes.placaPotente === true, ab };
+ const guardarAjustes = () => { try { fs.writeFileSync(RUTA_AJUSTES, JSON.stringify(ajustes, null, 2)); } catch { /* no es grave */ } };
+ 
+ let ventana = null, interfaz = null, juego = null, panelAbierto = false, pantallaCompleta = false, visorAbierto = false;
+@@ -251,14 +265,15 @@
+   interfaz.webContents.once("did-finish-load",()=>{ofrecerActualizacion();});
+   vigilarDescargas(juego.webContents.session);
+   // las mejoras de T3A adentro del juego (parches_juego.js): sólo toca game-min.js; todo lo demás pasa igual
+-  try { parchesJuego.instalar(juego.webContents.session, { activo: () => ajustes.parchesJuego !== false, suave: () => ajustes.capa?.patadaSuave !== false }); }
++  try { parchesJuego.instalar(juego.webContents.session, { activo: () => ajustes.parchesJuego !== false, suave: () => ajustes.capa?.patadaSuave !== false, ab }); }
+   catch (e) { console.error("parches del juego:", e.message); }
+   juego.webContents.session.webRequest.onBeforeRequest(FILTRO_ANUNCIOS, (detalle, responder) =>
+     responder({ cancel: ajustes.sinAnuncios !== false }));
+   juego.webContents.loadURL(HAXBALL);
+   // Raw Input en modo prioridad: el helper espera una partida visible, sin paneles.
+   // Si falta o falla, la entrada oficial sigue funcionando; no se inicia el presentador GPU.
+-  rawMonitor.abrir(true);
++  if(ab.presentador)presentador.abrir();
++  else if(ab.raw)rawMonitor.abrir(true);
+   acomodar();
+   ventana.on("resize", acomodar);
+   ventana.on("focus", () => {ventana?.flashFrame(false);notificarVistaPartido();});
+@@ -292,7 +307,7 @@
+ // ---------- lo que piden la interfaz y el juego ----------
+ // el juego (Haxball) recibe los ajustes sin las claves de identidad de los perfiles: esas sólo las ve la interfaz de T3A
+ const kitsParaJuego = () => { const k = camisetas.paraCapa(ajustes.camisetas); if (!k) return null; const l = camisetas.limpiar(ajustes.camisetas); return { ...k, fondoRojo: camisetas.degrade(l.rojo), fondoAzul: camisetas.degrade(l.azul) }; };
+-const ajustesParaJuego = () => ({ ...ajustes, acento: colorTema.acento(ajustes.colorTema), kits: kitsParaJuego(), mapaTeclas: teclas.mapa(ajustes.teclas, ajustes.macros), perfiles: (ajustes.perfiles || []).map(({ clave, ...resto }) => ({ ...resto, conClave: !!clave })) });
++const ajustesParaJuego = () => ({ ...ajustes, ab, acento: colorTema.acento(ajustes.colorTema), kits: kitsParaJuego(), mapaTeclas: teclas.mapa(ajustes.teclas, ajustes.macros), perfiles: (ajustes.perfiles || []).map(({ clave, ...resto }) => ({ ...resto, conClave: !!clave })) });
+ const esDelJuego = (e) => juego && e.sender === juego.webContents;
+ const competitivo = require("./competitivo").crearRegistro(path.join(app.getPath("userData"),"competitivo.json"));
+ ipcMain.handle("competitivo-leer",(e,id)=>{
+@@ -327,13 +342,13 @@
+ let pruebasRendimiento=[],pruebaActual=null;
+ try{const r=JSON.parse(fs.readFileSync(ARCHIVO_PRUEBAS,"utf8"));if(Array.isArray(r))pruebasRendimiento=r.slice(-24);}catch{}
+ const confPrueba=()=>({
+-  grafica:videoAhora.grafica,placaPotente:videoAhora.placaPotente,escala:videoAhora.escala,
++  grafica:videoAhora.grafica,placaPotente:videoAhora.placaPotente,escala:videoAhora.escala,ab,
+   fps:ajustes.fps,prioridad:ajustes.prioridadVideo||"normal",competitivo:ajustes.modoCompetitivo===true,
+   protección:ajustes.protegerLatencia!==false,red:ajustes.priorizarRed!==false,cercana:ajustes.camaraCercanaRapida!==false,calidadCancha:ajustes.calidadCancha,calidadArena:ajustes.calidadArena,
+   // Comparar efectos y resolución bajo las mismas condiciones.
+   capa:require("crypto").createHash("sha256").update(JSON.stringify(ajustes.capa||{})).digest("hex").slice(0,16)
+ });
+-const listaPruebas=()=>({muestras:pruebasRendimiento,recomendacion:monitor.recomendarRendimiento(pruebasRendimiento)});
++const listaPruebas=()=>({muestras:pruebasRendimiento,recomendacion:monitor.recomendarRendimiento(pruebasRendimiento.filter(m=>JSON.stringify(m.conf?.ab)===JSON.stringify(ab)))});
+ ipcMain.handle("prueba-rendimiento",async(e,accion)=>{
+   if(e.sender!==interfaz?.webContents)return null;
+   const marco=marcosHaxball().find(f=>/\/game\.html/i.test(f.url));
+@@ -342,12 +357,13 @@
+     if(accion==="borrar"){if(pruebaActual)await llamar("cancelar");pruebaActual=null;pruebasRendimiento=[];fs.writeFileSync(ARCHIVO_PRUEBAS,"[]");return {...listaPruebas(),estado:"borrado"};}
+     if(accion==="iniciar"){
+       if(!marco||!partido.enSala)return {...listaPruebas(),estado:"sin_sala"};
+-      if(videoAhora.grafica!==(ajustes.grafica||"auto")||videoAhora.escala!==ajustes.escala||videoAhora.placaPotente!==(ajustes.placaPotente===true))return {...listaPruebas(),estado:"reiniciar"};
++      if((!ab.gpuAuto&&(videoAhora.grafica!==(ajustes.grafica||"auto")||videoAhora.placaPotente!==(ajustes.placaPotente===true)))||videoAhora.escala!==ajustes.escala)return {...listaPruebas(),estado:"reiniciar"};
+       const conf=confPrueba(),actual=await video.detectarGpu(app);
+       if(actual?.software)return {...listaPruebas(),estado:"software"};
++      if(videoAhora.grafica==="d3d12"&&!actual?.d3d12Confirmado)return {...listaPruebas(),estado:"d3d12_no_confirmado"};
+       if(!actual?.renderer)return {...listaPruebas(),estado:"sin_gpu"};
+       if(!await llamar("iniciar"))return {...listaPruebas(),estado:"sin_sala"};
+-      pruebaActual={conf,renderer:actual.renderer,marco,sala:partido.desde,inicio:Date.now()};return {...listaPruebas(),estado:"midiendo"};
++      pruebaActual={conf,renderer:actual.renderer,skia:actual.skia,marco,sala:partido.desde,inicio:Date.now()};return {...listaPruebas(),estado:"midiendo"};
+     }
+     if(accion==="estado"&&pruebaActual){
+       if(marco!==pruebaActual.marco||partido.desde!==pruebaActual.sala||JSON.stringify(confPrueba())!==JSON.stringify(pruebaActual.conf)||Date.now()-pruebaActual.inicio>300000){
+@@ -355,7 +371,9 @@
+       }
+       const r=await llamar("estado");
+       if(r?.estado==="lista"){
+-        const m={...r,conf:pruebaActual.conf,renderer:pruebaActual.renderer,fecha:Date.now()};
++        const gpuFinal=await video.detectarGpu(app);
++        if(pruebaActual.conf.grafica==="d3d12"&&!gpuFinal?.d3d12Confirmado){pruebaActual=null;return {...listaPruebas(),estado:"d3d12_no_confirmado"};}
++        const m={...r,conf:pruebaActual.conf,renderer:pruebaActual.renderer,skia:pruebaActual.skia,fecha:Date.now()};
+         if(!monitor.recomendarRendimiento([m])){pruebaActual=null;return {...listaPruebas(),estado:"insuficiente"};}
+         pruebasRendimiento=pruebasRendimiento.filter(x=>JSON.stringify(x.conf)!==JSON.stringify(m.conf)||x.renderer!==m.renderer).concat(m).slice(-24);
+         pruebaActual=null;fs.writeFileSync(ARCHIVO_PRUEBAS,JSON.stringify(pruebasRendimiento,null,2));return {...listaPruebas(),estado:"lista"};
+@@ -1701,13 +1719,13 @@
+       if (tarea && conAcceso) hacerTarea(process.argv);
+     }
+     traerProximos().then(revisarAvisos);
+-    setInterval(traerProximos, 5 * 60 * 1000);
++    setInterval(()=>{if(ab.timersLegacy||!partido.enSala)void traerProximos();}, 5 * 60 * 1000);
+     setInterval(revisarAvisos, 30 * 1000);
+     if (arranqueVideo.volvio||gpuMigrada) guardarAjustes();
+     if (arranqueVideo.interruptores.length) setTimeout(() => video.anduvo(MARCA_VIDEO), 20000);
+     setTimeout(buscarActualizaciones, 10 * 1000);
+     // Sondeo ligero: no descarga ni reinicia si se está jugando. Comprobación de Releases cada hora.
+-    setInterval(()=>{actualizadorT3A?.tick();ofrecerActualizacion();if(ajustes.actualizacionesAutomaticas!==false&&libreParaActualizar()&&estadoActualizacion.estado==="desconocido")buscarActualizaciones();},2000).unref?.();
++    setInterval(()=>{if(!ab.timersLegacy&&!libreParaActualizar())return;actualizadorT3A?.tick();ofrecerActualizacion();if(ajustes.actualizacionesAutomaticas!==false&&libreParaActualizar()&&estadoActualizacion.estado==="desconocido")buscarActualizaciones();},2000).unref?.();
+     setInterval(buscarActualizaciones,60*60*1000).unref?.();
+   });
+   let saliendo = false;
+--- a/parches_juego.js
++++ b/parches_juego.js
+@@ -21,12 +21,13 @@
+ 
+ // Jugar siempre del mismo lado: se espeja el dibujo (sin dar vuelta nombres ni camisetas) y se cambian izquierda y derecha
+ // en lo que se manda. Van las cuatro partes juntas o ninguna: con una sola, las teclas irían al revés de lo que se ve.
+-function espejar(js, N) {
++function espejar(js, N, ab={}) {
+   const E = "(window.__RC&&window.__RC.espejo())";
+   const equipo = js.match(/\?\w\.[\w$]+\[a\.[\w$]+\.([\w$]+)\]:a\./);
+   const teclado = js.match(/([\w$]+)\(\)\{let a=0;this\.[\w$]+\.has\("Up"\)[^{}]*a!=this\.([\w$]+)\)\{this\.\2=a;let b=new [\w$]+;b\.input=a;this\.[\w$]+\(b\)\}\}/);
+   if(equipo)N.numEquipo=equipo[1];
+   if (!equipo || !teclado) return null;
++  if(ab.entradaOriginal)return js; // Sin espejo visual ni inversión de teclas; ambos siempre juntos.
+   const pasos = [
+     [/(this\.([\w$]+)\.)scale\(h,h\)(;this\.\2\.translate\(-this\.)/, `$1scale(${E}?-h:h,h)$3`],
+     [/(this\.([\w$]+)\.translate\(a\.[\w$]+\.x,a\.[\w$]+\.y\),this\.\2\.)scale\(b,b\)/, `$1scale(${E}?-b:b,b)`],
+@@ -65,7 +66,7 @@
+   }],
+   ["enlace", "El código de la sala en la que estás (el mismo del botón Link), para Recientes y para Discord", (js) =>
+     unaVez(js, /(static [\w$]+\(a,b\)\{)(return""\+[\w$.]+\.location\.origin\+"\/play\?c="\+a\+)/, "$1window.__rvSala={c:\"\"+a,p:!!b};$2")],
+-  ["capa", "La capa de T3A en la cancha: último toque, halo, estela, minimapa y grosores", (js) => {
++  ["capa", "La capa de T3A en la cancha: último toque, halo, estela, minimapa y grosores", (js, ab={}) => {
+     const N = encontrarNombres(js);
+     if (!N) return null;
+     const pasos = [
+@@ -91,13 +92,13 @@
+     const reloj = /(this\.([\w$]+)\s*=\s*)window\.requestAnimationFrame\s*(\([\w$]+\(this,this\.[\w$]+\)\))/g;
+     const cancelables=new Set([...js.matchAll(/window\.cancelAnimationFrame\(this\.([\w$]+)\)/g)].map(m=>m[1]));
+     const campos=new Set([...js.matchAll(reloj)].filter(m=>cancelables.has(m[2])).map(m=>m[2]));
+-    if(campos.size){
++    if(campos.size&&ab.reloj!=="original"){
+       js=js.replace(reloj,(todo,asignacion,campo,args)=>campos.has(campo)?
+         asignacion+"(window.__RC?window.__RC.cuadro"+args+":window.requestAnimationFrame"+args+")":todo);
+       js=js.replace(/window\.cancelAnimationFrame\((this\.([\w$]+))\)/g,(todo,arg,campo)=>campos.has(campo)?
+         "(window.__RC?window.__RC.cancelar("+arg+"):window.cancelAnimationFrame("+arg+"))":todo);
+     }
+-    N.relojEnganchado=campos.size;
++    N.relojEnganchado=ab.reloj==="original"?0:campos.size;
+     // cada renglón de la lista de jugadores dice de qué jugador es (para el VOS); si no está así, el VOS va por nick
+     js = js.replace(/this\.([\w$]+)\.ondragstart=function\((\w)\)\{\2\.dataTransfer\.setData\("player",[\w$]+\.[\w$]+\(\w\.([\w$]+)\)\)\}/,
+       "this.$1.dataset.rvId=this.$3;$&");
+@@ -115,7 +116,7 @@
+         js = js.replace(fragmento, () => fragmento.replace(`if(a.${N.segVisible})`, `if(a.${N.segVisible}&&!(window.__TP&&window.__TP.ocultarSegmento(a)))`));
+       }
+     }
+-    js = espejar(js, N) || js;
++    js = espejar(js, N, ab) || js;
+     js = escucharPatadas(js, N) || js;
+     js = cambiarCamisetas(js, N) || js;
+     const vr = js.match(/this\.([\w$]+)=new [\w$]+\([\w$]+\.get\("red-score"\)/), va = js.match(/this\.([\w$]+)=new [\w$]+\([\w$]+\.get\("blue-score"\)/), vt = js.match(/this\.[\w$]+\.[\w$]+\([\w$]+\.([\w$]+)\|0\),this\.[\w$]+\.set\(/);
+@@ -125,15 +126,15 @@
+     if(vt)N.tiempo=vt[1];  // para el marcador de los clips
+     const exp = js.match(/([\w$]+)\(\)\{return JSON\.stringify\(this\.([\w$]+)\(\)\)\}\2\(\)\{if\(!this\.[\w$]+\)throw/);
+     if (exp) N.exportar = exp[1];  // para guardar el mapa de la sala
+-    return `(${presentacionSala})(${JSON.stringify(N)},(${reconocerVictoria}));(${estadisticasSala})(${JSON.stringify(N)},(${crearEstadisticas}),(${gigliotti}));(${capaSala})(${JSON.stringify(N)},${JSON.stringify(CAPA_BASE)},(${crearPlanificador}),(${crearPlanificadorFluido}),(${crearGuardianLatencia}),(${resumirRuta}),(${tiempoCine}),(${encuadreCine}),(${muestraCine}),(${puntoCine}),(${resolucionReplay}),(${encuadrePanoramico}),(${crearProtectorRed}));(${estadioSala})(${JSON.stringify(N)},${JSON.stringify(ESTADIO_BASE)});\n${js}`;
++    return `(${presentacionSala})(${JSON.stringify(N)},(${reconocerVictoria}));(${estadisticasSala})(${JSON.stringify(N)},(${crearEstadisticas}),(${gigliotti}));(${capaSala})(${JSON.stringify(N)},${JSON.stringify(CAPA_BASE)},(${crearPlanificador}),(${crearPlanificadorFluido}),(${crearGuardianLatencia}),(${resumirRuta}),(${tiempoCine}),(${encuadreCine}),(${muestraCine}),(${puntoCine}),(${resolucionReplay}),(${encuadrePanoramico}),(${crearProtectorRed}),${JSON.stringify(ab)});(${estadioSala})(${JSON.stringify(N)},${JSON.stringify(ESTADIO_BASE)});\n${js}`;
+   }],
+ ];
+ 
+-function aplicar(js, activos = () => true) {
++function aplicar(js, activos = () => true, ab={}) {
+   const hechos = [];
+   for (const [nombre, , fn] of PARCHES) {
+     if (!activos(nombre)) continue;
+-    try { const nuevo = fn(js); if (typeof nuevo === "string" && nuevo !== js) { js = nuevo; hechos.push(nombre); } } catch { /* ese cambio no */ }
++    try { const nuevo = fn(js, ab); if (typeof nuevo === "string" && nuevo !== js) { js = nuevo; hechos.push(nombre); } } catch { /* ese cambio no */ }
+   }
+   return { js, hechos };
+ }
+@@ -157,7 +158,7 @@
+ }
+ 
+ // Instala el intermediario en la sesión del juego. `activo()` dice si están prendidos; `activos(nombre)` cada uno.
+-function instalar(sesion, { activo = () => true, activos = () => true, avisar = () => {}, suave = () => true } = {}) {
++function instalar(sesion, { activo = () => true, activos = () => true, avisar = () => {}, suave = () => true, ab={} } = {}) {
+   const cache = new Map(), sonidos=new Map();
+   // si la red falla, el pedido falla como siempre (sin errores sueltos en la consola de la app)
+   const pasar = (req) => sesion.fetch(req, { bypassCustomProtocolHandlers: true }).catch(() => Response.error());
+@@ -178,7 +179,7 @@
+         texto = await r.text();
+         cache.set(req.url, texto);
+       }
+-      const { js, hechos } = aplicar(texto, activos);
++      const { js, hechos } = aplicar(texto, activos, ab);
+       avisar(hechos);
+       return new Response(js, { status: 200, headers: { "content-type": "application/javascript; charset=utf-8", "cache-control": "no-store" } });
+     } catch {
+--- a/preload-juego.js
++++ b/preload-juego.js
+@@ -3,7 +3,7 @@
+ // agranda tus atajos del chat y esconde los mensajes de quien silenciaste (sólo para vos).
+ const { ipcRenderer, webFrame } = require("electron");
+ ipcRenderer.on("t3a-prioridad-raw",()=>{
+-  if(!document.hidden&&document.hasFocus()&&document.querySelector(".game-view")&&
++  if(ajustes.ab?.raw&& !document.hidden&&document.hasFocus()&&document.querySelector(".game-view")&&
+      !document.activeElement?.matches("input,textarea,[contenteditable=true]"))
+     document.dispatchEvent(new Event("t3a-prioridad-raw"));
+ });
+@@ -36,14 +36,16 @@
+     const capa = { pisadas:false,sueloRasgado:true,...(ajustes.capa || {}), estadisticas:ajustes.estadisticas!==false,estadisticasAvanzadas:ajustes.estadisticasAvanzadas!==false, pelFoto:ajustes.pelFoto||"", cacheCompacta:ajustes.cacheCompacta===true,cacheEstadio:ajustes.cacheEstadio!==false,cacheCancha:ajustes.cacheCancha!==false,franjasCercanas:ajustes.franjasCercanas===true,materialCercanoOrigen:ajustes.materialCercanoOrigen!==false,camaraCercanaRapida:ajustes.camaraCercanaRapida!==false,cacheArcosCercanos:ajustes.cacheArcosCercanos===true,calidadArena:ajustes.calidadArena||"alta",calidadCancha:ajustes.calidadCancha||"alta",medirDibujo:ajustes.medirDibujo===true,zoomRueda:ajustes.zoomRueda===true,pasoZoom:ajustes.pasoZoom||20, protegerLatencia:ajustes.protegerLatencia!==false,priorizarRed:ajustes.priorizarRed!==false, fuegosBienvenida:ajustes.fuegosBienvenida!==false, pirotecnia:ajustes.pirotecnia!==false, festejoVisual: true, golVisual: ajustes.festejoGol !== false, victoriaVisual: ajustes.festejoVictoria !== false, fps: Number(ajustes.fps) || 0, conexion: ajustes.conexion || "auto", camisetas: ajustes.kits || null, clipSeg: clipSeg(), graba: ajustes.clips !== false || ajustes.repeticionGol !== false };
+     capa.escalaPreferida=[1,.75,.5,.25].includes(Number(ajustes.escala))?Number(ajustes.escala):1;
+     capa.modoCompetitivo=ajustes.modoCompetitivo===true;
++    // Combinar sólo arcos y gradas inmóviles cerca de la cámara; misma optimización para todos los backends.
++    capa.cacheArcosCercanos=ajustes.ab?.arcosOff!==true;
+     capa.camaraPanoramica=ajustes.camaraPanoramica!==false;
+     capa.arenaEstilo=capa.arenaEstilo||"monumental";
+-    if(ajustes.modoCompetitivo===true){
++    if(ajustes.modoCompetitivo===true||ajustes.ab?.visualLigero){
+       Object.assign(capa,{festejoVisual:false,golVisual:false,victoriaVisual:false,fuegosBienvenida:false,pirotecnia:false,
+         movimientoTribuna:false,lucesTribuna:false,bengalasTribuna:false,humoTribuna:false,chispasTribuna:false,
+         arenaT3A:false,estadio:"no",redT3A:false,sombraFichas:false,relieveFichas:false,pastoRealista:false,pisoFutsal:"no",
+         pisadas:false,sueloRasgado:false,genteT3A:false,estela:false,halo:false,mini:false,toque:"no",falseo:false,pelota:"no",pelFoto:"",
+-        camisetas:null,calidadCancha:"baja",protegerLatencia:true,medirDibujo:false,sonPalo:false,sonGol:false,sonSilbato:false,sonTiros:false,graba:false,fps:Number(ajustes.fps)===1100?1100:5000});
++        camisetas:null,calidadCancha:"baja",protegerLatencia:true,medirDibujo:false,sonPalo:false,sonGol:false,sonSilbato:false,sonTiros:false,graba:ajustes.clips!==false||ajustes.repeticionGol!==false,fps:Number(ajustes.fps)||0});
+     }
+     webFrame.executeJavaScript(`window.__riverCapa=${JSON.stringify(capa)};window.__RC&&window.__RC.ajustar(window.__riverCapa);0`).catch(() => {});
+   } catch { /* el marco se está cerrando */ }
+@@ -57,9 +59,9 @@
+ try{ponerVistaPartido(ipcRenderer.sendSync("t3a-vista-partido-ya"));}catch{}
+ ponerCapa();
+ // si la capa guarda los últimos segundos (posiciones, no video), los clips y la repetición salen de ahí: no pesan mientras jugás
+-let capaGraba = false, capaRepite=false;
++let capaGraba = false, capaRepite=false, capaConsultada=false;
+ const pedirCapa = (codigo) => webFrame.executeJavaScript(codigo);
+-function mirarCapa() { return pedirCapa("({graba:!!window.__RC?.graba(),repite:!!window.__RC?.repite?.()})").then((v) => { capaGraba=v?.graba===true;capaRepite=v?.repite===true;return capaGraba; }).catch(() => capaGraba); }
++function mirarCapa() { return pedirCapa("({graba:!!window.__RC?.graba(),repite:!!window.__RC?.repite?.()})").then((v) => { capaGraba=v?.graba===true;capaRepite=v?.repite===true;capaConsultada=true;return capaGraba; }).catch(() => capaGraba); }
+ window.addEventListener("river-fps-frenado", () => cartelito("Las teclas estaban llegando tarde: volví los FPS al ritmo del monitor"));
+ 
+ // ---------- gráficos: escala de resolución ----------
+@@ -1095,7 +1097,7 @@
+     const diagnostico=ajustes.medirDibujo===true,ms=document.documentElement.dataset.t3aDibujo;
+     dibLabel.hidden=dibValor.hidden=!diagnostico;
+     if(diagnostico){const texto=ms||"–";if(dibValor.textContent!==texto)dibValor.textContent=texto;}
+-    const interno=([5000,1100].includes(Number(ajustes.fps))||ajustes.modoCompetitivo===true)?document.documentElement.dataset.t3aFpsReal:null;
++    const interno=document.documentElement.dataset.t3aFpsReal;
+     const f=interno||fps?.textContent.match(/\d+/)?.[0];
+     const [p,max]=ping?.textContent.match(/\d+/g)||[],pico=maxNativo?.textContent.match(/\d+/)?.[0]||max;
+     const extra=pico?"ms · máx "+pico:"ms";
+@@ -2128,7 +2130,7 @@
+   REPE.caja?.remove();REPE.caja=null;REPE.jugando=false;REPE.lleno=0;
+ }
+ function tomarCuadroRepe(){
+-  if(REPE.jugando||capaRepite||ajustes.repeticionGol===false||ajustes.modoCompetitivo===true)return;
++  if(document.hidden||!enSala||REPE.jugando||capaRepite||ajustes.repeticionGol===false||ajustes.modoCompetitivo===true)return;
+   const cancha=canchaDelJuego();
+   if(!cancha||!cancha.width||!document.querySelector(".game-view")||!cancha.height){REPE.lleno=0;return;}
+   const w=400,h=Math.round(400*cancha.height/cancha.width)||225;
+@@ -2137,7 +2139,11 @@
+   try{c.getContext("2d").drawImage(cancha,0,0,w,h);}catch{return;}
+   REPE.prox=(REPE.prox+1)%100;REPE.lleno=Math.min(100,REPE.lleno+1);
+ }
+-setInterval(tomarCuadroRepe,50);
++// Sólo se copia el canvas si el respaldo de repetición realmente está activo.
++let relojRepe=null;
++function actualizarRelojRepe(){const haceFalta=!document.hidden&&enSala&&capaConsultada&&!capaRepite&&ajustes.repeticionGol!==false&&ajustes.modoCompetitivo!==true;
++  if(haceFalta&&relojRepe===null)relojRepe=setInterval(tomarCuadroRepe,50);
++  else if(!haceFalta&&relojRepe!==null){clearInterval(relojRepe);relojRepe=null;}}
+ function cajaRepeticion(eq,m,cine,token){
+   const caja=document.createElement("div");caja.className="rv-repe"+(cine?" t3a-cine":"");caja.style.setProperty("--repe-equipo",eq==="azul"?"#528ce4":"#e45958");caja.dataset.repe=String(token);
+   caja.innerHTML='<canvas width="480" height="270"></canvas><b>'+ (cine?"T3A / REPLAY":"REPETICIÓN")+'</b><span class="rv-repe-vel"></span><button class="rv-repe-cerrar" type="button" aria-label="Cerrar repetición">×</button><footer><strong></strong><small></small></footer><i></i>';
+@@ -2194,7 +2200,7 @@
+   try { if (document.querySelector(".game-view, .roomlist-view")) pedirFotos(); } catch { /* sin fotos */ }
+   try { if(!document.querySelector(".game-view,.room-view")||ajustes.estadisticas===false)cerrarEstadisticas();if(!document.querySelector(".game-view,.room-view")||ajustes.estadisticas===false||ajustes.mvpPartido===false)cerrarMvp(); }catch{}
+   try { if((REPE.jugando||REPE.espera)&&(!document.querySelector(".game-view")||ajustes.repeticionGol===false))cancelarRepeticion(); }catch{}
+-  try { avisarCancha(); } catch { /* la barra queda como está */ }
++  try { avisarCancha(); actualizarRelojRepe(); } catch { /* la barra queda como está */ }
+ }
+ // le dice a la app si estás dentro de una sala o en los menús (en pantalla completa la barra sólo se va en la sala).
+ // Sólo avisa el marco donde está Haxball de verdad: los otros no tienen sus pantallas.
+@@ -2218,7 +2224,7 @@
+ // jugador se usa la camiseta con la foto en el medio (queda un aro con los colores del equipo). Sólo cambia lo que se
+ // ve en TU pantalla: la sala, la física y lo que ven los demás siguen igual.
+ try {
+-  webFrame.executeJavaScript(`(() => {
++  if(!ajustes.ab?.fotosOriginal)webFrame.executeJavaScript(`(() => {
+     if (window.__riverFotos) return;
+     const fotos = new Map();
+     let version = 0, miNombre = "";
+@@ -2309,6 +2315,7 @@
+ } catch { /* sin fotos: Haxball pinta como siempre */ }
+ let fotosJugadores = {}, fotosPedidas = 0;
+ function pedirFotos(ya) {
++  if(ajustes.ab?.fotosOriginal)return;
+   if(ajustes.modoCompetitivo===true){webFrame.executeJavaScript('window.__riverFotos&&window.__riverFotos({},"")').catch(()=>{});return;}
+   if (!ya && Date.now() - fotosPedidas < 10 * 60 * 1000) return;
+   fotosPedidas = Date.now();
+@@ -2368,7 +2375,7 @@
+     if(pantalla)revisar();else if(actualizar)programar();
+     if(score)revisarSoloMarcador();
+   }).observe(document.body, {childList:true,subtree:true,characterData:true});
+-  setInterval(programar, 2000);  // por las dudas: también cada 2 segundos
++  setInterval(()=>{if(!document.hidden&&(ajustes.ab?.timersLegacy||!enPartido))programar();}, 2000);
+   revisar();
+ }
+ if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", arrancar);
+@@ -2739,7 +2746,8 @@
+     if(nuevas.length){colorearChat(nuevas);esconderSilenciados(nuevas);}
+   }).observe(log, { childList: true });
+ }
+-setInterval(vigilarChat, 1500);
++// revisar() y el observer de pantallas instalan el observer de chat al entrar.
++if(ajustes.ab?.timersLegacy)setInterval(vigilarChat,1500);
+ 
+ 
+ // ---------- clips: los últimos 30 segundos de la cancha, con F9 ----------
+@@ -2832,8 +2840,9 @@
+ }
+ let revisandoClips=false;
+ async function revisarClips() {
+-  if(ajustes.modoCompetitivo===true){if(clipActivo||codificador)apagarClips();return;}
+-  if(revisandoClips)return;revisandoClips=true;try{await mirarCapa();}finally{revisandoClips=false;}
++  if(!enSala||(ajustes.clips===false&&ajustes.repeticionGol===false)){if(clipActivo||codificador)apagarClips();actualizarRelojRepe();return;}
++  if(document.hidden){actualizarRelojRepe();return;}
++  if(revisandoClips)return;revisandoClips=true;try{await mirarCapa();}finally{revisandoClips=false;actualizarRelojRepe();}
+   if (ajustes.modoCompetitivo===true||capaGraba) { if (clipActivo) apagarClips(); return; }
+   const cancha = ajustes.clips !== false && enSala ? canchaDelJuego() : null;
+   if (cancha && clipActivo && cancha !== canchaClip) apagarClips();  // Haxball cambió la cancha: se graba la nueva
+@@ -2955,7 +2964,7 @@
+   setTimeout(probar, 6500);
+ }
+ ipcRenderer.on("clip", async () => {
+-  if(ajustes.modoCompetitivo===true)return cartelito("Los clips están pausados en modo competitivo");
++  if(ajustes.modoCompetitivo===true&&!capaGraba)return cartelito("Clips ligeros no disponibles; sal del modo competitivo para usar el respaldo de video.");
+   if (capaGraba && ajustes.clips !== false) {
+     if (!document.querySelector(".game-view")) return;
+     cartelito("🎬 Armando el clip… podés seguir jugando");
+--- /dev/null
++++ b/pruebas/auditoria-latencia.cjs
+@@ -0,0 +1,34 @@
++"use strict";
++const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),os=require("node:os"),path=require("node:path");
++const video=require("../video"),perfil=require("../ajustes_perfil");
++const marca=path.join(os.tmpdir(),"t3a-test-no-existe-"+process.pid);
++assert.deepEqual(video.alArrancar({grafica:"d3d12",placaPotente:true},marca).interruptores,[
++ ["enable-skia-graphite"],["skia-graphite-dawn-backend","d3d12"],["force-high-performance-gpu"]]);
++assert.deepEqual(perfil.limpiarApp({grafica:"d3d12"}),{grafica:"d3d12"});
++const info={auxAttributes:{glRenderer:"ANGLE NVIDIA Direct3D11",skiaBackendType:"GraphiteDawnD3D12"}};
++assert(video.resumirGpu(info,{canvas_2d:"enabled"}).d3d12Confirmado);
++assert(!video.resumirGpu(info,{canvas_2d:"unavailable_software"}).d3d12Confirmado);
++assert(!video.resumirGpu({auxAttributes:{glRenderer:"ANGLE Direct3D12"}},{canvas_2d:"enabled"}).d3d12Confirmado);
++// Ejecuta las funciones reales de enrutamiento del reloj en un entorno sin tiempo artificial.
++const cap=fs.readFileSync("capa_sala.js","utf8");
++let raf=0,extras=0,manual=0,can=0;
++const c={aj:{fps:0},AB:{reloj:"anclado"},fallas:0,window:{requestAnimationFrame:()=>++raf},modoFluido:()=>true,
++ fluido:{pedir:()=>{extras++;return -1000000001;},cancelar:()=>can++},manualRapido:()=>false,frena:()=>true,
++ plan:{pedir:()=>{manual++;return -1;},cancelar:()=>can++}};
++vm.createContext(c);
++vm.runInContext(cap.slice(cap.indexOf("  function cuadro(fn)"),cap.indexOf("  function cambiarVista()")),c);
++assert.equal(vm.runInContext("cuadro(()=>{})",c),1);assert.equal(extras,0);assert.equal(manual,0);
++c.aj.fps=1100;assert.equal(vm.runInContext("cuadro(()=>{})",c),-1000000001);assert.equal(extras,1);
++c.AB.reloj="original";assert.equal(vm.runInContext("cuadro(()=>{})",c),2);assert.equal(extras,1);
++c.AB.reloj="anclado";c.fallas=3;assert.equal(vm.runInContext("cuadro(()=>{})",c),3);assert.equal(extras,1);
++vm.runInContext("cancelar(-1000000001);cancelar(3)",c);assert.equal(can,2);
++// El apagado de una decoración no detiene el hook de captura.
++const f={fallas:0,fallasInicio:0,epocaFallas:0,console:{warn(){}},n:0};
++vm.createContext(f);vm.runInContext(cap.slice(cap.indexOf("  function cuidado(fn"),cap.indexOf("  const pelotaDe"))+";const v=cuidado(()=>{throw Error('decor')});const grab=cuidado(()=>{n++},true);v();v();v();v();grab();",f);
++assert.equal(f.fallas,3);assert.equal(f.fallasInicio,0);assert.equal(f.n,1);
++vm.runInContext("epocaFallas++;v();grab()",f);assert.equal(f.fallas,4);assert.equal(f.n,2);
++const par=fs.readFileSync("parches_juego.js","utf8");
++assert(par.includes('if(ab.entradaOriginal)return js'));assert(par.includes('if(campos.size&&ab.reloj!=="original")'));
++const pre=fs.readFileSync("preload-juego.js","utf8");
++assert(pre.includes('fps:Number(ajustes.fps)||0'));assert(pre.includes('capaConsultada&&!capaRepite'));
++console.log("OK: selección D3D12 y diagnóstico no ambiguo, FPS Monitor sin scheduler, fallback, fallos visuales aislados y A/B.");
+--- a/pruebas/competitivo.cjs
++++ b/pruebas/competitivo.cjs
+@@ -43,7 +43,7 @@
+ console.log("OK: forma reciente, puntos, progreso y modo competitivo reversible.");
+ 
+ assert(pre.includes('arenaT3A:false,estadio:"no",redT3A:false,sombraFichas:false'));
+-assert(pre.includes('graba:false,fps:Number(ajustes.fps)===1100?1100:5000'));assert(pre.includes('if(ajustes.modoCompetitivo===true)return cartelito("Los clips'));
++assert(pre.includes('graba:ajustes.clips!==false||ajustes.repeticionGol!==false,fps:Number(ajustes.fps)||0'));assert(pre.includes('if(ajustes.modoCompetitivo===true&&!capaGraba)return cartelito("Clips ligeros'));
+ const cap=fs.readFileSync(require.resolve("../capa_sala"),"utf8"),vm=require("node:vm");
+ const fragmento=cap.slice(cap.indexOf("const escalasCompetitivas="),cap.indexOf("const inicio = cuidado",cap.indexOf("const escalasCompetitivas=")));
+ const contexto={N:{escala:"escala"},aj:{modoCompetitivo:true,escalaPreferida:1},dib:{escala:1}};
+--- a/pruebas/partida-metricas.cjs
++++ b/pruebas/partida-metricas.cjs
+@@ -22,8 +22,8 @@
+   reset();for(let i=0;i<200;i++){draw(false);time+=16;}
+   assert.equal((await diag()).fps.n,3);
+   visible=true;vm.runInContext('pruebaRendimiento("iniciar")',ctx);
+-  for(let i=0;i<31000;i++){draw();time++;if(i%500===0&&i<15000)vm.runInContext('prueba.entradas.push(2)',ctx);}
++  for(let i=0;i<31000;i++){draw();time++;if(i%500===0&&i<15000)vm.runInContext('prueba.entradas.push(2);anotarEntradaDibujo(performance.now()-2)',ctx);}
+   const bench=vm.runInContext('pruebaRendimiento("estado")',ctx);
+-  assert.equal(bench.estado,"lista");assert(bench.segundos>=30);assert.equal(bench.p95,2);
++  assert.equal(bench.estado,"lista");assert(bench.segundos>=30);assert.equal(bench.p95,2);assert.equal(bench.intervaloP95,1);assert.equal(bench.respuestaP95,2);
+   console.log('OK: muestra congelada en menú, reentrada sin intervalo mixto, sin medir fuera de partido.');
+ })().catch(e=>{console.error(e);process.exitCode=1;});
+--- a/pruebas/publicacion-026.cjs
++++ b/pruebas/publicacion-026.cjs
+@@ -6,7 +6,7 @@
+ // Git puede entregar CRLF en Windows y LF en otros sistemas. Normalizar sólo el texto de verificación.
+ const leerTexto=f=>fs.readFileSync(f,"utf8").replace(/\r\n/g,"\n");
+ const main=leerTexto("main.js"),html=leerTexto("interfaz.html");
+-assert(main.includes("rawMonitor.abrir(true);\n  acomodar();"));assert(main.includes("soloRaw:true,interval:250"));
++assert(main.includes("else if(ab.raw)rawMonitor.abrir(true);\n  acomodar();"));assert(main.includes("soloRaw:true,interval:250"));
+ assert(main.includes("Object.assign(ajustes,cambios, RENDIMIENTO_FIJO)")||main.includes("Object.assign(ajustes, cambios, RENDIMIENTO_FIJO)"));
+ assert(main.includes("cacheCancha:true,cacheEstadio:true,franjasCercanas:false,materialCercanoOrigen:true,cacheArcosCercanos:false,medirDibujo:false"));
+ const oculto=html.slice(html.indexOf('<div id="t3aHerramientasInternas"'),html.indexOf('<script src="buscar_ajustes.js">'));
+--- a/pruebas/video.cjs
++++ b/pruebas/video.cjs
+@@ -26,8 +26,8 @@
+ const conf={placaPotente:false,grafica:"auto"};assert(prepararGpu(conf));assert(conf.placaPotente);conf.placaPotente=false;assert(!prepararGpu(conf));assert(!conf.placaPotente);
+ const marca=path.join(os.tmpdir(),"t3a-gpu-"+process.pid);
+ try{
+- conf.placaPotente=true;assert.deepEqual(alArrancar(conf,marca).interruptores,[["force_high_performance_gpu"]]);
+- for(const backend of ["d3d11","d3d11on12","vulkan","gl"]){conf.grafica=backend;assert.deepEqual(alArrancar(conf,marca).interruptores,[["use-gl","angle"],["use-angle",backend],["force_high_performance_gpu"]]);assert.deepEqual(perfil.limpiarApp({grafica:backend,prioridadVideo:"alta"}),{grafica:backend,prioridadVideo:"alta"});}conf.grafica="auto";
++ conf.placaPotente=true;assert.deepEqual(alArrancar(conf,marca).interruptores,[["force-high-performance-gpu"]]);
++ for(const backend of ["d3d11","d3d11on12","vulkan","gl"]){conf.grafica=backend;assert.deepEqual(alArrancar(conf,marca).interruptores,[["use-gl","angle"],["use-angle",backend],["force-high-performance-gpu"]]);assert.deepEqual(perfil.limpiarApp({grafica:backend,prioridadVideo:"alta"}),{grafica:backend,prioridadVideo:"alta"});}conf.grafica="auto";
+  probar(marca);assert(alArrancar(conf,marca,()=>false).volvio);assert(!fs.existsSync(marca));anduvo(marca);
+ }finally{fs.rmSync(marca,{force:true});}
+ const info={gpuDevice:[{vendorId:32902,active:true},{vendorId:4318,active:false}],auxAttributes:{glRenderer:"ANGLE (Intel UHD)"}};
+--- a/video.js
++++ b/video.js
+@@ -2,7 +2,7 @@
+ // queda una marca; si la app se cerró sola antes de los 20 segundos, la próxima vez arranca en Automática.
+ "use strict";
+ const fs = require("fs");
+-const GRAFICAS = ["auto", "d3d11", "d3d11on12", "vulkan", "gl"];
++const GRAFICAS = ["auto", "d3d11", "d3d12", "d3d11on12", "vulkan", "gl"];
+ // Migración una sola vez: activa GPU dedicada también en instalaciones anteriores.
+ function prepararGpu(ajustes){
+   if(ajustes.gpuPreferencia021===true)return false;
+@@ -15,8 +15,9 @@
+   try { const pid = Number(fs.readFileSync(marca, "utf8")); fallo = !(pid > 0 && pid !== process.pid && sigueVivo(pid)); } catch { /* terminó bien */ }
+   if (fallo) { try { fs.unlinkSync(marca); } catch { /* ya */ } return { interruptores: [], volvio: ajustes.grafica !== "auto" || !!ajustes.placaPotente }; }
+   const i = [];
+-  if (ajustes.grafica !== "auto" && GRAFICAS.includes(ajustes.grafica)) { i.push(["use-gl", "angle"], ["use-angle", ajustes.grafica]); }
+-  if (ajustes.placaPotente === true) i.push(["force_high_performance_gpu"]);
++  if (ajustes.grafica === "d3d12") i.push(["enable-skia-graphite"], ["skia-graphite-dawn-backend","d3d12"]);
++  else if (ajustes.grafica !== "auto" && GRAFICAS.includes(ajustes.grafica)) { i.push(["use-gl", "angle"], ["use-angle", ajustes.grafica]); }
++  if (ajustes.placaPotente === true) i.push(["force-high-performance-gpu"]);
+   return { interruptores: i, volvio: false };
+ }
+ const probar = (marca) => { try { fs.writeFileSync(marca, String(process.pid)); } catch { /* sin marca */ } };
+@@ -61,7 +62,9 @@
+   const activa=lista.filter(d=>d.activo),nvidia=lista.some(d=>d.fabricante==="NVIDIA")||/NVIDIA/i.test(renderer);
+   const software=aux.softwareRendering===true||/SwiftShader|Microsoft Basic Render Driver|llvmpipe/i.test(renderer);
+   const nvidiaActiva=!software&&(/NVIDIA/i.test(renderer)||(!renderer&&activa.some(d=>d.fabricante==="NVIDIA")));
+-  return {lista,activa,renderer,nvidia,nvidiaActiva,software,canvas:estado.canvas_2d||"",composicion:estado.gpu_compositing||""};
++  const skia=typeof aux.skiaBackendType==="string"?aux.skiaBackendType:"", canvas=estado.canvas_2d||"";
++  const d3d12Confirmado=!software&&skia==="GraphiteDawnD3D12"&&/^enabled/.test(canvas);
++  return {lista,activa,renderer,nvidia,nvidiaActiva,software,canvas,skia,d3d12Confirmado,composicion:estado.gpu_compositing||""};
+ }
+ async function detectarGpu(app){
+   try{

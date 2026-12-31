@@ -67,7 +67,21 @@ if (!ajustes.t3aBaja) { ajustes.fps = 0; ajustes.t3aBaja = true; }  // T3A: FPS 
 app.commandLine.appendSwitch("disable-features", "WebRtcHideLocalIpsWithMdns");
 const video = require("./video"), MARCA_CACHE=path.join(app.getPath("userData"),"limpiar-cache-grafica"), MARCA_VIDEO = path.join(app.getPath("userData"), "probando-video");
 const gpuMigrada=video.prepararGpu(ajustes);
-const arranqueVideo = video.alArrancar({ ...ajustes, grafica: ajustes.grafica || "auto" }, MARCA_VIDEO);
+// A/B local, sólo al arrancar. No se guardan estas variables ni se envían a Discord.
+const ab=Object.freeze({
+  entradaOriginal:process.env.T3A_AB_ENTRADA==="original",
+  reloj: ["original","legacy"].includes(process.env.T3A_AB_RELOJ)?process.env.T3A_AB_RELOJ:"anclado",
+  canvasOriginal:process.env.T3A_AB_CANVAS==="original",
+  raw:process.env.T3A_AB_RAW==="1",
+  presentador:process.env.T3A_AB_PRESENTADOR==="1",
+  visualLigero:process.env.T3A_AB_CAPA==="ligera",
+  fotosOriginal:process.env.T3A_AB_FOTOS==="original",
+  timersLegacy:process.env.T3A_AB_TIMERS==="legacy",
+  guardiaOff:process.env.T3A_AB_GUARDIA==="off",
+  arcosOff:process.env.T3A_AB_ARCOS==="off",
+  gpuAuto:process.env.T3A_AB_GPU==="auto"
+});
+const arranqueVideo = video.alArrancar({ ...ajustes, grafica: ab.gpuAuto?"auto":(ajustes.grafica || "auto"), placaPotente:!ab.gpuAuto&&ajustes.placaPotente }, MARCA_VIDEO);
 if (arranqueVideo.volvio) { ajustes.grafica = "auto"; ajustes.placaPotente = false; }
 for (const i of arranqueVideo.interruptores) app.commandLine.appendSwitch(...i);
 // Ajustes de sistema limitados a los procesos de esta app; no se toca la prioridad del resto de Windows.
@@ -86,7 +100,7 @@ function ponerRendimientoPC(){
   }
 }
 let resultadoCache=null;
-const videoAhora = { escala:ajustes.escala, grafica: ajustes.grafica || "auto", placaPotente: ajustes.placaPotente === true };
+const videoAhora = { escala:ajustes.escala, grafica: ab.gpuAuto?"auto":(ajustes.grafica || "auto"), placaPotente: !ab.gpuAuto&&ajustes.placaPotente === true, ab };
 const guardarAjustes = () => { try { fs.writeFileSync(RUTA_AJUSTES, JSON.stringify(ajustes, null, 2)); } catch { /* no es grave */ } };
 
 let ventana = null, interfaz = null, juego = null, panelAbierto = false, pantallaCompleta = false, visorAbierto = false;
@@ -251,14 +265,15 @@ function crearVentana() {
   interfaz.webContents.once("did-finish-load",()=>{ofrecerActualizacion();});
   vigilarDescargas(juego.webContents.session);
   // las mejoras de T3A adentro del juego (parches_juego.js): sólo toca game-min.js; todo lo demás pasa igual
-  try { parchesJuego.instalar(juego.webContents.session, { activo: () => ajustes.parchesJuego !== false, suave: () => ajustes.capa?.patadaSuave !== false }); }
+  try { parchesJuego.instalar(juego.webContents.session, { activo: () => ajustes.parchesJuego !== false, suave: () => ajustes.capa?.patadaSuave !== false, ab }); }
   catch (e) { console.error("parches del juego:", e.message); }
   juego.webContents.session.webRequest.onBeforeRequest(FILTRO_ANUNCIOS, (detalle, responder) =>
     responder({ cancel: ajustes.sinAnuncios !== false }));
   juego.webContents.loadURL(HAXBALL);
   // Raw Input en modo prioridad: el helper espera una partida visible, sin paneles.
   // Si falta o falla, la entrada oficial sigue funcionando; no se inicia el presentador GPU.
-  rawMonitor.abrir(true);
+  if(ab.presentador)presentador.abrir();
+  else if(ab.raw)rawMonitor.abrir(true);
   acomodar();
   ventana.on("resize", acomodar);
   ventana.on("focus", () => {ventana?.flashFrame(false);notificarVistaPartido();});
@@ -292,7 +307,7 @@ function crearVentana() {
 // ---------- lo que piden la interfaz y el juego ----------
 // el juego (Haxball) recibe los ajustes sin las claves de identidad de los perfiles: esas sólo las ve la interfaz de T3A
 const kitsParaJuego = () => { const k = camisetas.paraCapa(ajustes.camisetas); if (!k) return null; const l = camisetas.limpiar(ajustes.camisetas); return { ...k, fondoRojo: camisetas.degrade(l.rojo), fondoAzul: camisetas.degrade(l.azul) }; };
-const ajustesParaJuego = () => ({ ...ajustes, acento: colorTema.acento(ajustes.colorTema), kits: kitsParaJuego(), mapaTeclas: teclas.mapa(ajustes.teclas, ajustes.macros), perfiles: (ajustes.perfiles || []).map(({ clave, ...resto }) => ({ ...resto, conClave: !!clave })) });
+const ajustesParaJuego = () => ({ ...ajustes, ab, acento: colorTema.acento(ajustes.colorTema), kits: kitsParaJuego(), mapaTeclas: teclas.mapa(ajustes.teclas, ajustes.macros), perfiles: (ajustes.perfiles || []).map(({ clave, ...resto }) => ({ ...resto, conClave: !!clave })) });
 const esDelJuego = (e) => juego && e.sender === juego.webContents;
 const competitivo = require("./competitivo").crearRegistro(path.join(app.getPath("userData"),"competitivo.json"));
 ipcMain.handle("competitivo-leer",(e,id)=>{
@@ -327,13 +342,13 @@ const ARCHIVO_PRUEBAS=path.join(app.getPath("userData"),"rendimiento-pruebas-032
 let pruebasRendimiento=[],pruebaActual=null;
 try{const r=JSON.parse(fs.readFileSync(ARCHIVO_PRUEBAS,"utf8"));if(Array.isArray(r))pruebasRendimiento=r.slice(-24);}catch{}
 const confPrueba=()=>({
-  grafica:videoAhora.grafica,placaPotente:videoAhora.placaPotente,escala:videoAhora.escala,
+  grafica:videoAhora.grafica,placaPotente:videoAhora.placaPotente,escala:videoAhora.escala,ab,
   fps:ajustes.fps,prioridad:ajustes.prioridadVideo||"normal",competitivo:ajustes.modoCompetitivo===true,
   protección:ajustes.protegerLatencia!==false,red:ajustes.priorizarRed!==false,cercana:ajustes.camaraCercanaRapida!==false,calidadCancha:ajustes.calidadCancha,calidadArena:ajustes.calidadArena,
   // Comparar efectos y resolución bajo las mismas condiciones.
   capa:require("crypto").createHash("sha256").update(JSON.stringify(ajustes.capa||{})).digest("hex").slice(0,16)
 });
-const listaPruebas=()=>({muestras:pruebasRendimiento,recomendacion:monitor.recomendarRendimiento(pruebasRendimiento)});
+const listaPruebas=()=>({muestras:pruebasRendimiento,recomendacion:monitor.recomendarRendimiento(pruebasRendimiento.filter(m=>JSON.stringify(m.conf?.ab)===JSON.stringify(ab)))});
 ipcMain.handle("prueba-rendimiento",async(e,accion)=>{
   if(e.sender!==interfaz?.webContents)return null;
   const marco=marcosHaxball().find(f=>/\/game\.html/i.test(f.url));
@@ -342,12 +357,13 @@ ipcMain.handle("prueba-rendimiento",async(e,accion)=>{
     if(accion==="borrar"){if(pruebaActual)await llamar("cancelar");pruebaActual=null;pruebasRendimiento=[];fs.writeFileSync(ARCHIVO_PRUEBAS,"[]");return {...listaPruebas(),estado:"borrado"};}
     if(accion==="iniciar"){
       if(!marco||!partido.enSala)return {...listaPruebas(),estado:"sin_sala"};
-      if(videoAhora.grafica!==(ajustes.grafica||"auto")||videoAhora.escala!==ajustes.escala||videoAhora.placaPotente!==(ajustes.placaPotente===true))return {...listaPruebas(),estado:"reiniciar"};
+      if((!ab.gpuAuto&&(videoAhora.grafica!==(ajustes.grafica||"auto")||videoAhora.placaPotente!==(ajustes.placaPotente===true)))||videoAhora.escala!==ajustes.escala)return {...listaPruebas(),estado:"reiniciar"};
       const conf=confPrueba(),actual=await video.detectarGpu(app);
       if(actual?.software)return {...listaPruebas(),estado:"software"};
+      if(videoAhora.grafica==="d3d12"&&!actual?.d3d12Confirmado)return {...listaPruebas(),estado:"d3d12_no_confirmado"};
       if(!actual?.renderer)return {...listaPruebas(),estado:"sin_gpu"};
       if(!await llamar("iniciar"))return {...listaPruebas(),estado:"sin_sala"};
-      pruebaActual={conf,renderer:actual.renderer,marco,sala:partido.desde,inicio:Date.now()};return {...listaPruebas(),estado:"midiendo"};
+      pruebaActual={conf,renderer:actual.renderer,skia:actual.skia,marco,sala:partido.desde,inicio:Date.now()};return {...listaPruebas(),estado:"midiendo"};
     }
     if(accion==="estado"&&pruebaActual){
       if(marco!==pruebaActual.marco||partido.desde!==pruebaActual.sala||JSON.stringify(confPrueba())!==JSON.stringify(pruebaActual.conf)||Date.now()-pruebaActual.inicio>300000){
@@ -355,7 +371,9 @@ ipcMain.handle("prueba-rendimiento",async(e,accion)=>{
       }
       const r=await llamar("estado");
       if(r?.estado==="lista"){
-        const m={...r,conf:pruebaActual.conf,renderer:pruebaActual.renderer,fecha:Date.now()};
+        const gpuFinal=await video.detectarGpu(app);
+        if(pruebaActual.conf.grafica==="d3d12"&&!gpuFinal?.d3d12Confirmado){pruebaActual=null;return {...listaPruebas(),estado:"d3d12_no_confirmado"};}
+        const m={...r,conf:pruebaActual.conf,renderer:pruebaActual.renderer,skia:pruebaActual.skia,fecha:Date.now()};
         if(!monitor.recomendarRendimiento([m])){pruebaActual=null;return {...listaPruebas(),estado:"insuficiente"};}
         pruebasRendimiento=pruebasRendimiento.filter(x=>JSON.stringify(x.conf)!==JSON.stringify(m.conf)||x.renderer!==m.renderer).concat(m).slice(-24);
         pruebaActual=null;fs.writeFileSync(ARCHIVO_PRUEBAS,JSON.stringify(pruebasRendimiento,null,2));return {...listaPruebas(),estado:"lista"};
@@ -1701,13 +1719,13 @@ if (!app.requestSingleInstanceLock()) {
       if (tarea && conAcceso) hacerTarea(process.argv);
     }
     traerProximos().then(revisarAvisos);
-    setInterval(traerProximos, 5 * 60 * 1000);
+    setInterval(()=>{if(ab.timersLegacy||!partido.enSala)void traerProximos();}, 5 * 60 * 1000);
     setInterval(revisarAvisos, 30 * 1000);
     if (arranqueVideo.volvio||gpuMigrada) guardarAjustes();
     if (arranqueVideo.interruptores.length) setTimeout(() => video.anduvo(MARCA_VIDEO), 20000);
     setTimeout(buscarActualizaciones, 10 * 1000);
     // Sondeo ligero: no descarga ni reinicia si se está jugando. Comprobación de Releases cada hora.
-    setInterval(()=>{actualizadorT3A?.tick();ofrecerActualizacion();if(ajustes.actualizacionesAutomaticas!==false&&libreParaActualizar()&&estadoActualizacion.estado==="desconocido")buscarActualizaciones();},2000).unref?.();
+    setInterval(()=>{if(!ab.timersLegacy&&!libreParaActualizar())return;actualizadorT3A?.tick();ofrecerActualizacion();if(ajustes.actualizacionesAutomaticas!==false&&libreParaActualizar()&&estadoActualizacion.estado==="desconocido")buscarActualizaciones();},2000).unref?.();
     setInterval(buscarActualizaciones,60*60*1000).unref?.();
   });
   let saliendo = false;

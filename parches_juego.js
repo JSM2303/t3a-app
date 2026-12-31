@@ -21,12 +21,13 @@ function unaVez(js, re, por) {
 
 // Jugar siempre del mismo lado: se espeja el dibujo (sin dar vuelta nombres ni camisetas) y se cambian izquierda y derecha
 // en lo que se manda. Van las cuatro partes juntas o ninguna: con una sola, las teclas irían al revés de lo que se ve.
-function espejar(js, N) {
+function espejar(js, N, ab={}) {
   const E = "(window.__RC&&window.__RC.espejo())";
   const equipo = js.match(/\?\w\.[\w$]+\[a\.[\w$]+\.([\w$]+)\]:a\./);
   const teclado = js.match(/([\w$]+)\(\)\{let a=0;this\.[\w$]+\.has\("Up"\)[^{}]*a!=this\.([\w$]+)\)\{this\.\2=a;let b=new [\w$]+;b\.input=a;this\.[\w$]+\(b\)\}\}/);
   if(equipo)N.numEquipo=equipo[1];
   if (!equipo || !teclado) return null;
+  if(ab.entradaOriginal)return js; // Sin espejo visual ni inversión de teclas; ambos siempre juntos.
   const pasos = [
     [/(this\.([\w$]+)\.)scale\(h,h\)(;this\.\2\.translate\(-this\.)/, `$1scale(${E}?-h:h,h)$3`],
     [/(this\.([\w$]+)\.translate\(a\.[\w$]+\.x,a\.[\w$]+\.y\),this\.\2\.)scale\(b,b\)/, `$1scale(${E}?-b:b,b)`],
@@ -65,7 +66,7 @@ const PARCHES = [
   }],
   ["enlace", "El código de la sala en la que estás (el mismo del botón Link), para Recientes y para Discord", (js) =>
     unaVez(js, /(static [\w$]+\(a,b\)\{)(return""\+[\w$.]+\.location\.origin\+"\/play\?c="\+a\+)/, "$1window.__rvSala={c:\"\"+a,p:!!b};$2")],
-  ["capa", "La capa de T3A en la cancha: último toque, halo, estela, minimapa y grosores", (js) => {
+  ["capa", "La capa de T3A en la cancha: último toque, halo, estela, minimapa y grosores", (js, ab={}) => {
     const N = encontrarNombres(js);
     if (!N) return null;
     const pasos = [
@@ -91,13 +92,13 @@ const PARCHES = [
     const reloj = /(this\.([\w$]+)\s*=\s*)window\.requestAnimationFrame\s*(\([\w$]+\(this,this\.[\w$]+\)\))/g;
     const cancelables=new Set([...js.matchAll(/window\.cancelAnimationFrame\(this\.([\w$]+)\)/g)].map(m=>m[1]));
     const campos=new Set([...js.matchAll(reloj)].filter(m=>cancelables.has(m[2])).map(m=>m[2]));
-    if(campos.size){
+    if(campos.size&&ab.reloj!=="original"){
       js=js.replace(reloj,(todo,asignacion,campo,args)=>campos.has(campo)?
         asignacion+"(window.__RC?window.__RC.cuadro"+args+":window.requestAnimationFrame"+args+")":todo);
       js=js.replace(/window\.cancelAnimationFrame\((this\.([\w$]+))\)/g,(todo,arg,campo)=>campos.has(campo)?
         "(window.__RC?window.__RC.cancelar("+arg+"):window.cancelAnimationFrame("+arg+"))":todo);
     }
-    N.relojEnganchado=campos.size;
+    N.relojEnganchado=ab.reloj==="original"?0:campos.size;
     // cada renglón de la lista de jugadores dice de qué jugador es (para el VOS); si no está así, el VOS va por nick
     js = js.replace(/this\.([\w$]+)\.ondragstart=function\((\w)\)\{\2\.dataTransfer\.setData\("player",[\w$]+\.[\w$]+\(\w\.([\w$]+)\)\)\}/,
       "this.$1.dataset.rvId=this.$3;$&");
@@ -115,7 +116,7 @@ const PARCHES = [
         js = js.replace(fragmento, () => fragmento.replace(`if(a.${N.segVisible})`, `if(a.${N.segVisible}&&!(window.__TP&&window.__TP.ocultarSegmento(a)))`));
       }
     }
-    js = espejar(js, N) || js;
+    js = espejar(js, N, ab) || js;
     js = escucharPatadas(js, N) || js;
     js = cambiarCamisetas(js, N) || js;
     const vr = js.match(/this\.([\w$]+)=new [\w$]+\([\w$]+\.get\("red-score"\)/), va = js.match(/this\.([\w$]+)=new [\w$]+\([\w$]+\.get\("blue-score"\)/), vt = js.match(/this\.[\w$]+\.[\w$]+\([\w$]+\.([\w$]+)\|0\),this\.[\w$]+\.set\(/);
@@ -125,15 +126,15 @@ const PARCHES = [
     if(vt)N.tiempo=vt[1];  // para el marcador de los clips
     const exp = js.match(/([\w$]+)\(\)\{return JSON\.stringify\(this\.([\w$]+)\(\)\)\}\2\(\)\{if\(!this\.[\w$]+\)throw/);
     if (exp) N.exportar = exp[1];  // para guardar el mapa de la sala
-    return `(${presentacionSala})(${JSON.stringify(N)},(${reconocerVictoria}));(${estadisticasSala})(${JSON.stringify(N)},(${crearEstadisticas}),(${gigliotti}));(${capaSala})(${JSON.stringify(N)},${JSON.stringify(CAPA_BASE)},(${crearPlanificador}),(${crearPlanificadorFluido}),(${crearGuardianLatencia}),(${resumirRuta}),(${tiempoCine}),(${encuadreCine}),(${muestraCine}),(${puntoCine}),(${resolucionReplay}),(${encuadrePanoramico}),(${crearProtectorRed}));(${estadioSala})(${JSON.stringify(N)},${JSON.stringify(ESTADIO_BASE)});\n${js}`;
+    return `(${presentacionSala})(${JSON.stringify(N)},(${reconocerVictoria}));(${estadisticasSala})(${JSON.stringify(N)},(${crearEstadisticas}),(${gigliotti}));(${capaSala})(${JSON.stringify(N)},${JSON.stringify(CAPA_BASE)},(${crearPlanificador}),(${crearPlanificadorFluido}),(${crearGuardianLatencia}),(${resumirRuta}),(${tiempoCine}),(${encuadreCine}),(${muestraCine}),(${puntoCine}),(${resolucionReplay}),(${encuadrePanoramico}),(${crearProtectorRed}),${JSON.stringify(ab)});(${estadioSala})(${JSON.stringify(N)},${JSON.stringify(ESTADIO_BASE)});\n${js}`;
   }],
 ];
 
-function aplicar(js, activos = () => true) {
+function aplicar(js, activos = () => true, ab={}) {
   const hechos = [];
   for (const [nombre, , fn] of PARCHES) {
     if (!activos(nombre)) continue;
-    try { const nuevo = fn(js); if (typeof nuevo === "string" && nuevo !== js) { js = nuevo; hechos.push(nombre); } } catch { /* ese cambio no */ }
+    try { const nuevo = fn(js, ab); if (typeof nuevo === "string" && nuevo !== js) { js = nuevo; hechos.push(nombre); } } catch { /* ese cambio no */ }
   }
   return { js, hechos };
 }
@@ -157,7 +158,7 @@ function respuestaAudio(datos,tipo,rango){
 }
 
 // Instala el intermediario en la sesión del juego. `activo()` dice si están prendidos; `activos(nombre)` cada uno.
-function instalar(sesion, { activo = () => true, activos = () => true, avisar = () => {}, suave = () => true } = {}) {
+function instalar(sesion, { activo = () => true, activos = () => true, avisar = () => {}, suave = () => true, ab={} } = {}) {
   const cache = new Map(), sonidos=new Map();
   // si la red falla, el pedido falla como siempre (sin errores sueltos en la consola de la app)
   const pasar = (req) => sesion.fetch(req, { bypassCustomProtocolHandlers: true }).catch(() => Response.error());
@@ -178,7 +179,7 @@ function instalar(sesion, { activo = () => true, activos = () => true, avisar = 
         texto = await r.text();
         cache.set(req.url, texto);
       }
-      const { js, hechos } = aplicar(texto, activos);
+      const { js, hechos } = aplicar(texto, activos, ab);
       avisar(hechos);
       return new Response(js, { status: 200, headers: { "content-type": "application/javascript; charset=utf-8", "cache-control": "no-store" } });
     } catch {

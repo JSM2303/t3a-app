@@ -25,3 +25,9 @@
 - Muestreo local del RTT WebRTC cada dos segundos en partida visible y de su diferencia con el ping nativo. No se generan paquetes propios, no se registran IP y no se altera la cifra nativa.
 - «Priorizar conexión y respuesta» (activado inicialmente) prueba una reducción acotada de dibujos extra ante tres muestras de ping >=100 ms y diferencia >=40 ms. Recupera el objetivo si no se observa mejora suficiente, si falta muestra o tras una protección temporal. Los resultados son observacionales: una mejora no prueba causalidad.
 - Comparación A/B también entre FPS objetivo distintos, con promedio de RTT cuando está disponible. La conexión de una sala activa no se renegocia.
+
+## Auditoría de latencia y D3D12
+- Backend experimental Graphite/Dawn D3D12 con verificación efectiva; independiente de ANGLE D3D11On12.
+- Reloj Monitor original, FPS extra anclados al refresco, Raw/WGC sólo por opt-in A/B, fallos de hooks aislados.
+- Reutilización de arcos estáticos cercanos y menos polling; clips ligeros conservados y exportación manual en competitivo. HBR2 original sin cambios.
+- Prueba local con P95 de entrega DOM, siguiente dibujo, intervalo y CPU parcial; ver guía de auditoría.

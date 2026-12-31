@@ -329,14 +329,15 @@ function encuadrePanoramico(w,h,X,Y,arena=true,extX=X,extY=Y,ciudad=false){
   return {k,x:w/2,y:h*.48,bx,by};
 }
 
-function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuardianLatencia, resumirRuta, tiempoCine, encuadreCine, muestraCine, puntoCine, resolucionReplay, encuadrePanoramico, crearProtectorRed) {
+function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuardianLatencia, resumirRuta, tiempoCine, encuadreCine, muestraCine, puntoCine, resolucionReplay, encuadrePanoramico, crearProtectorRed, AB) {
   "use strict";
   if (window.__RC) return;
-  let aj = { ...BASE }, fallas = 0, panorama=false, panoramaZoom=1, zoomManual=1, panoramaDibujo=false;
+  AB=AB||{};
+  let aj = { ...BASE }, fallas = 0, fallasInicio=0, epocaFallas=0, panorama=false, panoramaZoom=1, zoomManual=1, panoramaDibujo=false;
   // La presentación de baja latencia puede mostrar un frame a medio dibujar
   // (cancha sin discos). Pedir un contexto compuesto cuando se usa la arena.
   // No cambia VSync del sistema ni el reloj adaptativo.
-  if(typeof HTMLCanvasElement!=="undefined"){
+  if(!AB.canvasOriginal&&typeof HTMLCanvasElement!=="undefined"){
     const anterior=HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext=function(tipo,opciones,...resto){
       if(tipo==="2d"&&opciones?.desynchronized===true&&(aj.arenaT3A!==false||!!aj.fps))
@@ -349,11 +350,16 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   const pos = (disco) => disco[N.pos];
   const num = (v, min, max, def) => (Number.isFinite(+v) ? Math.min(max, Math.max(min, +v)) : def);
 
-  function cuidado(fn) {
+  // Un fallo de una decoración no apaga la captura de posiciones ni la identidad.
+  // Tras tres fallos se bloquea sólo ese hook; el reloj deja de añadir cuadros extra.
+  function cuidado(fn, critico=false) {
+    let locales=0, epoca=-1;
     return function (...args) {
-      if (fallas >= 3) return undefined;
-      try { return fn(...args); } catch (e) {
-        if (++fallas >= 3) console.warn("T3A: apagué la capa de la cancha", e);
+      if(epoca!==epocaFallas){epoca=epocaFallas;locales=0;}
+      if(locales>=3)return undefined;
+      try { return fn(...args); } catch(e) {
+        locales++;fallas++;if(critico)fallasInicio++;
+        if(locales===3)console.warn("T3A: hook desactivado; reloj original",e);
         return undefined;
       }
     };
@@ -483,6 +489,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     }
   }
   const inicio = cuidado((s, miId, dibujador) => {
+    if(prueba&&!prueba.fin&&dibujador!==aparte&&s[N.juego]&&vistaDisponible())prueba.cpuInicio=performance.now();
     if (dibujador !== aparte || !aparte) ultimaSala = s;
     if (dibujador && aj.modoCompetitivo!==true) marcarMio(dibujador, miId);
     if (dibujador === aparte) { window.__TP?.preparar(s); return; }  // sólo geometría, no el estado del partido
@@ -495,7 +502,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     if (yo !== miId) { yo = miId; window.__TE?.identidad(miId);document.documentElement.dataset.rvYo = miId; }  // para el VOS de la lista: hay quien juega con tu mismo nick
     if (aj.graba) guardarCuadro(s, dibujador);
     const juego = s[N.juego];
-    if(juego&&vistaDisponible())guardia.latido();else guardia.parar();
+    if(juego&&vistaDisponible()&&aj.fps&&!AB.guardiaOff&&AB.reloj!=="original"&&aj.protegerLatencia!==false)guardia.latido();else guardia.parar();
     if (window.__RE) window.__RE.mirar(s, miId);
     window.__TP?.observar(s);
     mirarLado(s);
@@ -512,7 +519,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
       rastro.push({ x: p.x, y: p.y, t });
       while (rastro.length > 90 || (rastro.length && rastro[0].t < t - 450)) rastro.shift();
     } else if (rastro.length) rastro = [];
-  });
+  },true);
 
   // ---------- jugar siempre del mismo lado ----------
   // El rojo ataca hacia la derecha y el azul hacia la izquierda. Si mi equipo arranca del otro lado del que elegí, la cancha
@@ -521,7 +528,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   const espejo = () => (dibujandoAparte ? vueltaAparte : dadoVuelta);
   function mirarLado(s) {
     let vuelta = false;
-    if (aj.lado !== "no" && N.numEquipo) {
+    if (!AB.entradaOriginal && aj.lado !== "no" && N.numEquipo) {
       const j = s[N.jugadores].find((x) => x[N.id] === yo), eq = j ? j[N.equipo][N.numEquipo] : 0;
       vuelta = (eq === 1 && aj.lado === "der") || (eq === 2 && aj.lado === "izq");
     }
@@ -716,7 +723,8 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
       c.strokeRect(0, zona.desde, zona.w, zona.hasta - zona.desde);
     }
     c.restore();
-    } finally { window.__TP?.perfilCierre?.();if(dibujoInicio!==null)finMedicion(); }
+    } finally { window.__TP?.perfilCierre?.();if(dibujoInicio!==null)finMedicion();
+      if(prueba&&!prueba.fin&&prueba.cpuInicio!==null){const ms=performance.now()-prueba.cpuInicio;if(ms>=0&&prueba.cpu.length<100000)prueba.cpu.push(ms);prueba.cpuInicio=null;} }
   });
 
   function lugar(donde, w, h, zona) {
@@ -874,7 +882,6 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   }
   // op: alto (720 o 1080), marcador (sí/no), antes (que termine hace tantos segundos)
   async function clip(seg, fps, op = {}) {
-    if(aj.modoCompetitivo===true)return null;
     if (armando) return { ocupado: true };
     const lista = elegir(seg, fps, op.antes || 0);
     if (lista.length < fps) return null;
@@ -896,16 +903,15 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
         },
         error: (e) => { error = e; } });
       codificador.configure({ codec, width: w, height: h, bitrate: grande ? (fps > 30 ? 14e6 : 9e6) : 5e6, framerate: fps, avc: { format: "avc" } });
-      for (let i = 0; i < lista.length && !error && aj.modoCompetitivo!==true; i++) {
+      for (let i = 0; i < lista.length && !error; i++) {
         let dibujo = dibujarCuadro(lista[i], w, h);
         if (mezcla) { const g = mezcla.getContext("2d"); g.drawImage(dibujo, 0, 0); pintarMarcador(g, w, lista[i].d); dibujo = mezcla; }
         const cuadro = new VideoFrame(dibujo, { timestamp: Math.round((i * 1e6) / fps) });
         codificador.encode(cuadro, { keyFrame: i % fps === 0 });
         cuadro.close();
         await esperar(aj.fps ? 12 : 8); // ceder tiempo al partido sin perder cuadros del clip
-        while (codificador.encodeQueueSize > 2 && !error && aj.modoCompetitivo!==true) await esperar(8);
+        while (codificador.encodeQueueSize > 2 && !error) await esperar(8);
       }
-      if(aj.modoCompetitivo===true)return null;
       if (error) throw error;
       await codificador.flush();
       return descripcion && pedazos.length ? { ancho: w, alto: h, codec, descripcion, pedazos } : null;
@@ -1049,9 +1055,9 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   // Si llegan tarde, reduce temporalmente cuadros extra y se recupera sin intervención.
   let pausaHasta=0, dibujados=0, mostrados=0, contando=false, desdeCuenta=0, ultimoMonitor=0, intervaloMonitor=16.7, saltos=0;
   let enPantalla=null, contextoReal=null;
-  const modoFluido=()=>aj.fps===5000||aj.fps===1100;
+  const modoFluido=()=>!!aj.fps&&(AB.reloj!=="legacy"||aj.fps===5000||aj.fps===1100);
   const manualRapido=()=>!!aj.fps&&!modoFluido()&&vistaDisponible()&&performance.now()>=pausaHasta;
-  const esFluido=()=>modoFluido()&&vistaDisponible();
+  const esFluido=()=>AB.reloj!=="original"&&fallas<3&&modoFluido()&&vistaDisponible();
   function contar(t) {
     if(!manualRapido()){contando=false;ultimoMonitor=0;return;}
     window.requestAnimationFrame(contar);
@@ -1086,7 +1092,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   function anotarEntradaDibujo(t){pendientesEntradaDibujo.push(t);if(pendientesEntradaDibujo.length>32)pendientesEntradaDibujo.shift();}
   function confirmarDibujoEntrada(t){
     if(!pendientesEntradaDibujo.length)return;
-    for(const inicio of pendientesEntradaDibujo){const demora=t-inicio;if(demora>=0&&demora<=1000){muestrasEntradaDibujo.push({t,demora});if(muestrasEntradaDibujo.length>64)muestrasEntradaDibujo.shift();}}
+    for(const inicio of pendientesEntradaDibujo){const demora=t-inicio;if(demora>=0&&demora<=1000){if(prueba&&!prueba.fin&&prueba.respuesta.length<4096)prueba.respuesta.push(demora);muestrasEntradaDibujo.push({t,demora});if(muestrasEntradaDibujo.length>64)muestrasEntradaDibujo.shift();}}
     pendientesEntradaDibujo.length=0;
   }
   function estadoEntradaDibujo(){
@@ -1095,16 +1101,17 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   }
   let prueba=null;
   function pruebaRendimiento(accion){
-    if(accion==="iniciar"){prueba={inicio:performance.now(),fps:[],entradas:[],fin:false};resetIntervalo();return {estado:"midiendo"};}
+    if(accion==="iniciar"){prueba={inicio:performance.now(),fps:[],entradas:[],respuesta:[],intervalos:[],cpu:[],cpuInicio:null,ultimo:null,fin:false};resetIntervalo();return {estado:"midiendo"};}
     if(accion==="cancelar"){prueba=null;return {estado:"cancelada"};}
     if(!prueba)return {estado:"sin_prueba"};
     if(!prueba.fin&&performance.now()-prueba.inicio>300000){prueba=null;return {estado:"caducada"};}
     const f=prueba.fps.slice().sort((a,b)=>a-b),k=prueba.entradas.slice().sort((a,b)=>a-b);
+    const p95=a=>a.length?Math.round(a.slice().sort((x,y)=>x-y)[Math.ceil(a.length*.95)-1]*10)/10:null;
     return {estado:prueba.fin?(k.length>=25?"lista":"insuficiente"):"midiendo",segundos:f.length,teclas:k.length,
-      fps:f.length?Math.round(f.reduce((a,b)=>a+b,0)/f.length):null,fpsP10:f.length?f[Math.max(0,Math.ceil(f.length*.1)-1)]:null,
+      respuestaP95:p95(prueba.respuesta),intervaloP95:p95(prueba.intervalos),cpuP95:p95(prueba.cpu),fps:f.length?Math.round(f.reduce((a,b)=>a+b,0)/f.length):null,fpsP10:f.length?f[Math.max(0,Math.ceil(f.length*.1)-1)]:null,
       p95:k.length?Math.round(k[Math.ceil(k.length*.95)-1]*10)/10:null,max:k.length?Math.round(k.at(-1)*10)/10:null};
   }
-  function resetIntervalo(){pendientesEntradaDibujo.length=0;fpsDesde=0;fpsCuadros=0;delete document.documentElement.dataset.t3aFpsReal;}
+  function resetIntervalo(){if(prueba){prueba.ultimo=null;prueba.cpuInicio=null;}pendientesEntradaDibujo.length=0;fpsDesde=0;fpsCuadros=0;delete document.documentElement.dataset.t3aFpsReal;}
   function resetHistorial(){resetIntervalo();muestrasEntradaDibujo.length=0;fpsReal=0;histFPS.length=histPing.length=0;reiniciarRed();histConexion=null;ultimaMuestra=null;plan.reiniciarEntrada();fluido.actualizar();}
   function guardarMuestra(a,v){if(!Number.isFinite(v))return;a.push(v);if(a.length>60)a.shift();}
   function resumirMuestras(a){return a.length?{actual:a.at(-1),min:Math.min(...a),max:Math.max(...a),promedio:Math.round(a.reduce((s,v)=>s+v,0)/a.length),n:a.length}:null;}
@@ -1124,6 +1131,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     if(!enJuego||!c.canvas?.isConnected||!vistaDisponible())return;
     const t=performance.now();
     confirmarDibujoEntrada(t);
+    if(prueba&&!prueba.fin){if(prueba.ultimo!==null&&t-prueba.ultimo<1000&&prueba.intervalos.length<100000)prueba.intervalos.push(t-prueba.ultimo);prueba.ultimo=t;}
     if(!fpsDesde||t-fpsDesde>3000){fpsDesde=t;fpsCuadros=0;}
     fpsCuadros++;
     if(t-fpsDesde>=1000){fpsReal=Math.round(fpsCuadros*1000/(t-fpsDesde));fpsDesde=t;fpsCuadros=0;
@@ -1150,18 +1158,20 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     }
     return infoCanvas.get(ctx);
   }
-  const fluido=crearPlanificadorFluido(window,esFluido,frena,()=>aj.modoCompetitivo===true||aj.fps===1100,()=>aj.fps===1100?1100:0,()=>aj.priorizarRed===false||aj.protegerLatencia===false?1:protectorRed.factor());
-  const rapido=()=>aj.arenaT3A!==false || !!aj.fps;
+  const fluido=crearPlanificadorFluido(window,esFluido,frena,()=>aj.modoCompetitivo===true||aj.fps===1100,()=>AB.reloj==="legacy"?(aj.fps===1100?1100:0):(aj.fps===5000?0:aj.fps),()=>aj.priorizarRed===false||aj.protegerLatencia===false?1:protectorRed.factor());
+  const rapido=()=>!AB.canvasOriginal&&(aj.arenaT3A!==false || !!aj.fps);
   const plan=crearPlanificador(window,()=>manualRapido()&&frena(),()=>aj.fps?Math.min(aj.fps,Math.max(1000/intervaloMonitor,aj.fps*(aj.priorizarRed===false||aj.protegerLatencia===false?1:protectorRed.factor()))):0,()=>{dibujados++;});
-  const estadoTeclado=()=>modoFluido()?fluido.estadoEntrada():plan.estadoEntrada();
+  const estadoTeclado=()=>AB.reloj!=="original"&&modoFluido()?fluido.estadoEntrada():plan.estadoEntrada();
   const estadoPlan=()=>modoFluido()?fluido.estado():{...plan.estado(),hz:Math.round(1000/intervaloMonitor),factor:plan.estadoEntrada().reducido?.5:1,saltos,limites:plan.estadoEntrada().protecciones};
   const guardia=crearGuardianLatencia(window,(ms,demora)=>{
-    if(aj.protegerLatencia===false||!aj.fps)return;
+    if(AB.guardiaOff||AB.reloj==="original"||aj.protegerLatencia===false||!aj.fps)return;
     if(modoFluido()){fluido.congestión(ms,demora);return;}
     const t=performance.now(),ya=t<pausaHasta;pausaHasta=Math.max(pausaHasta,t+ms);
     if(!ya)plan.actualizar();
   });
   function cuadro(fn){
+    // Monitor y fallback: ruta original, sin MessageChannel ni temporizador.
+    if(!aj.fps||AB.reloj==="original"||fallas>=3)return window.requestAnimationFrame(fn);
     if(modoFluido())return fluido.pedir(fn);
     if(manualRapido()&&frena()&&!contando)contar(performance.now());
     return plan.pedir(fn);
@@ -1178,11 +1188,12 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     if(prueba&&!prueba.fin&&performance.now()-prueba.inicio<=300000&&prueba.entradas.length<4096)prueba.entradas.push(demora);
     const proteger=aj.protegerLatencia!==false;
     if(proteger)window.__TP?.priorizarEntrada?.();
+    if(!aj.fps||AB.reloj==="original"||fallas>=3){plan.entrada(demora,false);return;}
     if(modoFluido())fluido.entrada(demora,proteger);
     else plan.entrada(demora,proteger);
   }
   document.addEventListener("t3a-prioridad-raw",()=>{
-    if(!sala||!vistaDisponible()||!document.hasFocus()||aj.protegerLatencia===false)return;
+    if(!AB.raw||AB.reloj==="original"||!aj.fps||fallas>=3||!sala||!vistaDisponible()||!document.hasFocus()||aj.protegerLatencia===false)return;
     window.__TP?.priorizarEntrada?.();
     if(modoFluido())fluido.pulsoNativo();else if(aj.fps)plan.pulsoNativo();
   });
@@ -1271,8 +1282,8 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     vistaNativa,vistaPartido,reiniciarKits,
     inicio, abajo, arriba, cuadro, cancelar, rapido, clip, repetir, red, diagnostico, pruebaRendimiento, espejo, entrada, pateo, camiseta, mapa,
     fondoReplay,
-    repite:()=>aj.graba&&fallas<3,
-    graba: () => aj.graba && fallas < 3 && typeof VideoEncoder !== "undefined",
+    repite:()=>aj.graba&&fallasInicio<3,
+    graba: () => aj.graba && fallasInicio < 3 && typeof VideoEncoder !== "undefined",
     sinHalo: () => aj.halo && fallas < 3 && !dibujandoAparte,
     lineas: () => aj.lineas, borde: () => aj.borde, flechas: () => panoramaDibujo&&!dibujandoAparte?0:aj.flechas,
     ajustar(n) {
@@ -1306,9 +1317,9 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
       kits = nuevosKits;
       if (aj.toque === "no") toque = null;
       if(pelotaAnterior!==[aj.pelota,aj.pelColor,aj.pelColor2,aj.pelFoto].join("|")){dibujoPelota=null;prepararEsfera();}
-      fallas = 0;
+      fallas = fallasInicio = 0;epocaFallas++;
     },
-    estado: () => ({ fallas, toque, rastro: rastro.length, yo, aj, kits, miEquipo, dadoVuelta, falseos: aviso, cuadros: cuadros.length, frenado:estadoTeclado().freno, enPausa: performance.now() < pausaHasta, planificador:plan.estado(),fluido:fluido.estado(),fpsReal,latenciaLocal:guardia.estado(),relojEnganchado:N.relojEnganchado, panorama, zoomManual, panoramaZoom }),
+    estado: () => ({ ab:AB, fallas, toque, rastro: rastro.length, yo, aj, kits, miEquipo, dadoVuelta, falseos: aviso, cuadros: cuadros.length, frenado:estadoTeclado().freno, enPausa: performance.now() < pausaHasta, planificador:plan.estado(),fluido:fluido.estado(),fpsReal,latenciaLocal:guardia.estado(),relojEnganchado:N.relojEnganchado, panorama, zoomManual, panoramaZoom }),
   };
   window.__RC.ajustar(window.__riverCapa);
 }

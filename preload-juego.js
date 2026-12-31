@@ -3,7 +3,7 @@
 // agranda tus atajos del chat y esconde los mensajes de quien silenciaste (sólo para vos).
 const { ipcRenderer, webFrame } = require("electron");
 ipcRenderer.on("t3a-prioridad-raw",()=>{
-  if(!document.hidden&&document.hasFocus()&&document.querySelector(".game-view")&&
+  if(ajustes.ab?.raw&& !document.hidden&&document.hasFocus()&&document.querySelector(".game-view")&&
      !document.activeElement?.matches("input,textarea,[contenteditable=true]"))
     document.dispatchEvent(new Event("t3a-prioridad-raw"));
 });
@@ -36,14 +36,16 @@ function ponerCapa() {
     const capa = { pisadas:false,sueloRasgado:true,...(ajustes.capa || {}), estadisticas:ajustes.estadisticas!==false,estadisticasAvanzadas:ajustes.estadisticasAvanzadas!==false, pelFoto:ajustes.pelFoto||"", cacheCompacta:ajustes.cacheCompacta===true,cacheEstadio:ajustes.cacheEstadio!==false,cacheCancha:ajustes.cacheCancha!==false,franjasCercanas:ajustes.franjasCercanas===true,materialCercanoOrigen:ajustes.materialCercanoOrigen!==false,camaraCercanaRapida:ajustes.camaraCercanaRapida!==false,cacheArcosCercanos:ajustes.cacheArcosCercanos===true,calidadArena:ajustes.calidadArena||"alta",calidadCancha:ajustes.calidadCancha||"alta",medirDibujo:ajustes.medirDibujo===true,zoomRueda:ajustes.zoomRueda===true,pasoZoom:ajustes.pasoZoom||20, protegerLatencia:ajustes.protegerLatencia!==false,priorizarRed:ajustes.priorizarRed!==false, fuegosBienvenida:ajustes.fuegosBienvenida!==false, pirotecnia:ajustes.pirotecnia!==false, festejoVisual: true, golVisual: ajustes.festejoGol !== false, victoriaVisual: ajustes.festejoVictoria !== false, fps: Number(ajustes.fps) || 0, conexion: ajustes.conexion || "auto", camisetas: ajustes.kits || null, clipSeg: clipSeg(), graba: ajustes.clips !== false || ajustes.repeticionGol !== false };
     capa.escalaPreferida=[1,.75,.5,.25].includes(Number(ajustes.escala))?Number(ajustes.escala):1;
     capa.modoCompetitivo=ajustes.modoCompetitivo===true;
+    // Combinar sólo arcos y gradas inmóviles cerca de la cámara; misma optimización para todos los backends.
+    capa.cacheArcosCercanos=ajustes.ab?.arcosOff!==true;
     capa.camaraPanoramica=ajustes.camaraPanoramica!==false;
     capa.arenaEstilo=capa.arenaEstilo||"monumental";
-    if(ajustes.modoCompetitivo===true){
+    if(ajustes.modoCompetitivo===true||ajustes.ab?.visualLigero){
       Object.assign(capa,{festejoVisual:false,golVisual:false,victoriaVisual:false,fuegosBienvenida:false,pirotecnia:false,
         movimientoTribuna:false,lucesTribuna:false,bengalasTribuna:false,humoTribuna:false,chispasTribuna:false,
         arenaT3A:false,estadio:"no",redT3A:false,sombraFichas:false,relieveFichas:false,pastoRealista:false,pisoFutsal:"no",
         pisadas:false,sueloRasgado:false,genteT3A:false,estela:false,halo:false,mini:false,toque:"no",falseo:false,pelota:"no",pelFoto:"",
-        camisetas:null,calidadCancha:"baja",protegerLatencia:true,medirDibujo:false,sonPalo:false,sonGol:false,sonSilbato:false,sonTiros:false,graba:false,fps:Number(ajustes.fps)===1100?1100:5000});
+        camisetas:null,calidadCancha:"baja",protegerLatencia:true,medirDibujo:false,sonPalo:false,sonGol:false,sonSilbato:false,sonTiros:false,graba:ajustes.clips!==false||ajustes.repeticionGol!==false,fps:Number(ajustes.fps)||0});
     }
     webFrame.executeJavaScript(`window.__riverCapa=${JSON.stringify(capa)};window.__RC&&window.__RC.ajustar(window.__riverCapa);0`).catch(() => {});
   } catch { /* el marco se está cerrando */ }
@@ -57,9 +59,9 @@ ipcRenderer.on("t3a-vista-partido",(e,si)=>ponerVistaPartido(si));
 try{ponerVistaPartido(ipcRenderer.sendSync("t3a-vista-partido-ya"));}catch{}
 ponerCapa();
 // si la capa guarda los últimos segundos (posiciones, no video), los clips y la repetición salen de ahí: no pesan mientras jugás
-let capaGraba = false, capaRepite=false;
+let capaGraba = false, capaRepite=false, capaConsultada=false;
 const pedirCapa = (codigo) => webFrame.executeJavaScript(codigo);
-function mirarCapa() { return pedirCapa("({graba:!!window.__RC?.graba(),repite:!!window.__RC?.repite?.()})").then((v) => { capaGraba=v?.graba===true;capaRepite=v?.repite===true;return capaGraba; }).catch(() => capaGraba); }
+function mirarCapa() { return pedirCapa("({graba:!!window.__RC?.graba(),repite:!!window.__RC?.repite?.()})").then((v) => { capaGraba=v?.graba===true;capaRepite=v?.repite===true;capaConsultada=true;return capaGraba; }).catch(() => capaGraba); }
 window.addEventListener("river-fps-frenado", () => cartelito("Las teclas estaban llegando tarde: volví los FPS al ritmo del monitor"));
 
 // ---------- gráficos: escala de resolución ----------
@@ -1095,7 +1097,7 @@ function mejorarStats() {
     const diagnostico=ajustes.medirDibujo===true,ms=document.documentElement.dataset.t3aDibujo;
     dibLabel.hidden=dibValor.hidden=!diagnostico;
     if(diagnostico){const texto=ms||"–";if(dibValor.textContent!==texto)dibValor.textContent=texto;}
-    const interno=([5000,1100].includes(Number(ajustes.fps))||ajustes.modoCompetitivo===true)?document.documentElement.dataset.t3aFpsReal:null;
+    const interno=document.documentElement.dataset.t3aFpsReal;
     const f=interno||fps?.textContent.match(/\d+/)?.[0];
     const [p,max]=ping?.textContent.match(/\d+/g)||[],pico=maxNativo?.textContent.match(/\d+/)?.[0]||max;
     const extra=pico?"ms · máx "+pico:"ms";
@@ -2128,7 +2130,7 @@ function cancelarRepeticion(){
   REPE.caja?.remove();REPE.caja=null;REPE.jugando=false;REPE.lleno=0;
 }
 function tomarCuadroRepe(){
-  if(REPE.jugando||capaRepite||ajustes.repeticionGol===false||ajustes.modoCompetitivo===true)return;
+  if(document.hidden||!enSala||REPE.jugando||capaRepite||ajustes.repeticionGol===false||ajustes.modoCompetitivo===true)return;
   const cancha=canchaDelJuego();
   if(!cancha||!cancha.width||!document.querySelector(".game-view")||!cancha.height){REPE.lleno=0;return;}
   const w=400,h=Math.round(400*cancha.height/cancha.width)||225;
@@ -2137,7 +2139,11 @@ function tomarCuadroRepe(){
   try{c.getContext("2d").drawImage(cancha,0,0,w,h);}catch{return;}
   REPE.prox=(REPE.prox+1)%100;REPE.lleno=Math.min(100,REPE.lleno+1);
 }
-setInterval(tomarCuadroRepe,50);
+// Sólo se copia el canvas si el respaldo de repetición realmente está activo.
+let relojRepe=null;
+function actualizarRelojRepe(){const haceFalta=!document.hidden&&enSala&&capaConsultada&&!capaRepite&&ajustes.repeticionGol!==false&&ajustes.modoCompetitivo!==true;
+  if(haceFalta&&relojRepe===null)relojRepe=setInterval(tomarCuadroRepe,50);
+  else if(!haceFalta&&relojRepe!==null){clearInterval(relojRepe);relojRepe=null;}}
 function cajaRepeticion(eq,m,cine,token){
   const caja=document.createElement("div");caja.className="rv-repe"+(cine?" t3a-cine":"");caja.style.setProperty("--repe-equipo",eq==="azul"?"#528ce4":"#e45958");caja.dataset.repe=String(token);
   caja.innerHTML='<canvas width="480" height="270"></canvas><b>'+ (cine?"T3A / REPLAY":"REPETICIÓN")+'</b><span class="rv-repe-vel"></span><button class="rv-repe-cerrar" type="button" aria-label="Cerrar repetición">×</button><footer><strong></strong><small></small></footer><i></i>';
@@ -2194,7 +2200,7 @@ function revisar() {
   try { if (document.querySelector(".game-view, .roomlist-view")) pedirFotos(); } catch { /* sin fotos */ }
   try { if(!document.querySelector(".game-view,.room-view")||ajustes.estadisticas===false)cerrarEstadisticas();if(!document.querySelector(".game-view,.room-view")||ajustes.estadisticas===false||ajustes.mvpPartido===false)cerrarMvp(); }catch{}
   try { if((REPE.jugando||REPE.espera)&&(!document.querySelector(".game-view")||ajustes.repeticionGol===false))cancelarRepeticion(); }catch{}
-  try { avisarCancha(); } catch { /* la barra queda como está */ }
+  try { avisarCancha(); actualizarRelojRepe(); } catch { /* la barra queda como está */ }
 }
 // le dice a la app si estás dentro de una sala o en los menús (en pantalla completa la barra sólo se va en la sala).
 // Sólo avisa el marco donde está Haxball de verdad: los otros no tienen sus pantallas.
@@ -2218,7 +2224,7 @@ function programar() {
 // jugador se usa la camiseta con la foto en el medio (queda un aro con los colores del equipo). Sólo cambia lo que se
 // ve en TU pantalla: la sala, la física y lo que ven los demás siguen igual.
 try {
-  webFrame.executeJavaScript(`(() => {
+  if(!ajustes.ab?.fotosOriginal)webFrame.executeJavaScript(`(() => {
     if (window.__riverFotos) return;
     const fotos = new Map();
     let version = 0, miNombre = "";
@@ -2309,6 +2315,7 @@ try {
 } catch { /* sin fotos: Haxball pinta como siempre */ }
 let fotosJugadores = {}, fotosPedidas = 0;
 function pedirFotos(ya) {
+  if(ajustes.ab?.fotosOriginal)return;
   if(ajustes.modoCompetitivo===true){webFrame.executeJavaScript('window.__riverFotos&&window.__riverFotos({},"")').catch(()=>{});return;}
   if (!ya && Date.now() - fotosPedidas < 10 * 60 * 1000) return;
   fotosPedidas = Date.now();
@@ -2368,7 +2375,7 @@ function arrancar() {
     if(pantalla)revisar();else if(actualizar)programar();
     if(score)revisarSoloMarcador();
   }).observe(document.body, {childList:true,subtree:true,characterData:true});
-  setInterval(programar, 2000);  // por las dudas: también cada 2 segundos
+  setInterval(()=>{if(!document.hidden&&(ajustes.ab?.timersLegacy||!enPartido))programar();}, 2000);
   revisar();
 }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", arrancar);
@@ -2739,7 +2746,8 @@ function vigilarChat() {
     if(nuevas.length){colorearChat(nuevas);esconderSilenciados(nuevas);}
   }).observe(log, { childList: true });
 }
-setInterval(vigilarChat, 1500);
+// revisar() y el observer de pantallas instalan el observer de chat al entrar.
+if(ajustes.ab?.timersLegacy)setInterval(vigilarChat,1500);
 
 
 // ---------- clips: los últimos 30 segundos de la cancha, con F9 ----------
@@ -2832,8 +2840,9 @@ function apagarClips() {
 }
 let revisandoClips=false;
 async function revisarClips() {
-  if(ajustes.modoCompetitivo===true){if(clipActivo||codificador)apagarClips();return;}
-  if(revisandoClips)return;revisandoClips=true;try{await mirarCapa();}finally{revisandoClips=false;}
+  if(!enSala||(ajustes.clips===false&&ajustes.repeticionGol===false)){if(clipActivo||codificador)apagarClips();actualizarRelojRepe();return;}
+  if(document.hidden){actualizarRelojRepe();return;}
+  if(revisandoClips)return;revisandoClips=true;try{await mirarCapa();}finally{revisandoClips=false;actualizarRelojRepe();}
   if (ajustes.modoCompetitivo===true||capaGraba) { if (clipActivo) apagarClips(); return; }
   const cancha = ajustes.clips !== false && enSala ? canchaDelJuego() : null;
   if (cancha && clipActivo && cancha !== canchaClip) apagarClips();  // Haxball cambió la cancha: se graba la nueva
@@ -2955,7 +2964,7 @@ function clipDelGol(nuestro) {
   setTimeout(probar, 6500);
 }
 ipcRenderer.on("clip", async () => {
-  if(ajustes.modoCompetitivo===true)return cartelito("Los clips están pausados en modo competitivo");
+  if(ajustes.modoCompetitivo===true&&!capaGraba)return cartelito("Clips ligeros no disponibles; sal del modo competitivo para usar el respaldo de video.");
   if (capaGraba && ajustes.clips !== false) {
     if (!document.querySelector(".game-view")) return;
     cartelito("🎬 Armando el clip… podés seguir jugando");

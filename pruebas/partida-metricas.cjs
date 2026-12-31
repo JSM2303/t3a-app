@@ -22,8 +22,8 @@ const diag=()=>vm.runInContext('diagnostico()',ctx);
   reset();for(let i=0;i<200;i++){draw(false);time+=16;}
   assert.equal((await diag()).fps.n,3);
   visible=true;vm.runInContext('pruebaRendimiento("iniciar")',ctx);
-  for(let i=0;i<31000;i++){draw();time++;if(i%500===0&&i<15000)vm.runInContext('prueba.entradas.push(2)',ctx);}
+  for(let i=0;i<31000;i++){draw();time++;if(i%500===0&&i<15000)vm.runInContext('prueba.entradas.push(2);anotarEntradaDibujo(performance.now()-2)',ctx);}
   const bench=vm.runInContext('pruebaRendimiento("estado")',ctx);
-  assert.equal(bench.estado,"lista");assert(bench.segundos>=30);assert.equal(bench.p95,2);
+  assert.equal(bench.estado,"lista");assert(bench.segundos>=30);assert.equal(bench.p95,2);assert.equal(bench.intervaloP95,1);assert.equal(bench.respuestaP95,2);
   console.log('OK: muestra congelada en menú, reentrada sin intervalo mixto, sin medir fuera de partido.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

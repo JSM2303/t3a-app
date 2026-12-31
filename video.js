@@ -2,7 +2,7 @@
 // queda una marca; si la app se cerró sola antes de los 20 segundos, la próxima vez arranca en Automática.
 "use strict";
 const fs = require("fs");
-const GRAFICAS = ["auto", "d3d11", "d3d11on12", "vulkan", "gl"];
+const GRAFICAS = ["auto", "d3d11", "d3d12", "d3d11on12", "vulkan", "gl"];
 // Migración una sola vez: activa GPU dedicada también en instalaciones anteriores.
 function prepararGpu(ajustes){
   if(ajustes.gpuPreferencia021===true)return false;
@@ -15,8 +15,9 @@ function alArrancar(ajustes, marca, sigueVivo = vive) {
   try { const pid = Number(fs.readFileSync(marca, "utf8")); fallo = !(pid > 0 && pid !== process.pid && sigueVivo(pid)); } catch { /* terminó bien */ }
   if (fallo) { try { fs.unlinkSync(marca); } catch { /* ya */ } return { interruptores: [], volvio: ajustes.grafica !== "auto" || !!ajustes.placaPotente }; }
   const i = [];
-  if (ajustes.grafica !== "auto" && GRAFICAS.includes(ajustes.grafica)) { i.push(["use-gl", "angle"], ["use-angle", ajustes.grafica]); }
-  if (ajustes.placaPotente === true) i.push(["force_high_performance_gpu"]);
+  if (ajustes.grafica === "d3d12") i.push(["enable-skia-graphite"], ["skia-graphite-dawn-backend","d3d12"]);
+  else if (ajustes.grafica !== "auto" && GRAFICAS.includes(ajustes.grafica)) { i.push(["use-gl", "angle"], ["use-angle", ajustes.grafica]); }
+  if (ajustes.placaPotente === true) i.push(["force-high-performance-gpu"]);
   return { interruptores: i, volvio: false };
 }
 const probar = (marca) => { try { fs.writeFileSync(marca, String(process.pid)); } catch { /* sin marca */ } };
@@ -61,7 +62,9 @@ function resumirGpu(info={},estado={}){
   const activa=lista.filter(d=>d.activo),nvidia=lista.some(d=>d.fabricante==="NVIDIA")||/NVIDIA/i.test(renderer);
   const software=aux.softwareRendering===true||/SwiftShader|Microsoft Basic Render Driver|llvmpipe/i.test(renderer);
   const nvidiaActiva=!software&&(/NVIDIA/i.test(renderer)||(!renderer&&activa.some(d=>d.fabricante==="NVIDIA")));
-  return {lista,activa,renderer,nvidia,nvidiaActiva,software,canvas:estado.canvas_2d||"",composicion:estado.gpu_compositing||""};
+  const skia=typeof aux.skiaBackendType==="string"?aux.skiaBackendType:"", canvas=estado.canvas_2d||"";
+  const d3d12Confirmado=!software&&skia==="GraphiteDawnD3D12"&&/^enabled/.test(canvas);
+  return {lista,activa,renderer,nvidia,nvidiaActiva,software,canvas,skia,d3d12Confirmado,composicion:estado.gpu_compositing||""};
 }
 async function detectarGpu(app){
   try{

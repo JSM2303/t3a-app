@@ -17,3 +17,6 @@ Base: T3A 0.3.1 con cronograma y recs con rival y horario.
 2. Repite con 1100 FPS, sin cambiar red ni gráficos. Compara RTT y ping, y mira «Última prueba de reducción».
 3. En caso de RTT alto, prueba Sólo IPv4, Red principal y luego IPv4 + red principal (sal y vuelve a entrar para cada modo). Conserva el que mida mejor y vuelva a conectar; si falla, vuelve a Automática. Algunas rutas pueden no estar disponibles.
 4. No se verificó el resultado en Windows ni la conectividad real con Fluxball; no publiques hasta probar.
+
+## Auditoría de latencia + DirectX 12
+Sigue también AUDITORIA-LATENCIA-032.md para las pruebas A/B, el nuevo modo experimental DirectX 12 Graphite y los criterios de comparación. Raw Input queda apagado por defecto; se prueba opcionalmente. FPS Monitor conserva el reloj original también en modo competitivo. No publicar hasta medir en Windows.
