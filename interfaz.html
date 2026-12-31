@@ -405,6 +405,7 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
 <link rel="stylesheet" href="inicio.css">
 <link rel="stylesheet" href="pantallas.css">
 <link rel="stylesheet" href="replays.css">
+<link rel="stylesheet" href="lobby.css">
 <style>.opcion:has(#kitDaltonico){display:none!important}</style>
 <style>#paginaClub{display:none!important}</style>
 </head>
@@ -412,8 +413,9 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
 <nav class="riel" aria-label="T3A app">
   <button class="escudo" title="Inicio" aria-label="Ir al Inicio"><img src="recursos/logo.png" alt=""><b>T3A app</b></button>
   <div class="version-riel" id="versionRiel" title="Ver novedades de T3A app" role="button" tabindex="0"></div>
-  <button class="nav" data-panel="jugar" title="Jugar" aria-label="Jugar">
-    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5l3.6 2.6-1.4 4.2H9.8L8.4 10.1z"/><path d="M12 3v4.5M20.5 9.5l-4.9.6M17.3 19.3l-3.1-5M6.7 19.3l3.1-5M3.5 9.5l4.9.6"/></svg><span class="txt">Jugar</span></button>
+  <button class="nav" id="navLobby" title="Inicio" aria-label="Inicio"><span class="txt">Jugar</span></button>
+  <button class="nav" data-panel="jugar" title="Salas" aria-label="Salas">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5l3.6 2.6-1.4 4.2H9.8L8.4 10.1z"/><path d="M12 3v4.5M20.5 9.5l-4.9.6M17.3 19.3l-3.1-5M6.7 19.3l3.1-5M3.5 9.5l4.9.6"/></svg><span class="txt">Salas</span></button>
   <button class="nav" data-panel="perfiles" title="Perfiles" aria-label="Perfiles">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20a7.5 7.5 0 0115 0"/></svg><span class="txt">Perfiles</span></button>
   <button class="nav" id="navReplays" title="Repeticiones" aria-label="Repeticiones"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 3 7M3 4v7h7"/><path d="m10 8 6 4-6 4z"/></svg><span class="txt">Replays</span></button>
@@ -430,31 +432,36 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg></button>
 </nav>
 <!-- INICIO: el menú principal (inicio.css / inicio.js) -->
-<section class="inicio" id="inicio" hidden tabindex="-1" role="listbox" aria-label="Menú principal">
-  <canvas class="capa-ini" id="tribunaIni" aria-hidden="true"></canvas>
-  <div class="estadio" aria-hidden="true"><canvas id="estadioIni"></canvas></div>
-  <canvas class="capa-ini" id="papelitosIni" aria-hidden="true" style="z-index:1"></canvas>
-  <div class="menu-ini">
-    <p class="saludo-ini" id="saludoIni">¿Qué jugamos hoy?</p>
-    <ul class="opciones-ini" id="opcionesIni"><div class="banda-ini" id="bandaIni"></div></ul>
-  </div>
-  <div class="centro-ini">
-    <div class="tarjeta-ini" id="tarjetaIni">
-      <h2 id="tituloIni">Jugar</h2>
-      <p id="descIni"></p>
-      <div class="extra-ini" id="extraIni"></div>
-      <div class="acciones-ini"><button class="cta-ini" id="ctaIni"><span id="ctaTxt">Entrar</span><kbd>Enter</kbd></button></div>
+<section class="inicio lobby030" id="inicio" hidden tabindex="-1" aria-label="Lobby T3A">
+  <aside class="lobby-left">
+    <div class="lobby-card lobby-profile"><div class="lobby-label">MI PERFIL</div>
+      <div class="lobby-user"><span class="lobby-avatar" id="lobbyAvatar">?</span><div><h2 id="lobbyName">Tu perfil</h2><small id="lobbyRank">Perfil local</small></div></div>
+      <div class="lobby-progress"><i id="lobbyProgress"></i></div><small id="lobbyPoints">—</small>
+      <div class="lobby-stats"><div><b id="lobbyGames">—</b><small>Partidos</small></div><div><b id="lobbyGoals">—</b><small>Goles</small></div><div><b id="lobbyMvp">—</b><small>MVP</small></div></div>
+      <button class="lobby-outline" data-lobby="perfiles">Ver perfil <span>›</span></button>
     </div>
-  </div>
-  <aside class="club-ini" aria-label="T3A">
-    <div class="bloque-ini"><h3>Últimos resultados <small id="recordIni"></small></h3><div class="resultados-ini" id="resultadosIni"></div></div>
-    <div class="bloque-ini"><h3>Novedades</h3><div class="noticias-ini" id="noticiasIni"></div></div>
+    <div class="lobby-card"><div class="lobby-label">SALAS RECIENTES</div><div id="lobbyRecent" class="lobby-recent"><p>No hay salas recientes.</p></div><button class="lobby-outline" data-lobby="jugar">Ver todas las salas <span>›</span></button></div>
+    <div class="lobby-card lobby-club"><img src="recursos/logo.png" alt=""><div><b>TRES AGUJAS</b><small>Comunidad T3A</small><button class="lobby-link" data-lobby="discord">Discord y cuenta ›</button></div></div>
   </aside>
-  <div class="pie-ini">
-    <button class="yo-ini" id="yoIni"><span class="disco-ini" id="discoIni">?</span><span><b id="nickIni">Tu perfil</b><small id="subYoIni"></small></span></button>
-    <button class="sonido-ini" id="sonidoIni" aria-pressed="true" title="Sonidos del menú" aria-label="Sonidos del menú"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10H4z"/><path d="M16.5 9a4 4 0 010 6M19 6.5a7.5 7.5 0 010 11"/></svg></button>
-    <span class="espacio-ini"></span>
-  </div>
+  <main class="lobby-stage">
+    <div class="lobby-banner"><img src="recursos/logo.png" alt="Escudo original T3A"><h1>T3A APP</h1><p>ESTADIO TRES AGUJAS</p></div>
+    <div class="lobby-center">
+      <div class="lobby-nameplate"><b id="lobbyCenterName">Tu perfil</b><small><i></i> EN EL LOBBY</small></div>
+      <div class="lobby-player"><button class="lobby-invite" id="lobbyInvite" title="Copiar invitación a una sala"><b>＋</b><small>INVITAR</small></button><span class="lobby-disc" id="lobbyDisc">?</span><button class="lobby-invite" data-lobby="perfiles" title="Abrir tu perfil"><b>♙</b><small>PERFIL</small></button></div>
+      <span class="lobby-mode">HAXBALL · T3A</span>
+    </div>
+    <div class="lobby-play"><div><h2>LISTO PARA JUGAR</h2><p>Entra a una sala de Haxball.</p></div><button class="lobby-primary" data-lobby="jugar">BUSCAR SALA <span>›</span></button><button class="lobby-outline" data-lobby="link">ENTRAR CON LINK</button><button class="lobby-link" id="lobbyResume">Volver a Haxball</button></div>
+  </main>
+  <aside class="lobby-right"><div class="lobby-label">ACCESOS RÁPIDOS</div>
+    <button class="lobby-action" data-lobby="sala"><span>▣</span><div><b>CREAR SALA</b><small>Hostea tu partido</small></div><i>›</i></button>
+    <button class="lobby-action" data-lobby="entrenar"><span>◎</span><div><b>ENTRENAR</b><small>Practica sin conexión</small></div><i>›</i></button>
+    <button class="lobby-action" data-lobby="replays"><span>▶</span><div><b>REPLAYS</b><small>Analiza tus partidos</small></div><i>›</i></button>
+    <button class="lobby-action" data-lobby="clips"><span>▧</span><div><b>CLIPS</b><small>Tus mejores jugadas</small></div><i>›</i></button>
+    <button class="lobby-action" data-lobby="ajustes"><span>⚙</span><div><b>AJUSTES</b><small>Personaliza tu experiencia</small></div><i>›</i></button>
+    <div class="lobby-card lobby-notes"><img src="recursos/logo.png" alt=""><h3>T3A APP 0.3.0</h3><p>Nuevo lobby. El mismo juego.</p><button class="lobby-outline" id="lobbyNews">Novedades <span>›</span></button></div>
+  </aside>
+  <footer class="lobby-footer"><span>T3A APP · Tres Agujas</span><span>Haxball · ESC para volver al juego</span></footer>
+  <dialog id="lobbyInviteDialog" class="lobby-dialog"><form method="dialog"><h2>Invitar a una sala</h2><p>Copia el enlace y envíalo a quien quieras invitar.</p><input id="lobbyInviteLink" aria-label="Enlace o código Haxball" placeholder="Link o código de la sala"><p id="lobbyInviteStatus" role="status"></p><div class="fila-btns"><button type="button" class="lobby-primary" id="lobbyCopy">Copiar enlace</button><button class="lobby-outline">Cerrar</button></div></form></dialog>
 </section>
 
 <section id="replays" hidden aria-label="Biblioteca de replays">
@@ -567,8 +574,8 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
   <div class="cuerpo">
 
     <!-- JUGAR -->
-    <section class="seccion" data-seccion="jugar" data-titulo="Jugar" data-sub="Entrá a una sala con el link o el código.">
-      <div class="proximo" id="proximo" hidden></div>
+    <section class="seccion" data-seccion="jugar" data-titulo="Salas" data-sub="Encuentra una sala de Haxball o entra con un enlace.">
+      <div class="salas-layout"><div class="salas-main"><div class="proximo" id="proximo" hidden></div>
       <form class="campo" id="formSala">
         <input id="link" placeholder="Link o código de la sala" spellcheck="false" aria-label="Link o código de la sala">
         <button class="btn rojo" type="submit">Entrar</button>
@@ -597,19 +604,19 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
       <p id="estadoEntradaSala" role="status" aria-live="polite" hidden></p>
       <div class="tabla-salas" id="tablaSalas"><p class="vacio">Cargando las salas de Haxball…</p></div>
       <h3>Salas recientes</h3>
-      <ul class="lista salas" id="salas"></ul>
+      <ul class="lista salas" id="salas"></ul></div><aside class="room-detail lobby-card"><div class="lobby-label">DETALLES DE SALA</div><div class="mini-pitch" aria-hidden="true"><i></i><b></b></div><h2 id="roomName">Selecciona una sala</h2><p id="roomInfo">Nombre, jugadores y ubicación de la sala.</p><button class="lobby-primary" id="roomJoin" disabled>ENTRAR A LA SALA</button><button class="lobby-outline" id="roomShare" disabled>Copiar enlace</button></aside></div>
     </section>
 
     <!-- SALA (script de host de T3A) -->
     <!-- PERFILES -->
     <section class="seccion" data-seccion="perfiles" data-titulo="Perfiles" data-sub="Tus nicks, con avatar, bandera y clave, para cambiar con un clic.">
-      <div class="cuenta-discord" id="cuentaDiscord"></div>
+      <div class="perfil-layout"><div class="perfil-edicion"><div class="perfil-hero lobby-card"><span class="lobby-avatar" id="perfilHeroAvatar">?</span><div><div class="lobby-label">PERFIL ACTIVO</div><h2 id="perfilHeroName">Tu perfil</h2><small>Estadísticas locales de T3A</small></div></div><div class="cuenta-discord" id="cuentaDiscord"></div>
       <ul class="perfiles" id="listaPerfiles"></ul>
       <div class="fila-btns" style="margin-top:10px">
         <button class="btn" id="crearPerfil"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Crear perfil</button>
         <button class="btn" id="importarPerfil">Traer el de Haxball</button>
       </div>
-      <div class="tarjeta t3a-comp" id="perfilCompetitivo" style="margin-top:16px">
+      </div><div class="tarjeta t3a-comp" id="perfilCompetitivo" style="margin-top:0">
         <div class="comp-head"><h3>Perfil competitivo</h3><select class="entrada" id="compPerfil" aria-label="Seleccionar perfil competitivo"></select></div>
         <label class="opcion"><span class="txt"><b>Modo competitivo</b><small>Máximo rendimiento: FPS adaptativos, resolución al 75 % o menos, sin estadio, efectos ni clips. Recupera tus ajustes al desactivarlo.</small></span><span class="switch"><input type="checkbox" id="compModo"><span></span></span></label>
         <div id="compDatos"><p class="nota">Selecciona un perfil para ver su rendimiento.</p></div>
@@ -652,10 +659,10 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
           <button class="btn peligro" id="pBorrar">Borrar</button>
         </div>
       </div>
-    </section>
+    </div></section>
 
     <section class="seccion" data-seccion="sala" data-titulo="Crear sala" data-sub="Una sala hosteada desde tu PC, con el script de T3A.">
-      <form id="formCrearSala">
+      <form id="formCrearSala"><div class="crear-main">
         <div class="modos" role="radiogroup" aria-label="Modo de la sala">
           <button type="button" class="preset" data-modo="ofis" aria-pressed="true"><span class="marca"></span><span><b>Ofis</b><small>Equipos bloqueados, camiseta de T3A y la rec de todo el partido.</small></span></button>
           <button type="button" class="preset" data-modo="amis" aria-pressed="false"><span class="marca"></span><span><b>Amis</b><small>Igual que Ofis, para los amistosos.</small></span></button>
@@ -677,7 +684,7 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
         </div>
         <button class="btn rojo" type="submit" id="crearSala" style="margin-top:14px;width:100%;justify-content:center;height:42px">Crear sala</button>
         <p class="nota" style="margin-top:10px">Se abre una ventanita de Haxball: pasá el captcha y listo. La sala vive mientras T3A app esté abierto, y Haxball deja hostear pocas salas por conexión.</p>
-      </form>
+      </div><aside class="crear-preview lobby-card"><div class="lobby-label">CONFIGURACIÓN DE SALA</div><div class="mini-pitch" aria-hidden="true"><i></i><b></b></div><h2 id="crearPreviewName">Sala T3A</h2><p id="crearPreviewInfo"></p><small>Vista ilustrativa. El mapa y los límites se ajustan en la sala de Haxball.</small></aside></form>
       <div id="salaAbierta" hidden>
         <div class="tarjeta">
           <div class="estado-bot"><span class="grande" id="salaPunto"></span><span><b id="salaTitulo">Esperando el captcha</b><small id="salaDetalle"></small></span></div>
@@ -1143,7 +1150,7 @@ function ponerGrande() {
 $("maximizar").onclick = () => { aj.panelGrande = !aj.panelGrande; ponerGrande(); guardar({ panelGrande: aj.panelGrande }); };
 // ---------- todas las salas de Haxball, con filtros (como la lista de HaxOfi) ----------
 const filtroSalas = { clave: true, llenas: true, vacias: false, orden: "dist", pais: "", texto: "" };
-let salasHx = null, entrandoSala=false, solicitudSalas=0;
+let salasHx = null, entrandoSala=false, solicitudSalas=0, salaElegida=null;
 function estadoEntradaSala(mensaje="",error=false){
   const e=$("estadoEntradaSala");e.textContent=mensaje;e.hidden=!mensaje;e.classList.toggle("error",error);
 }
@@ -1175,7 +1182,7 @@ async function cargarSalas(forzar) {
 }
 function pintarSalasHx() {
   const t = $("tablaSalas");
-  if (!salasHx) { t.innerHTML = '<p class="vacio" style="padding:14px">No pude traer la lista de salas. ¿Hay internet? Tocá actualizar.</p>'; return; }
+  if (!salasHx) { elegirSalaDetalle(null); t.innerHTML = '<p class="vacio" style="padding:14px">No pude traer la lista de salas. ¿Hay internet? Tocá actualizar.</p>'; return; }
   const txt = filtroSalas.texto.toLowerCase();
   let l = salasHx.salas.filter((r) => (filtroSalas.clave || !r.clave) && (filtroSalas.llenas || r.jugadores < r.max) && (filtroSalas.vacias || r.jugadores > 0)
     && (!filtroSalas.pais || r.bandera === filtroSalas.pais) && (!txt || r.nombre.toLowerCase().includes(txt)));
@@ -1185,13 +1192,24 @@ function pintarSalasHx() {
   const paises = Object.entries(cuenta).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([c]) => c);
   $("paisesSalas").innerHTML = [["", "Todos"], ...paises.map((c) => [c, `${banderaEmoji(c)} ${c.toUpperCase()}`])]
     .map(([c, n]) => `<button class="chip" data-pais="${c}" aria-pressed="${filtroSalas.pais === c}">${n}</button>`).join("");
-  t.innerHTML = l.length ? l.slice(0, 300).map((r) => `<button type="button" class="sala-fila${r.jugadores >= r.max ? " llena" : ""}" data-id="${esc(r.id)}" title="Entrar a ${esc(r.nombre)}">
+  t.innerHTML = l.length ? l.slice(0, 300).map((r) => `<button type="button" class="sala-fila${r.jugadores >= r.max ? " llena" : ""}" data-id="${esc(r.id)}" aria-pressed="${salaElegida===r.id}" title="Seleccionar ${esc(r.nombre)}">
     <span>${banderaEmoji(r.bandera)}</span><span class="nom">${esc(r.nombre)}</span>
     <span class="jug"><i><b style="width:${Math.round(100 * r.jugadores / Math.max(1, r.max))}%"></b></i>${r.jugadores}/${r.max}</span>
     <span class="km">${r.dist != null ? r.dist + " km" : ""}</span><span class="candado">${r.clave ? "🔒" : ""}</span></button>`).join("")
     : '<p class="vacio" style="padding:14px">No hay salas con esos filtros.</p>';
+  elegirSalaDetalle(l.slice(0,300).find(r=>r.id===salaElegida)||l[0]||null);
 }
-$("tablaSalas").addEventListener("click", (e) => { const b = e.target.closest(".sala-fila"); if (b) entrarDesdePanel(b.dataset.id,b,b.querySelector(".nom")?.textContent); });
+function elegirSalaDetalle(r){
+  salaElegida=r?.id||null;
+  $("roomName").textContent=r?.nombre||"Selecciona una sala";
+  $("roomInfo").textContent=r?banderaEmoji(r.bandera)+" "+(r.bandera||"").toUpperCase()+" · "+r.jugadores+"/"+r.max+" jugadores · "+(r.clave?"Con contraseña":"Pública")+(r.dist!=null?" · "+r.dist+" km":""):"No hay una sala seleccionada.";
+  $("roomJoin").disabled=$("roomShare").disabled=!r;
+  $("tablaSalas").querySelectorAll(".sala-fila").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.id===salaElegida)));
+}
+$("tablaSalas").addEventListener("click",e=>{const b=e.target.closest(".sala-fila");if(b)elegirSalaDetalle(salasHx?.salas.find(r=>r.id===b.dataset.id));});
+$("tablaSalas").addEventListener("dblclick",e=>{const b=e.target.closest(".sala-fila");if(b)entrarDesdePanel(b.dataset.id,b,b.querySelector(".nom")?.textContent);});
+$("roomJoin").onclick=()=>{if(salaElegida)entrarDesdePanel(salaElegida,$("roomJoin"),$("roomName").textContent);};
+$("roomShare").onclick=async()=>{if(salaElegida){await river.copiar("https://www.haxball.com/play?c="+encodeURIComponent(salaElegida));avisar("Enlace copiado");}};
 $("paisesSalas").addEventListener("click", (e) => { const b = e.target.closest("[data-pais]"); if (b) { filtroSalas.pais = b.dataset.pais; pintarSalasHx(); } });
 document.querySelectorAll("[data-fs]").forEach((b) => b.onclick = () => { filtroSalas[b.dataset.fs] = !filtroSalas[b.dataset.fs]; b.setAttribute("aria-pressed", filtroSalas[b.dataset.fs]); pintarSalasHx(); });
 document.querySelectorAll("[data-orden]").forEach((b) => b.onclick = () => { filtroSalas.orden = b.dataset.orden;
@@ -1209,6 +1227,7 @@ function abrir(nombre, lado) {
   document.body.classList.toggle("panel-der", ladoPanel === "der");
   ponerGrande();
   abierta = nombre;
+  $("navLobby").classList.remove("activo");
   document.querySelectorAll(".nav[data-panel]").forEach((b) => b.classList.toggle("activo", b.dataset.panel === nombre));
   const sec = document.querySelector(`[data-seccion="${nombre}"]`);
   document.querySelectorAll(".seccion").forEach((s) => s.classList.toggle("activa", s === sec));
@@ -1222,6 +1241,7 @@ function abrir(nombre, lado) {
   if (nombre === "jugar") { pintarProximo(); setTimeout(() => $("link").focus(), 30); }
   if (nombre === "ajustes") { claveVisible = false; pintarClave(); }
   if (nombre === "perfiles") { avisoPerfil(""); pintarPerfiles(); }
+  if(nombre==="sala") actualizarVistaSala();
 }
 // los temas de Ajustes (General, Cancha, Rendimiento…)
 let catAjustes = "general";
@@ -1249,10 +1269,11 @@ function cerrar() {
   $("panel").hidden = true;
   $("fondoPanel").hidden = true;
   river.panel(!!(window.inicioAbierto && window.inicioAbierto()));
+  window.sincronizarLobby?.();
 }
 document.querySelectorAll(".nav[data-panel]").forEach((b) => (b.onclick = () => abrir(b.dataset.panel, ladoDe(b))));
 $("cerrar").onclick = cerrar;
-$("navEntrenar").onclick = () => { if (!$("replays").hidden) cerrarReplays(); if (abierta) cerrar(); river.entrenar(); };  // partido contra la IA, en su propia ventana
+$("navEntrenar").onclick = () => { if (!$("replays").hidden) cerrarReplays(); if (abierta) cerrar(); window.cerrarInicio?.(); river.entrenar(); };  // partido contra la IA, en su propia ventana
 $("fondoPanel").addEventListener("mousedown", cerrar);  // tocar afuera del panel lo cierra (y vuelve a la cancha)
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && abierta === "ajustes" && $("buscarAj").value) { e.preventDefault(); return limpiarBusqueda(); }  // primero borra la búsqueda
@@ -1497,7 +1518,7 @@ function pintarAjustes() {
   if (typeof pintarPerfiles === "function" && paises.length) pintarPerfiles();
   $("optFotos").checked = aj.fotosCancha !== false;
   if (typeof pintarCapa === "function") pintarCapa();
-  if (typeof pintarYo === "function") { pintarYo(); pintarCuentaDiscord(); }
+  if (typeof pintarYo === "function") { pintarYo(); pintarCuentaDiscord(); window.actualizarLobby?.(); }
   document.body.dataset.tema = aj.tema || "noche";
   if (typeof clipVal !== "undefined") pintarClipsAj();
   if (typeof pintarVideo === "function") pintarVideo();
@@ -1816,8 +1837,9 @@ function cuandoClip(ms) {
   return `${f.getDate()}/${f.getMonth() + 1} ${hora}`;
 }
 const duracion = (s) => (Number.isFinite(s) && s > 0 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : "");
+let clipPedido=0;
 async function pintarVisor() {
-  clipsCache = await river.clips();
+  const pedido=++clipPedido; const listaClips=await river.clips(); if(pedido!==clipPedido||$("visor").hidden)return; clipsCache=listaClips;
   const recientes = clipsCache.filter((c) => Date.now() - c.fecha < 864e5);
   $("cuentaRecientes").textContent = recientes.length || "";
   $("cuentaTodos").textContent = clipsCache.length || "";
@@ -1843,12 +1865,15 @@ function abrirVisor() {
   if (abierta) cerrar();
   $("visor").hidden = false;
   river.visor(true);
+  window.sincronizarLobby?.();
   pintarVisor();
 }
 function cerrarVisor() {
   $("visorCuerpo").querySelectorAll("video").forEach((v) => v.pause());
   $("visor").hidden = true;
+  ++clipPedido; $("visorCuerpo").replaceChildren();
   river.visor(false);
+  window.sincronizarLobby?.();
 }
 $("navClips").onclick = abrirVisor;
 $("visorCerrar").onclick = cerrarVisor;
@@ -1958,6 +1983,7 @@ $("compPerfil").onchange=e=>{compSeleccion=e.target.value;pintarCompetitivo();};
 river.alCompetitivo(()=>{if(abierta==="perfiles")pintarCompetitivo();});
 function pintarPerfiles() {
   const lista = perfilesDe();
+  const activo=lista.find(p=>p.id===aj.perfilActivo); $("perfilHeroAvatar").innerHTML=avatarHtml(activo); $("perfilHeroName").textContent=activo?.nombre||"Tu perfil";
   $("listaPerfiles").innerHTML = lista.length ? lista.map((p) => `<li data-perfil="${esc(p.id)}" class="${perfilEditado?.id === p.id ? "elegido" : ""}">
       <span class="ava">${avatarHtml(p)}</span>
       <span class="datos"><b>${esc(p.nombre)}</b><small>${esc([nombrePais(p.bandera || "auto"), p.extrapolacion !== null && p.extrapolacion !== undefined ? `${p.extrapolacion} ms` : "", p.nota].filter(Boolean).join(" · "))}</small></span>
@@ -2514,6 +2540,15 @@ river.ajustes().then(aplicarFuentes).catch(() => aplicarFuentes({}));
 <script src="estadio.js"></script>
 <script src="replay-visual.js"></script>
 <script src="replays-ui.js"></script>
+<script>
+function actualizarVistaSala(){
+  $("crearPreviewName").textContent=$("salaNombre").value||"Sala T3A";
+  const modo=document.querySelector(".preset[aria-pressed=true] b")?.textContent||"Ofis";
+  $("crearPreviewInfo").textContent=modo+" · "+$("salaMax").value+" lugares · "+($("salaPublica").checked?"Pública":"Privada");
+}
+$("formCrearSala").addEventListener("input",actualizarVistaSala);
+$("formCrearSala").addEventListener("click",actualizarVistaSala);
+</script>
 <script src="inicio.js"></script>
 <script>// Monitor explícito: no se consulta hardware ni red si el usuario no lo abre.
 function pararMonitorT3A(){

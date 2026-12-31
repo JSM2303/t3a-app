@@ -736,11 +736,10 @@ if (!puente) $("subMenu").textContent = "Abrí esta pantalla desde T3A app.";
 </script>
 <section id="centro" aria-label="Centro de entrenamiento">
   <div id="centroInicio">
-    <header class="ce-cab"><div class="ce-marca"><span>T3A / TRAINING</span><h1>Centro de entrenamiento</h1><p>Entrena habilidades específicas o juega contra la IA, sin conexión.</p></div><button id="ceSalir" class="ce-btn secundaria">Volver a Haxball</button></header>
+    <header class="ce-cab"><div class="ce-marca"><img src="recursos/logo.png" class="ce-logo" alt="T3A"><span>T3A / TRAINING</span><h1>Centro de entrenamiento</h1><p>Entrena habilidades específicas o juega contra la IA, sin conexión.</p></div><button id="ceSalir" class="ce-btn secundaria">Volver a Haxball</button></header>
     <main class="ce-contenido">
       <nav class="ce-tabs" aria-label="Entrenamiento"><button data-ce-tab="ejercicios" aria-selected="true">Ejercicios</button><button data-ce-tab="progreso" aria-selected="false">Mi progreso</button></nav>
-      <div id="ceEjercicios"><div class="ce-opciones"><label>Dificultad <select id="ceNivel"><option value="1">Inicial</option><option value="2" selected>Intermedio</option><option value="3">Experto</option></select></label><label>Intentos por sesión <select id="ceIntentos"><option>5</option><option selected>10</option><option>20</option></select></label><label>Cancha <select id="ceMapa"><option value="classic">Classic · pasto</option></select></label><span id="cePerfil"></span></div>
-      <div class="ce-cards" id="ceCards"></div></div>
+      <div id="ceEjercicios"><div class="ce-cards" id="ceCards"></div><div class="ce-opciones"><h2>Configuración</h2><label>Dificultad <select id="ceNivel"><option value="1">Inicial</option><option value="2" selected>Intermedio</option><option value="3">Experto</option></select></label><label>Intentos por sesión <select id="ceIntentos"><option>5</option><option selected>10</option><option>20</option></select></label><label>Cancha <select id="ceMapa"><option value="classic">Classic · pasto</option></select></label><span id="cePerfil"></span><button id="ceStartSelected" class="ce-btn">INICIAR ENTRENAMIENTO</button></div></div>
       <div id="ceProgreso" hidden><div class="ce-resumen" id="ceTotales"></div><h2>Historial de sesiones</h2><div id="ceHistorial"></div></div>
     </main>
   </div>

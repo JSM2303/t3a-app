@@ -27,3 +27,27 @@
 @media(max-width:560px){.ce-cards,.ce-resumen{grid-template-columns:1fr}.ce-cab{flex-direction:column}.ce-fila{grid-template-columns:1fr 1fr}.ce-metrica small{letter-spacing:0}.ce-hud>div:first-child span{font-size:16px}}
 
 .ce-detalle{padding:5px 13px 13px;background:#1b2228;border-bottom:1px solid #333941;color:#b9bec5;margin-bottom:8px}.ce-detalle summary{cursor:pointer;font-size:12px;color:#debe95;padding:5px 0}.ce-intento-linea{display:grid;grid-template-columns:100px 1fr 60px;gap:8px;padding:5px 0;font-size:12px;border-top:1px solid #343b42}.ce-ok{color:#83d8a6}.ce-mal{color:#e79597}
+
+/* 0.3.0: exclusivamente la pantalla de selección, no el HUD ni el lienzo activo. */
+#centroInicio{background:radial-gradient(ellipse at 50% 0,#3c1b1d,transparent 65%),#180b0c;color:#f5e3c5}
+#centroInicio .ce-cab,#centroInicio .ce-contenido{max-width:1600px}
+#centroInicio .ce-marca{position:relative;padding-left:78px}
+#centroInicio .ce-logo{position:absolute;left:0;top:0;width:66px;height:66px;object-fit:contain}
+#centroInicio .ce-marca h1{font-size:clamp(26px,3vw,46px);text-transform:uppercase}
+#centroInicio .ce-tabs{border-color:#66413b}
+#centroInicio .ce-tabs button[aria-selected=true]{border-color:#e4bc74;color:#f4dab0}
+#ceEjercicios:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,24%);gap:20px;align-items:start}
+#ceCards{display:grid;grid-template-columns:minmax(160px,30%) minmax(0,1fr);gap:20px;align-items:start}
+#centroInicio .ce-card,#centroInicio .ce-mode-list,#centroInicio .ce-opciones{background:#2b1516;border:1px solid #634139;border-radius:10px;padding:16px}
+#centroInicio .ce-ilustra{height:auto;aspect-ratio:2.1;object-fit:contain;border:1px solid #72553e;border-radius:6px}
+#centroInicio .ce-mode-list{display:grid;gap:8px}
+#centroInicio .ce-mode-list h2,#centroInicio .ce-opciones h2{font:800 23px var(--f-cancha);margin:0 0 10px}
+#centroInicio .ce-mode-list button{white-space:normal;text-align:left;background:#3a1a1b;border:1px solid #70433b;color:#f1dfbe}
+#centroInicio .ce-mode-list button[aria-pressed=true]{background:#7e2529;border-color:#d4aa68;color:#ffe6bb}
+#centroInicio .ce-opciones{display:grid;gap:15px;margin:0;align-items:stretch}
+#centroInicio .ce-opciones label{display:grid;gap:7px}
+#centroInicio .ce-opciones select{background:#1a1010;border-color:#71473d;color:#f5e1bb}
+#centroInicio .ce-opciones>span{margin:0}
+#ceStartSelected{background:linear-gradient(145deg,#eac782,#c6984c);color:#251010;border:1px solid #e8c582;white-space:normal}
+@media(max-width:850px){#ceEjercicios:not([hidden]){grid-template-columns:1fr}#ceCards{grid-template-columns:minmax(140px,30%) 1fr}}
+@media(max-width:550px){#ceCards{grid-template-columns:1fr}}

@@ -91,16 +91,24 @@ function ilustrar(c,modo){
     d=crearPintor(foto,e,true);encuadrar(d,e,foto,true);d.render();vistas.set(key,foto);g.drawImage(foto,0,0);
   }catch(err){console.warn("Vista previa T3A",err);}finally{d?.finalize();e?.cerrar();}
 }
+let modoMenu="definicion";
 function tarjetas(){
   const cards=el("ceCards");cards.replaceChildren();
-  for(const [modo,info] of [...Object.entries(C.MODOS),["ia",{nombre:"Partido contra IA",descripcion:"Conserva los partidos, formaciones, puestos y ping simulado."}]]){
-    const card=crear("article","ce-card"),c=crear("canvas","ce-ilustra");c.setAttribute("aria-hidden","true");ilustrar(c,modo);
-    const body=crear("div","ce-card-body");body.append(crear("h2","",info.nombre),crear("p","",info.descripcion));
-    const best=mejor(modo);
-    body.append(crear("small","",modo==="ia"?"Configura tu equipo":modo==="libre"?"Sin límite de tiempo":best==null?"Sin marca para esta dificultad":"Mejor sesión: "+best+" %"));
-    body.append(botonCE(modo==="ia"?"Configurar partido →":"Empezar →",()=>modo==="ia"?abrirIA():arrancar(modo),modo==="ia"));
-    card.append(c,body);cards.append(card);
+  const modos=[...Object.entries(C.MODOS),["ia",{nombre:"Partido contra IA",descripcion:"Configura un partido, formación, puestos y ping simulado."}]];
+  if(!modos.some(([k])=>k===modoMenu))modoMenu=modos[0][0];
+  const lista=crear("div","ce-mode-list");
+  lista.append(crear("h2","","Ejercicios"));
+  for(const [modo,info] of modos){
+    const b=botonCE(info.nombre,()=>{modoMenu=modo;tarjetas();},false);b.setAttribute("aria-pressed",String(modo===modoMenu));lista.append(b);
   }
+  const info=modos.find(([k])=>k===modoMenu)[1],card=crear("article","ce-card"),c=crear("canvas","ce-ilustra");
+  c.setAttribute("aria-label","Vista previa del ejercicio");ilustrar(c,modoMenu);
+  const body=crear("div","ce-card-body");body.append(crear("h2","",info.nombre),crear("p","",info.descripcion));
+  const best=mejor(modoMenu);
+  body.append(crear("small","",modoMenu==="ia"?"Configura tu equipo":modoMenu==="libre"?"Sin límite de tiempo":best==null?"Sin marca para esta dificultad":"Mejor sesión: "+best+" %"));
+  card.append(c,body);cards.append(lista,card);
+  const iniciar=el("ceStartSelected");iniciar.textContent=modoMenu==="ia"?"CONFIGURAR PARTIDO":"INICIAR ENTRENAMIENTO";
+  iniciar.onclick=()=>modoMenu==="ia"?abrirIA():arrancar(modoMenu);
 }
 function metricas(dest,filas){const box=crear("div","ce-resumen");for(const [k,v] of filas){const a=crear("div");a.append(crear("small","",k),crear("b","",String(v)));box.append(a);}dest.replaceChildren(box);}
 function pintarHistorial(){

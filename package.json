@@ -1,7 +1,7 @@
 {
   "name": "t3a-app",
   "productName": "T3A app",
-  "version": "0.2.9",
+  "version": "0.3.0",
   "description": "T3A app",
   "main": "main.js",
   "author": "T3A",
@@ -42,6 +42,7 @@
       "ajustes_perfil.js",
       "buscar_ajustes.js",
       "inicio.css",
+      "lobby.css",
       "pantallas.css",
       "inicio.js",
       "parches_juego.js",

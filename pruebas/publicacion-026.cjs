@@ -1,7 +1,7 @@
 "use strict";
 const assert=require("node:assert/strict"),fs=require("node:fs"),{presentar,presentarPublico}=require("../monitor");
 const pkg=require("../package.json"),lock=require("../package-lock.json");
-assert.equal(pkg.version,"0.2.9");assert.equal(lock.version,pkg.version);assert.equal(lock.packages[""].version,pkg.version);
+assert.equal(pkg.version,"0.3.0");assert.equal(lock.version,pkg.version);assert.equal(lock.packages[""].version,pkg.version);
 for(const n of ["T3A-Visor-D3D11.exe","T3A-Presentador-D3D11.exe"])assert(pkg.build.extraResources.some(x=>x.from.endsWith(n)&&x.to==="t3a-native/"+n));
 // Git puede entregar CRLF en Windows y LF en otros sistemas. Normalizar sólo el texto de verificación.
 const leerTexto=f=>fs.readFileSync(f,"utf8").replace(/\r\n/g,"\n");
@@ -27,4 +27,4 @@ console.log("OK: perfil fijo de publicación, herramientas ocultas fuera del bus
 
 assert(require("../novedades").obtenerNovedades("0.2.7").cambios.some(x=>x[0]==="Césped"));
 const preview=leerTexto(".github/workflows/native-preview.yml");
-assert(preview.includes("Compilar T3A 0.2.9 (sin publicar)")&&preview.includes("T3A-0.2.9-Instalador"));
+assert(preview.includes("Compilar T3A 0.3.0 (sin publicar)")&&preview.includes("T3A-0.3.0-Instalador"));
