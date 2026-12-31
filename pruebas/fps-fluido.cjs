@@ -100,3 +100,16 @@ assert.equal(vistas.estado().hz,null);assert.equal(vistas.estado().extras,prev.e
 active=true;vistas.recalibrar();refresh=1000/144;run(2000);assert.equal(vistas.estado().hz,144);assert(vistas.estado().extras>prev.extras);
 done=true;run(2100);assert.equal(tasks.size,0);
 console.log("OK: menú a 60 Hz excluido, nueva calibración de partida a 144 Hz.");
+
+// 0.2.9: no arrastrar bloqueos del menú; una entrada nueva vuelve a proteger.
+clock=0;tasks.clear();done=false;active=true;cost=.25;
+const regreso=crearPlanificadorFluido(env,()=>active,()=>true,()=>true,()=>1100);
+function dr(){clock+=cost;if(!done)regreso.pedir(dr);}
+regreso.pedir(dr);run(300);regreso.entrada(14,true);regreso.congestión(1500,50);
+assert(regreso.estado().frio);assert(regreso.estadoEntrada().freno);
+active=false;regreso.recalibrar();assert(!regreso.estado().frio);assert(!regreso.estadoEntrada().freno);
+const e0=regreso.estado().extras;run(340);assert.equal(regreso.estado().extras,e0);
+active=true;regreso.recalibrar();run(480);assert(regreso.estado().extras>e0);assert.equal(regreso.estadoEntrada().protecciones,1);
+regreso.entrada(14,true);const e1=regreso.estado().extras;run(540);assert.equal(regreso.estado().extras,e1);
+done=true;run(600);assert.equal(tasks.size,0);
+console.log("OK: retorno limpio de vista y protección de una entrada nueva.");

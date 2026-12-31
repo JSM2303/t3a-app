@@ -9,7 +9,9 @@ ejecutar(411);assert.equal(g.estado().demora,11);assert.equal(protecciones.lengt
 ejecutar(623);assert.equal(protecciones.length,1);assert(g.estado().proteccion);
 ejecutar(823);assert.equal(protecciones.length,1);
 ejecutar(1060);assert.equal(g.estado().demora,37);assert.equal(protecciones.length,2);
-g.parar();assert.equal(tareas.size,0);assert(!g.estado().activo);
+g.parar();assert.equal(tareas.size,0);assert(!g.estado().activo);assert(!g.estado().proteccion);
+g.latido();assert.equal(g.estado().pico,0);ejecutar(1280);assert.equal(protecciones.length,3);
+g.parar();assert(!g.estado().proteccion);
 t=5000;g.latido();const x=[...tareas][0];tareas.delete(x[0]);t=6601;x[1].fn();assert(!g.estado().activo);assert.equal(tareas.size,0);
 const datos=new Map([
  ['t',{type:'transport',selectedCandidatePairId:'p2'}],

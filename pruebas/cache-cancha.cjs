@@ -41,6 +41,11 @@ now++;assert.equal(drawGrass(),p1);assert.equal(lateral(),3);
 const antes=tp.cacheEstado();
 for(let i=0;i<100;i++){now++;assert.equal(drawGrass(),p1);assert.equal(lateral(),3);}
 const despues=tp.cacheEstado();assert.equal(despues.materialHits-antes.materialHits,100);assert.equal(despues.lateralesHits-antes.lateralesHits,200);assert.equal(despues.materialBuild,1);assert.equal(despues.lateralesBuild,2);
+// 0.2.9: ningún ajuste ajeno al material/decorado debe invalidar texturas.
+const cal=tp.cacheEstado(),vivas=bitmaps.filter(b=>!b.closed);
+for(let i=0;i<20;i++){tp.ajustar({...opts,chatLetra:i});now++;assert.equal(drawGrass(),p1);assert.equal(lateral(),3);}
+assert(vivas.every(b=>!b.closed));assert.equal(tp.cacheEstado().materialBuild,cal.materialBuild);assert.equal(tp.cacheEstado().lateralesBuild,cal.lateralesBuild);
+console.log("OK: 20 actualizaciones no gráficas sin reconstrucciones de cancha ni laterales.");
 const prev=bitmaps.slice();c.setTransform(2.2,0,0,2.2,961,540);now++;assert.equal(drawGrass().repetition,'repeat');assert(lateral()>10);assert(prev.every(b=>b.closed));
 now+=41;assert.equal(drawGrass().repetition,'no-repeat');assert.equal(lateral(),3);
 tp.gol('rojo');now+=200;assert(lateral()>10);assert.equal(tp.cacheEstado().lateralesActivos,0);
@@ -168,3 +173,10 @@ const patronReal=c.createPattern;c.createPattern=function(tile,...args){if(tile.
 fallosAntes=tp.cacheEstado().mosaicosFallos;pFallback=drawGrass();assert.equal(pFallback.repetition,"repeat");assert(!pFallback.tile.mosaico);
 assert.equal(tp.cacheEstado().mosaicosFallos,fallosAntes+1);c.createPattern=patronReal;
 console.log("OK: mosaico inmutable cercano, una construcción, 100 usos, sin copia de pantalla; dos fallbacks sin perder patrón.");
+
+// Cambiar exclusivamente el césped no invalida las superficies de arcos.
+tp.ajustar(opts);now+=41;drawGrass();lateral();now+=41;drawGrass();assert.equal(lateral(),3);
+const lateralPrev=tp.cacheEstado().lateralesBuild;
+tp.ajustar({...opts,pastoEstilo:"sintetico"});now++;drawGrass();assert.equal(lateral(),3);now+=41;drawGrass();assert.equal(lateral(),3);
+assert.equal(tp.cacheEstado().lateralesBuild,lateralPrev);
+console.log("OK: invalidación selectiva de material, laterales intactos.");

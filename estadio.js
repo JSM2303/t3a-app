@@ -639,19 +639,21 @@ function estadioSala(N, BASE) {
     });
     return {l:reposo,cuadros,claveVisual:m.claveVisual,banderasTotal:banderas.length,A,B,u,X,Y,E,F,ext,ciudad,fuegos,estilo,calidad,compacta,arquitectura:monumental?"monumental":anular?"anillo":cubierto?"pabellon":"cuatro-tribunas",niveles:niveles.length,luces:luces.slice(0,26),brillos,bengalas,humos,chispas,aro,destellos,finFondo,grupos:grupos.length,totalHinchas,lanzadores};
   }
-  let arenaPendiente=null, workerArena=null, workerNo=false, esperaArena=null;
+  let arenaPendiente=null, workerArena=null, workerNo=false, esperaArena=null, arenaGeneracion=0;
+  function cancelarArena(){arenaGeneracion++;workerArena?.terminate();clearTimeout(esperaArena);esperaArena=null;workerArena=null;arenaPendiente=null;}
   const vallasCache=new Map();
   function liberarArena(a){try{a?.l?.close?.();for(const b of [...(a?.brillos||[]),...(a?.bengalas||[]),...(a?.humos||[]),...(a?.chispas||[]),...(a?.fuegos||[]),...(a?.cuadros||[])])b.close?.();a?.ext?.close?.();a?.aro?.close?.();}catch{}}
   function instalarArena(a){liberarArena(arena);arena=a;fxArena=null;vallasCache.clear();soltarFondo();}
   function prepararArena(m){
     if(arena?.X===m.X&&arena?.Y===m.Y&&arena.estilo===m.estilo&&arena.calidad===m.calidad&&arena.compacta===m.compacta&&arena.ciudad===m.ciudad&&arena.claveVisual===m.claveVisual){
-      if(arenaPendiente){workerArena?.terminate();clearTimeout(esperaArena);workerArena=null;arenaPendiente=null;}
+      if(arenaPendiente)cancelarArena();
       return;
     }
     const clave=m.X+":"+m.Y+":"+m.estilo+":"+m.calidad+":"+m.compacta+":"+m.ciudad+":"+m.claveVisual;
+    if(arenaPendiente&&arenaPendiente!==clave)cancelarArena();
     if(arenaPendiente===clave||workerNo||typeof Worker==="undefined"||typeof OffscreenCanvas==="undefined")return;
     try{
-      workerArena?.terminate();clearTimeout(esperaArena);arenaPendiente=clave;
+      cancelarArena();arenaPendiente=clave;
       const fuente="const armar="+armarArena.toString()+";self.onmessage=e=>{const a=armar(e.data,()=>new OffscreenCanvas(1,1));a.l=a.l.transferToImageBitmap();a.brillos=a.brillos.map(b=>b.transferToImageBitmap());a.bengalas=a.bengalas.map(b=>b.transferToImageBitmap());a.humos=a.humos.map(b=>b.transferToImageBitmap());a.chispas=a.chispas.map(b=>b.transferToImageBitmap());a.fuegos=a.fuegos.map(b=>b.transferToImageBitmap());a.ext=a.ext.transferToImageBitmap();a.aro=a.aro.transferToImageBitmap();a.cuadros=a.cuadros.map(b=>b.transferToImageBitmap());self.postMessage(a,[a.l,...a.brillos,...a.bengalas,...a.humos,...a.chispas,...a.fuegos,a.ext,a.aro,...a.cuadros]);};";
       const url=URL.createObjectURL(new Blob([fuente],{type:"text/javascript"}));
       try{workerArena=new Worker(url);}finally{URL.revokeObjectURL(url);}
@@ -827,12 +829,12 @@ function estadioSala(N, BASE) {
         // Al cambiar de estilo, conservar la grada antigua hasta que las nuevas texturas estén listas.
         const modelo={X:m.X,Y:m.Y,estilo:m.estilo,calidad:m.calidad,compacta:m.compacta,ciudad:m.ciudad,personal:m.personal,claveVisual:m.claveVisual};
         if(typeof requestIdleCallback==="function"){
-          const clave=modelo.X+":"+modelo.Y+":"+modelo.estilo+":"+modelo.calidad+":"+modelo.compacta+":"+modelo.ciudad+":"+modelo.claveVisual;arenaPendiente=clave;
+          const clave=modelo.X+":"+modelo.Y+":"+modelo.estilo+":"+modelo.calidad+":"+modelo.compacta+":"+modelo.ciudad+":"+modelo.claveVisual;arenaPendiente=clave;const token=++arenaGeneracion;
           requestIdleCallback(()=>{
-            if(arenaPendiente!==clave)return;
+            if(arenaPendiente!==clave||token!==arenaGeneracion)return;
             try{instalarArena(armarArena(modelo,undefined,6));}
             catch(e){workerNo=true;fallas=3;console.warn("T3A: arena no disponible",e);}
-            finally{arenaPendiente=null;}
+            finally{if(token===arenaGeneracion)arenaPendiente=null;}
           },{timeout:2000});
         }else instalarArena(armarArena(modelo));
       }
@@ -1036,15 +1038,20 @@ function estadioSala(N, BASE) {
     probar: cuidado((cual) => { if (Object.hasOwn(SONIDOS, cual)) sonar(cual); }),
     ajustar(n) {
       const v = { ...BASE, ...(n || {}) };
-      soltarFondo();fondoNo=false;franjasNo=false;
+      const anterior=aj;
       aj = { arenaT3A: v.arenaT3A !== false, ciudadT3A:v.ciudadT3A!==false, arenaEstilo:["arena","concreto","clasico","monumental"].includes(v.arenaEstilo)?v.arenaEstilo:"concreto", cacheCompacta:v.cacheCompacta===true, cacheEstadio:v.cacheEstadio!==false, franjasCercanas:v.franjasCercanas===true, calidadArena:["alta","media","baja"].includes(v.calidadArena)?v.calidadArena:"alta", bengalasTribuna: v.bengalasTribuna !== false, lucesTribuna:v.lucesTribuna!==false,humoTribuna:v.humoTribuna!==false,chispasTribuna:v.chispasTribuna!==false,festejosTribuna:v.festejosTribuna!==false,recibimientoTribuna:v.recibimientoTribuna!==false,intensidadTribuna:["suave","equilibrada","intensa"].includes(v.intensidadTribuna)?v.intensidadTribuna:"equilibrada",colorBengalas:["calida","roja","blanca"].includes(v.colorBengalas)?v.colorBengalas:"calida", movimientoTribuna:v.movimientoTribuna!==false,fuegosBienvenida:v.fuegosBienvenida!==false,pirotecnia:v.pirotecnia!==false, estadio: ["no", "carteles", "todo"].includes(v.estadio) ? v.estadio : "no", estTexto: String(v.estTexto || "").slice(0, 40), sonPalo: v.sonPalo === true, sonGol: v.sonGol === true,
              sonSilbato: v.sonSilbato === true, sonTiros: v.sonTiros === true, sonVol: Number.isFinite(+v.sonVol) ? Math.min(1, Math.max(0, +v.sonVol)) : 0.5 };
       const color=(k)=>/^#[0-9a-f]{6}$/i.test(v[k])?v[k]:BASE[k];
       personal={estacionamientosTribuna:v.estacionamientosTribuna!==false,arbolesTribuna:v.arbolesTribuna!==false,arenaPersonalizada:v.arenaPersonalizada===true,arenaHormigon:color("arenaHormigon"),arenaAcento:color("arenaAcento"),hinchaLocal:color("hinchaLocal"),hinchaVisitante:color("hinchaVisitante"),hinchaNeutro:color("hinchaNeutro"),distribucionTribuna:["dividida","local","mixta"].includes(v.distribucionTribuna)?v.distribucionTribuna:"dividida",ocupacionTribuna:Number.isFinite(+v.ocupacionTribuna)?Math.max(0,Math.min(1,+v.ocupacionTribuna)):1,banderasTribuna:v.banderasTribuna!==false,banderaEstilo:["horizontal","vertical","diagonal"].includes(v.banderaEstilo)?v.banderaEstilo:"horizontal",banderaTexto:String(v.banderaTexto??"T3A").slice(0,14),papelTribuna:v.papelTribuna!==false};
       const nueva=JSON.stringify(personal);
-      if(claveVisual!==nueva){workerArena?.terminate();clearTimeout(esperaArena);workerArena=null;arenaPendiente=null;claveVisual=nueva;}
+      if(claveVisual!==nueva||["arenaEstilo","calidadArena","cacheCompacta","ciudadT3A","arenaT3A"].some(k=>!Object.is(anterior[k],aj[k])))cancelarArena();
+      claveVisual=nueva;
       Object.assign(aj,personal,{publicidadTribuna:v.publicidadTribuna!==false,publicidadColor:color("publicidadColor"),estadioNombre:String(v.estadioNombre||"T3A").slice(0,18),velocidadTribuna:Number.isFinite(+v.velocidadTribuna)?Math.max(.5,Math.min(1.5,+v.velocidadTribuna)):1});
-      if(!aj.arenaT3A){workerArena?.terminate();clearTimeout(esperaArena);workerArena=null;arenaPendiente=null;ultimoAmbiente={luces:0,bengalas:0,humo:0,chispas:0,total:0};}
+      // Los cambios de sonido y ajustes externos no invalidan el fondo ni los efectos.
+      const visual=Object.keys(aj).some(k=>!k.startsWith("son")&&!Object.is(aj[k],anterior[k]));
+      if(visual||fondoNo||franjasNo||fallas>=3){soltarFondo();fondoNo=false;franjasNo=false;cacheEfectos=null;}
+      if(!visual){Object.assign(anterior,aj);aj=anterior;}
+      if(!aj.arenaT3A){cancelarArena();ultimoAmbiente={luces:0,bengalas:0,humo:0,chispas:0,total:0};}
       fallas = 0;
     },
     cacheEstado:()=>({...fondoStats}),

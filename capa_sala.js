@@ -152,7 +152,13 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
     if(ahora()>ancla+periodo*.92)return;
     agendar();pedirExtra();
   };
-  function recalibrar(){cancelarExtra();ultimo=null;muestras=[];lentos=[];periodo=16.67;estable=0;mediciones=0;}
+  function recalibrar(){
+    cancelarExtra();ultimo=null;muestras=[];lentos=[];periodo=16.67;estable=0;mediciones=0;
+    // Una nueva vista no hereda el presupuesto ni las pausas del menú anterior.
+    coste=pico=.6;factor=1;recuperacion=0;fallos=0;
+    frioHasta=entradaHasta=entradaFrenoHasta=rawHasta=0;
+    ultimaEntrada=ultimaDOM=ultimaTarde=ultimoSalto=-Infinity;
+  }
   function principal(t){
     raf=null;cancelarExtra();ancla=ahora();intermedios=0;
     if(!activo()){if(ultimo!==null)recalibrar();const lista=[...pendientes.keys()];dibujar(lista,t);agendar();return;}
@@ -188,7 +194,7 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
   return {
     pedir(fn){const k=--id;pendientes.set(k,fn);agendar();return k;},
     cancelar(k){pendientes.delete(k);if(!pendientes.size){if(raf!==null){env.cancelAnimationFrame(raf);raf=null;}cancelarExtra();}},
-    actualizar(){cancelarExtra();ultimo=null;muestras=[];lentos=[];periodo=16.67;coste=pico=.6;estable=0;frioHasta=0;fallos=0;entradas.length=0;ultimaTarde=-Infinity;proteccionesEntrada=0;entradaHasta=entradaFrenoHasta=0;factor=1;recuperacion=0;ultimoSalto=-Infinity;saltos=limites=pulsos=reservas=0;ultimaDOM=-Infinity;rawHasta=0;agendar();},
+    actualizar(){recalibrar();entradas.length=0;proteccionesEntrada=0;saltos=limites=pulsos=reservas=0;agendar();},
     enfriar,entrada,estadoEntrada,pulsoNativo,recalibrar,
     congestión(ms,demora){if(extremo()&&demora<20){reducir();}else enfriar(extremo()?Math.min(700,ms):ms);},
     acelerando:()=>activo()&&ahora()>=frioHasta,
@@ -200,7 +206,7 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
 function crearGuardianLatencia(env, alCongestion){
   const ahora=()=>env.performance.now(), periodo=200;
   let timer=null,esperado=0,ultimo=-Infinity,demora=0,pico=0,lentos=0,proteccionHasta=0;
-  function parar(){if(timer!==null){env.clearTimeout(timer);timer=null;}lentos=0;ultimo=-Infinity;}
+  function parar(){if(timer!==null){env.clearTimeout(timer);timer=null;}lentos=0;ultimo=-Infinity;proteccionHasta=0;}
   function agendar(t){esperado=t+periodo;timer=env.setTimeout(medir,periodo);}
   function medir(){
     timer=null;const t=ahora();
@@ -214,7 +220,7 @@ function crearGuardianLatencia(env, alCongestion){
     }
     agendar(t);
   }
-  return {latido(){const t=ahora();ultimo=t;if(timer===null)agendar(t);},parar,
+  return {latido(){const t=ahora();if(ultimo===-Infinity){demora=pico=0;proteccionHasta=0;}ultimo=t;if(timer===null)agendar(t);},parar,
     estado:()=>({demora:Math.round(demora),pico:Math.round(pico),proteccion:ahora()<proteccionHasta,activo:timer!==null})};
 }
 

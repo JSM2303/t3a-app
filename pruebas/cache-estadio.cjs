@@ -37,6 +37,12 @@ const old4=bitmaps.at(-1);scale=6;tx=800;ty=540;now++;draw();assert(old4.closed)
 scale=1;now+=25;draw();now+=25;fail=true;assert(draw()>1);assert.equal(re.cacheEstado().fallos,1);assert(!re.cacheEstado().activo);
 now+=40;assert(draw()>1);fail=false;re.ajustar({cacheEstadio:true});now++;draw();now+=25;assert.equal(draw(),1);
 state.game.red=1;now++;re.mirar(state,1);assert.equal(draw(),1);assert.equal(re.cacheEstado().activo,true);
+// 0.2.9: aplicar mismos ajustes/sonido preserva bitmap y geometría.
+const vigente=c.images[0][0],antesSon=re.cacheEstado();
+re.ajustar({cacheEstadio:true,sonVol:.33,chatLetra:20});
+assert.equal(re.estado().aj.sonVol,.33);assert(!vigente.closed);assert(re.cacheEstado().activo);
+draw();assert.equal(re.cacheEstado().vistasCalculadas,antesSon.vistasCalculadas);
+console.log("OK: actualización de sonido sin liberar el fondo.");
 // Close camera: screen-aligned strips, exact 1:1 source/destination,
  // no overlap; at least 30% of the otherwise transparent decoration omitted.
 re.ajustar({franjasCercanas:true});scale=2.1;c.canvas.width=1920;tx=960;ty=540;now+=25;draw();now+=25;
@@ -80,3 +86,14 @@ for(let i=0;i<12;i++){now+=34;draw();}
 const final=re.cacheEstado();
 assert(final.aciertos>=nueva.aciertos);assert(final.composicionesEvitadas>nueva.composicionesEvitadas);
 console.log("OK: vista cercana conserva las franjas y evita reconstrucciones por efectos invisibles.");
+
+// 0.2.9: un idle cancelado no debe instalar una arena de otra generación (A-B-A).
+const idle=[];global.requestIdleCallback=fn=>idle.push(fn);
+scale=1;ty=540;const previoEstilo=re.estado().estilo;
+re.ajustar({arenaEstilo:"monumental"});draw();assert.equal(idle.length,1);
+re.ajustar({arenaEstilo:"clasico"});draw();assert.equal(idle.length,2);
+re.ajustar({arenaEstilo:"monumental"});draw();assert.equal(idle.length,3);
+idle[0]();idle[1]();assert.equal(re.estado().estilo,previoEstilo);
+idle[2]();assert.equal(re.estado().estilo,"monumental");
+delete global.requestIdleCallback;
+console.log("OK: A-B-A no instala una arena antigua ni cancela el trabajo vigente.");
