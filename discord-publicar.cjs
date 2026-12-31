@@ -8,8 +8,20 @@ function validarWebhook(valor){
  u.searchParams.set("wait","true");return u.href;
 }
 const etiqueta=t=>t==="ofi"?"Partido oficial":t==="amistoso"?"Amistoso":"Entrenamiento";
+// Datos escritos por el usuario; no deducir rivales de nombres de salas.
+function datosPartido(tipo,meta){
+ const rival=typeof meta?.rival==="string"?meta.rival.trim():"";
+ const hora=typeof meta?.hora==="string"?meta.hora.trim():"";
+ if(rival.length>80||/[\u0000-\u001f\u007f\u2028\u2029]/.test(rival))throw Error("Escribe un rival válido (máximo 80 caracteres).");
+ if((tipo==="ofi"||tipo==="amistoso")&&!rival)throw Error("Escribe el nombre del rival.");
+ if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(hora))throw Error("Indica el horario del partido (HH:MM).");
+ return {rival,hora};
+}
+function textoDiscord(s){return s.replace(/[\\*_~`|<>\[\]#]/g,"\\$&").replace(/@/g,"@\u200b");}
 function grabacion(tipo,meta){
  const campos=[];if(meta&&Number.isInteger(meta.rojo)&&Number.isInteger(meta.azul)&&meta.rojo>=0&&meta.azul>=0)campos.push({name:"Marcador final",value:"Rojo "+meta.rojo+" – "+meta.azul+" Azul"});
+ if(meta?.rival)campos.push({name:"Partido",value:"T3A vs "+textoDiscord(meta.rival),inline:true});
+ if(meta?.hora)campos.push({name:"Horario",value:meta.hora+" hs",inline:true});
  return {embeds:[{title:"🎬 Rec · "+etiqueta(tipo),color:0x8d1826,fields:campos,footer:{text:"Tres Agujas · T3A app"}}]};
 }
 async function publicar(url,payload,ruta,fetcher=fetch){
@@ -26,4 +38,4 @@ async function publicar(url,payload,ruta,fetcher=fetch){
  if(r.body?.cancel)await r.body.cancel().catch(()=>{});
  return true;
 }
-module.exports={TIPOS,validarWebhook,grabacion,publicar};
+module.exports={TIPOS,validarWebhook,datosPartido,grabacion,publicar};

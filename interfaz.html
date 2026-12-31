@@ -692,7 +692,11 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
             <span class="switch"><input type="checkbox" id="salaPublica"><span></span></span></label>
         </div>
         <div class="tarjeta" id="salaDiscordOpciones" style="margin-top:12px">
-          <label class="opcion"><span class="txt"><b>Enviar rec al finalizar</b><small>Sube la grabación al terminar con victoria; conserva una copia local. Los cortes se comparten manualmente.</small></span><span class="switch"><input type="checkbox" id="salaEnviarRecs"><span></span></span></label>
+          <div class="fila-campos" id="salaRecDatos" hidden>
+            <label>Rival<input class="entrada" id="salaRecRival" maxlength="80" placeholder="Ej. EXILED" autocomplete="off"></label>
+            <label>Horario del partido<input class="entrada" id="salaRecHora" type="time"></label>
+          </div>
+          <label class="opcion"><span class="txt"><b>Enviar rec al finalizar</b><small>Sube la grabación al terminar con victoria; conserva una copia local. Los cortes se comparten manualmente. Se usa el mismo rival y horario mientras la sala esté abierta.</small></span><span class="switch"><input type="checkbox" id="salaEnviarRecs"><span></span></span></label>
         </div>
         <button class="btn rojo" type="submit" id="crearSala" style="margin-top:14px;width:100%;justify-content:center;height:42px">Crear sala</button>
         <p class="nota" style="margin-top:10px">Se abre una ventanita de Haxball: pasá el captcha y listo. La sala vive mientras T3A app esté abierto, y Haxball deja hostear pocas salas por conexión.</p>
@@ -717,9 +721,13 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
         <h3>Grabaciones de esta sala</h3>
         <p class="nota" id="extSalaEstado">Comprobando la sala actual…</p>
         <label>Tipo de grabación<select class="entrada" id="extRecTipo"><option value="ofi">Oficial</option><option value="amistoso">Amistoso</option><option value="entrenamiento">Entrenamiento</option></select></label>
+        <div class="fila-campos">
+          <label>Rival<input class="entrada" id="extRecRival" maxlength="80" placeholder="Ej. EXILED (opcional en entrenamiento)" autocomplete="off"></label>
+          <label>Horario del partido<input class="entrada" id="extRecHora" type="time"></label>
+        </div>
         <label><input type="checkbox" id="extPermisoRec"> Tengo autorización para compartir las grabaciones.</label>
         <div class="fila-btns"><button class="btn rojo" id="extAuto" type="button" disabled>Activar envío al guardar</button><button class="btn" id="extAutoOff" type="button">Desactivar</button></div>
-        <p class="nota">Inicia y guarda la rec en Haxball como siempre. La copia local se conserva. El envío automático solo vale para esta sala; no inicia la grabación ni cambia los controles.</p>
+        <p class="nota">Inicia y guarda la rec en Haxball como siempre. La copia local se conserva. El envío automático solo vale para esta sala y usa el rival y horario indicados. Si cambia el partido, desactívalo y vuelve a configurarlo. No inicia la grabación ni cambia los controles.</p>
         <p class="nota" id="extAutoResultado" role="status"></p>
       </div>
       <button class="btn" type="button" id="extAjustes">Configurar canales de Discord</button>
@@ -729,6 +737,13 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
     <section class="seccion" data-seccion="rec" data-titulo="Rec del partido" data-sub="La grabación está guardada. ¿Qué querés hacer?">
       <div class="tarjeta">
         <p class="nota" id="recNombre" style="margin:0 0 12px;overflow-wrap:anywhere"></p>
+        <div class="campos">
+          <div class="fila-campos">
+            <label>Rival<input class="entrada" id="recRival" maxlength="80" placeholder="Ej. EXILED (opcional en entrenamiento)" autocomplete="off"></label>
+            <label>Horario del partido<input class="entrada" id="recHora" type="time"></label>
+          </div>
+          <p class="nota">Se propone la hora local al guardar. Corrígela si el partido era a otro horario.</p>
+        </div>
         <p style="margin:0 0 4px">Elige el tipo para enviar la rec a Discord (si está configurado) o compartirla manualmente:</p>
         <div class="grilla">
           <button class="btn rojo" data-rec="ofi">Ofi</button>
@@ -1744,11 +1759,12 @@ function elegirModo(m) {
 document.querySelectorAll("[data-modo]").forEach((b) => (b.onclick = () => elegirModo(b.dataset.modo)));
 $("salaNombre").oninput = () => ($("salaNombre").dataset.tocado = "1");
 elegirModo("ofis");
+$("salaEnviarRecs").onchange=()=>{$("salaRecDatos").hidden=!$("salaEnviarRecs").checked;};
 $("formCrearSala").onsubmit = async (e) => {
   e.preventDefault();
   $("crearSala").disabled = true;
   const r = await river.crearSala({ modo: modoSala, nombre: $("salaNombre").value, clave: $("salaClave").value,
-    maxJugadores: $("salaMax").value, riverEs: $("salaRiver").value, porEquipo: $("salaPorEquipo").value, publica: $("salaPublica").checked, enviarRecs:["ofis","amis"].includes(modoSala)&&$("salaEnviarRecs").checked });
+    maxJugadores: $("salaMax").value, riverEs: $("salaRiver").value, porEquipo: $("salaPorEquipo").value, publica: $("salaPublica").checked, enviarRecs:["ofis","amis"].includes(modoSala)&&$("salaEnviarRecs").checked, recMeta:{rival:$("salaRecRival").value,hora:$("salaRecHora").value} });
   $("crearSala").disabled = false;
   if (!r.ok) avisar(r.mensaje || "No pude crear la sala.");
 };
@@ -1883,15 +1899,16 @@ function pintarExterna(d){
  $("extSalaEstado").textContent=d?.autoTipo?"Envío automático activo: "+recTipos[d.autoTipo]+".":d?.propia?"Tu anfitrión T3A ya tiene el envío automático activo.":d?.link?(d.recs?"Sala reconocida.":"Configura el webhook de Recs."):"No se reconoce la sala actual; el envío manual sigue disponible.";
  $("extAuto").disabled=!d?.link||!d?.recs||!!d?.autoTipo||!!d?.propia;
  $("extAutoOff").disabled=!d?.autoTipo;
- if(d?.autoTipo)$("extRecTipo").value=d.autoTipo;
+ for(const id of ["extRecTipo","extRecRival","extRecHora"])$(id).disabled=!!d?.autoTipo;
+ if(d?.autoTipo){$("extRecTipo").value=d.autoTipo;$("extRecRival").value=d.autoMeta?.rival||"";$("extRecHora").value=d.autoMeta?.hora||"";}
 }
 async function prepararPublicacionExterna(){
- $("extAutoResultado").textContent="";$("extPermisoRec").checked=false;$("extAuto").disabled=true;$("extAutoOff").disabled=true;
+ $("extAutoResultado").textContent="";$("extRecRival").value="";$("extRecHora").value="";$("extPermisoRec").checked=false;$("extAuto").disabled=true;$("extAutoOff").disabled=true;
  try{const d=await river.discordPartidoExterno("estado");if(abierta!=="publicar")return;pintarExterna(d);}catch{$("extSalaEstado").textContent="No se pudo consultar la sala.";}
 }
 async function ajustarAutoExterna(tipo){
  $("extAuto").disabled=$("extAutoOff").disabled=true;
- try{const r=await river.discordPartidoExterno("auto",{tipo,autorizado:$("extPermisoRec").checked});$("extAutoResultado").textContent=r.mensaje;pintarExterna(r.estado);}
+ try{const r=await river.discordPartidoExterno("auto",{tipo,autorizado:$("extPermisoRec").checked,rival:$("extRecRival").value,hora:$("extRecHora").value});$("extAutoResultado").textContent=r.mensaje;pintarExterna(r.estado);}
  catch{$("extAutoResultado").textContent="No se pudo confirmar la configuración.";try{pintarExterna(await river.discordPartidoExterno("estado"));}catch{}}
 }
 $("extAuto").onclick=()=>ajustarAutoExterna($("extRecTipo").value);
@@ -1902,6 +1919,10 @@ $("extAjustes").onclick=()=>{abrir("ajustes");irCat("discord");};
 let recActual = null;
 river.alRec((rec) => {
   recActual = rec;
+  const ahora=new Date();
+  $("recRival").disabled=$("recHora").disabled=false;
+  $("recRival").value=rec.meta?.rival||"";
+  $("recHora").value=rec.meta?.hora||String(ahora.getHours()).padStart(2,"0")+":"+String(ahora.getMinutes()).padStart(2,"0");
   $("recNombre").textContent = rec.nombre + (rec.tipo ? (rec.externa?" · grabación de Haxball":" · grabada por tu sala") : "");
   document.querySelectorAll("[data-rec]").forEach((b) => b.classList.toggle("rojo", rec.tipo ? b.dataset.rec === rec.tipo : b.dataset.rec === "ofi"));
   $("recAviso").hidden = !rec.error;
@@ -1912,14 +1933,18 @@ river.alRec((rec) => {
 document.querySelectorAll("[data-rec]").forEach((b) => (b.onclick = async () => {
   if (!recActual) return;
   document.querySelectorAll("[data-rec]").forEach((x) => (x.disabled = true));
+  const actual=recActual;
+  $("recRival").disabled=$("recHora").disabled=true;
   let r;
-  try { r = await river.mandarRec(recActual.ruta, b.dataset.rec); }
+  try { r = await river.mandarRec(actual.ruta, b.dataset.rec,{rival:$("recRival").value,hora:$("recHora").value}); }
   catch { r = { ok: false, mensaje: "No pude abrir la grabación. Revisá la carpeta de Recs." }; }
+  if(recActual!==actual)return;
+  $("recRival").disabled=$("recHora").disabled=false;
   $("recAviso").textContent = r.mensaje || (r.ok ? "Listo." : "No pude.");
   $("recAviso").classList.toggle("esperando", !!r.ok);
   $("recAviso").hidden = false;
   if (!r.ok || r.manual) document.querySelectorAll("[data-rec]").forEach((x) => (x.disabled = false));
-  else setTimeout(() => { if (abierta === "rec") cerrar(); }, 3500);
+  else setTimeout(() => { if (abierta === "rec"&&recActual===actual) cerrar(); }, 3500);
 }));
 
 /* ---------- jugar ---------- */

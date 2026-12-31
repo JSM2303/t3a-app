@@ -75,7 +75,7 @@ contextBridge.exposeInMainWorld("river", {
   responderActualizacion: (respuesta) => ipcRenderer.invoke("responder-actualizacion", respuesta),
   version: () => ipcRenderer.invoke("version"),
   novedades:()=>ipcRenderer.invoke("novedades"),
-  mandarRec: (ruta, tipo) => ipcRenderer.invoke("mandar-rec", ruta, tipo),
+  mandarRec: (ruta, tipo, meta) => ipcRenderer.invoke("mandar-rec", ruta, tipo, meta),
   alDiscord: (fn) => ipcRenderer.on("discord", (e, estado) => fn(estado)),
   alJuego: (fn) => ipcRenderer.on("juego", (e, evento) => fn(evento)),
   alAjustes: (fn) => ipcRenderer.on("ajustes", (e, a) => fn(a)),

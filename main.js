@@ -867,7 +867,7 @@ function salaParaPublicar(){
  const propia=!!(codigo&&sala?.enviarRecs&&sala.link==="https://www.haxball.com/play?c="+codigo);
  const activa=!!(!propia&&autoRecExterna&&autoRecExterna.sala===partido&&autoRecExterna.codigo===codigo&&codigo);
  if(!activa)autoRecExterna=null;
- return {enSala:!!partido.enSala,link:codigo?"https://www.haxball.com/play?c="+codigo:"",autoTipo:activa?autoRecExterna.tipo:null,recs:configurada,propia};
+ return {enSala:!!partido.enSala,link:codigo?"https://www.haxball.com/play?c="+codigo:"",autoTipo:activa?autoRecExterna.tipo:null,autoMeta:activa?autoRecExterna.meta:null,recs:configurada,propia};
 }
 ipcMain.handle("discord-partido-externo",async(e,accion,pedido)=>{
  if(e.sender!==interfaz?.webContents)throw Error("Origen no autorizado");
@@ -880,7 +880,8 @@ ipcMain.handle("discord-partido-externo",async(e,accion,pedido)=>{
    if(estado.propia)throw Error("Tu anfitrión T3A ya tiene el envío automático habilitado.");
    if(!estado.recs)throw Error("Configura primero el webhook de Recs en Ajustes → Discord.");
    if(!["ofi","amistoso","entrenamiento"].includes(pedido?.tipo)||pedido.autorizado!==true)throw Error("Elige el tipo y confirma que puedes compartir las grabaciones.");
-   autoRecExterna={sala:partido,codigo:partido.codigo,tipo:pedido.tipo};
+   const meta=DC.datosPartido(pedido.tipo,pedido);
+   autoRecExterna={sala:partido,codigo:partido.codigo,tipo:pedido.tipo,meta};
    return {ok:true,mensaje:"Envío automático activado solo para esta sala. Guarda la grabación normalmente en Haxball.",estado:salaParaPublicar()};
   }
   throw Error("Acción no válida.");
@@ -905,8 +906,8 @@ function vigilarDescargas(sesion) {
       if (process.env.RIVERHAX_DEBUG) console.log("[rec]", destino);
       const rec={ruta:destino,nombre:path.basename(destino)};
       if(auto&&auto===autoRecExterna&&salaParaPublicar().autoTipo&&auto===autoRecExterna){
-       rec.tipo=auto.tipo;rec.externa=true;
-       const r=await publicarRec(destino,auto.tipo);
+       rec.tipo=auto.tipo;rec.externa=true;rec.meta=auto.meta;
+       const r=await publicarRec(destino,auto.tipo,auto.meta);
        if(r?.ok){interfaz?.webContents.send("rec-publicada",r.mensaje);return;}
        rec.error=r?.mensaje||"Falta configurar el webhook de recs.";
       }
@@ -915,16 +916,17 @@ function vigilarDescargas(sesion) {
     });
   });
 }
-async function mandarRec(ruta, tipo) {
+async function mandarRec(ruta, tipo, pedido) {
   if (typeof ruta !== "string" || !/\.hbr2?$/i.test(ruta) || !fs.existsSync(ruta) || path.dirname(path.resolve(ruta)) !== path.resolve(carpetaRecs()) || !fs.lstatSync(ruta).isFile()) {
     return { ok: false, mensaje: "No encontré la rec." };
   }
   if (tipo === "guardar") { shell.showItemInFolder(ruta); return { ok: true, mensaje: "Quedó guardada en Documentos\\T3A app\\Recs." }; }
   if (!Object.hasOwn(TITULOS_REC, tipo)) return { ok: false, mensaje: "Tipo de grabación no válido." };
-  const envio=await publicarRec(ruta,tipo);if(envio)return envio;
+  let meta;try{meta=DC.datosPartido(tipo,pedido);}catch(err){return {ok:false,mensaje:err.message};}
+  const envio=await publicarRec(ruta,tipo,meta);if(envio)return envio;
   // Sin webhook: conservar el flujo manual de 0.3.0.
   if (!datosClub) await traerProximos();
-  clipboard.writeText(TITULOS_REC[tipo]);
+  clipboard.writeText(TITULOS_REC[tipo]+(meta.rival?" · T3A vs "+meta.rival:"")+" · "+meta.hora+" hs");
   shell.showItemInFolder(ruta);
   const g = datosClub?.discord?.id, r = datosClub?.discord?.recs;
   if (g && r && /^\d+$/.test(g) && /^\d+$/.test(r)) {
@@ -933,7 +935,7 @@ async function mandarRec(ruta, tipo) {
   }
   return { ok: true, manual: true, mensaje: "Te abrí la carpeta con la rec. Elegí el canal de Discord donde quieras compartirla y pegá el título con Ctrl+V (ya está copiado)." };
 }
-ipcMain.handle("mandar-rec", (e, ruta, tipo) => {if(e.sender!==interfaz?.webContents)throw Error("Origen no autorizado");return mandarRec(ruta, tipo);});
+ipcMain.handle("mandar-rec", (e, ruta, tipo, pedido) => {if(e.sender!==interfaz?.webContents)throw Error("Origen no autorizado");return mandarRec(ruta, tipo, pedido);});
 
 // ---------- la sala de T3A (script de host) ----------
 // Se abre la página headless oficial en una ventana chica para que la persona pase el captcha; cuando aparece el link,
@@ -947,6 +949,9 @@ const NOMBRE_FIJO = { ofis: "T3A vs ??? · Ofi", amis: "T3A vs ??? x5", trains: 
 async function crearSala(pedido) {
   if (ventanaSala) return { ok: false, mensaje: "Ya hay una sala abierta: cerrala antes de crear otra." };
   const modo = ["ofis", "amis", "trains", "gana", "sin"].includes(pedido.modo) ? pedido.modo : "sin";
+  let recMeta=null;
+  const enviarRecs=pedido.enviarRecs===true&&(modo==="ofis"||modo==="amis");
+  if(enviarRecs){try{recMeta=DC.datosPartido(TIPO_DE_MODO[modo],pedido.recMeta);}catch(err){return {ok:false,mensaje:err.message};}}
   if (!datosClub) await traerProximos();
   const config = {
     // ofis, amis y trains llevan siempre el mismo nombre (así se reconocen en la lista de salas)
@@ -968,7 +973,7 @@ async function crearSala(pedido) {
   ventanaSala.webContents.on("page-title-updated", (e) => e.preventDefault());
   ventanaSala.webContents.setWindowOpenHandler(({ url }) => { abrirWeb(url); return { action: "deny" }; });
   ventanaSala.on("closed", () => { ventanaSala = null; sala = null; avisarSala(); });
-  sala = { modo, nombre: config.nombre, clave: config.clave, claveAdmin: config.claveAdmin, link: null, jugadores: 0, riverEs: config.riverEs, enviarRecs: pedido.enviarRecs===true };
+  sala = { modo, nombre: config.nombre, clave: config.clave, claveAdmin: config.claveAdmin, link: null, jugadores: 0, riverEs: config.riverEs, enviarRecs, recMeta };
   avisarSala();
   try {
     await ventanaSala.loadURL(HEADLESS);
@@ -997,9 +1002,9 @@ async function guardarRecDeSala(datos, actual, final) {
    const modo=actual.modo, tipo=TIPO_DE_MODO[modo]||null;
    let ruta=path.join(carpetaRecs(), "HBReplay-"+fechaRec()+"-"+modo+"-"+crypto.randomBytes(4).toString("hex")+".hbr2");
    await fs.promises.writeFile(ruta,datos,{flag:"wx"});
-   const rec={ruta,nombre:path.basename(ruta),tipo};
-   if(actual.enviarRecs&&final&&(modo==="ofis"||modo==="amis")){
-    const r=await publicarRec(ruta,tipo,final);
+   const rec={ruta,nombre:path.basename(ruta),tipo,meta:actual.recMeta||null};
+   if(actual.enviarRecs&&actual.recMeta&&final&&(modo==="ofis"||modo==="amis")){
+    const r=await publicarRec(ruta,tipo,{...actual.recMeta,rojo:final.rojo,azul:final.azul});
     if(r?.ok){interfaz?.webContents.send("rec-publicada",r.mensaje);return;}
     rec.error=r?.mensaje||"Falta configurar el webhook de recs.";
    }

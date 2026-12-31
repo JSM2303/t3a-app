@@ -5,11 +5,15 @@ const u="https://discord.com/api/webhooks/123456789012345678/"+"x".repeat(60);
 assert.equal(d.validarWebhook(u),u+"?wait=true");
 for(const bad of ["https://discord.com.evil.test/api/webhooks/123456789012345678/"+"x".repeat(60),u+"?x=1",u.replace("https:","http:")])assert.throws(()=>d.validarWebhook(bad));
 assert.deepEqual(d.TIPOS,["recs"]);
+assert.deepEqual(d.datosPartido("ofi",{rival:" EXILED ",hora:"22:30"}),{rival:"EXILED",hora:"22:30"});
+for(const meta of [{rival:"",hora:"20:00"},{rival:"A",hora:"25:00"},{rival:"X".repeat(81),hora:"20:00"},{rival:"A\nB",hora:"20:00"}])assert.throws(()=>d.datosPartido("ofi",meta));
+assert.deepEqual(d.datosPartido("entrenamiento",{hora:"00:00"}),{rival:"",hora:"00:00"});
+assert.equal(d.grabacion("ofi",{rival:"@everyone",hora:"22:30"}).embeds[0].fields[0].value,"T3A vs @\u200beveryone");
 const p={content:"Prueba de conexión"};
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),"t3a-recs-")),f=path.join(dir,"match.hbr2");fs.writeFileSync(f,Buffer.concat([Buffer.from("HBR2"),Buffer.alloc(8)]));
 try{
 await d.publicar(u,p,null,async(url,opt)=>{assert.equal(url,u+"?wait=true");assert.deepEqual(JSON.parse(opt.body).allowed_mentions,{parse:[]});assert.equal(opt.redirect,"error");return {ok:true};});
-await d.publicar(u,d.grabacion("ofi",{rojo:3,azul:2}),f,async(url,opt)=>{const p=JSON.parse(opt.body.get("payload_json"));assert.equal(p.embeds[0].fields[0].value,"Rojo 3 – 2 Azul");assert.equal(opt.body.get("files[0]").size,12);return {ok:true};});
+await d.publicar(u,d.grabacion("ofi",{rojo:3,azul:2,rival:"EXILED",hora:"22:30"}),f,async(url,opt)=>{const p=JSON.parse(opt.body.get("payload_json"));assert.equal(p.embeds[0].fields[0].value,"Rojo 3 – 2 Azul");assert.equal(opt.body.get("files[0]").size,12);assert.equal(p.embeds[0].fields[1].value,"T3A vs EXILED");assert.equal(p.embeds[0].fields[2].value,"22:30 hs");return {ok:true};});
 await d.publicar(u,d.grabacion("amistoso"),f,async(url,opt)=>{assert.equal(JSON.parse(opt.body.get("payload_json")).embeds[0].title,"🎬 Rec · Amistoso");return {ok:true};});
 await assert.rejects(d.publicar(u,d.grabacion("ofi"),f,async()=>({ok:false,status:413})),/tamaño/);
 assert.equal(fs.readFileSync(f).toString("ascii",0,4),"HBR2");
