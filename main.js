@@ -284,6 +284,7 @@ function crearVentana() {
   ventana.on("blur",()=>{notificarVistaPartido();presentador.actualizar();rawMonitor.actualizar();});
   ventana.on("minimize",()=>{notificarVistaPartido();presentador.actualizar();rawMonitor.actualizar();});
   ventana.on("closed", () => {
+    if(ventanaDx12&&!ventanaDx12.isDestroyed())ventanaDx12.destroy();
     visorNativo.cerrar();
     presentador.cerrar();rawMonitor.cerrar();
     // con BaseWindow, Electron no cierra solo lo de adentro: si no, Haxball seguiría en la sala de fondo
@@ -460,6 +461,30 @@ ipcMain.handle("visor-nativo-t3a",(e,accion)=>{
 });
 ipcMain.handle("video-ahora", async (e) => ({ ...videoAhora, volvio: arranqueVideo.volvio||videoSeguro, resultadoCache, fallosGpuD3D12,
   gpu: e.sender===interfaz?.webContents ? await video.detectarGpu(app) : null, windows:process.platform==="win32" }));
+// Ventana desechable e independiente: sin preload, sin cookies/perfiles T3A, sin protocolo parcheado.
+// No sustituye ni altera la sesión de juego; diagnóstico visual, no comparativa de rendimiento.
+let ventanaDx12=null;
+ipcMain.handle("diagnostico-dx12",async(e,modo)=>{
+  if(e.sender!==interfaz?.webContents||e.senderFrame!==interfaz.webContents.mainFrame||!["canvas","limpio"].includes(modo))return {ok:false,mensaje:"Acción no autorizada."};
+  if(partido.enSala||enCancha||ventanaSala||entrenar.activo())return {ok:false,mensaje:"Sal de la sala o de Entrenar antes de abrir la prueba."};
+  if(ventanaDx12&&!ventanaDx12.isDestroyed())ventanaDx12.destroy();
+  const v=new BrowserWindow({width:960,height:680,minWidth:700,minHeight:500,parent:ventana||undefined,
+    title:modo==="canvas"?"T3A · Diagnóstico Canvas":"T3A · HaxBall limpio (diagnóstico)",backgroundColor:"#101824",
+    autoHideMenuBar:true,webPreferences:{partition:"t3a-gpu-test-"+crypto.randomUUID(),contextIsolation:true,sandbox:true,nodeIntegration:false,backgroundThrottling:true}});
+  ventanaDx12=v;v.setMenu(null);
+  v.on("closed",()=>{if(ventanaDx12===v)ventanaDx12=null;});
+  v.webContents.setWindowOpenHandler(()=>({action:"deny"}));
+  v.webContents.session.setPermissionRequestHandler((_c,_p,cb)=>cb(false));
+  v.webContents.session.setPermissionCheckHandler(()=>false);
+  const oficial="https://www.haxball.com/play";
+  const esOficial=url=>{try{const u=new URL(url);return u.protocol==="https:"&&(u.hostname==="haxball.com"||u.hostname.endsWith(".haxball.com"));}catch{return false;}};
+  v.webContents.on("will-navigate",(ev,url)=>{if(modo!=="limpio"||!esOficial(url))ev.preventDefault();});
+  v.webContents.on("will-redirect",(ev,url)=>{if(modo!=="limpio"||!esOficial(url))ev.preventDefault();});
+  try{
+    await v.loadURL(modo==="canvas"?"data:text/html;charset=UTF-8,"+encodeURIComponent(video.htmlPruebaCanvas()):oficial);
+    return {ok:true};
+  }catch{if(!v.isDestroyed())v.destroy();return {ok:false,mensaje:"No se pudo abrir la prueba gráfica."};}
+});
 ipcMain.handle("abrir-graficos-windows",e=>e.sender===interfaz?.webContents&&process.platform==="win32"?shell.openExternal("ms-settings:display-advancedgraphics").then(()=>true).catch(()=>false):false);
 ipcMain.handle("limpiar-cache-video",async(e)=>{
   if(e.sender!==interfaz?.webContents)return {ok:false};
@@ -1749,6 +1774,7 @@ if (!app.requestSingleInstanceLock()) {
   let saliendo = false;
   app.on("before-quit", (e) => {
     cerrandoVideo=true;
+    if(ventanaDx12&&!ventanaDx12.isDestroyed())ventanaDx12.destroy();
     const tecladoRestaurado=tecladoWindows.cerrar();
     if(!tecladoRestaurado.ok)console.warn(tecladoRestaurado.mensaje);
     visorNativo.cerrar();

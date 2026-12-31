@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld("river", {
   pruebaRendimiento: accion=>ipcRenderer.invoke("prueba-rendimiento",accion),
   monitorT3A: (gpu=false) => ipcRenderer.invoke("monitor-t3a",gpu===true),
   videoAhora: () => ipcRenderer.invoke("video-ahora"),
+  diagnosticoDx12: modo=>ipcRenderer.invoke("diagnostico-dx12",modo),
   tecladoWindows: (accion,delay,repeat)=>ipcRenderer.invoke("teclado-windows",accion,delay,repeat),
   rawT3A: accion=>ipcRenderer.invoke("raw-t3a",accion),
   presentador: accion=>ipcRenderer.invoke("presentador-t3a",accion),

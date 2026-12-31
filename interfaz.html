@@ -975,8 +975,9 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
           <div class="elegir" id="grafica" role="group" aria-label="Motor gráfico"><button class="chip" data-v="auto">Automático</button><button class="chip" data-v="d3d11">DirectX 11</button><button class="chip" data-v="d3d12">DirectX 12 · Graphite (presentación alternativa)</button><button class="chip" data-v="d3d12original">DirectX 12 · Graphite (original)</button><button class="chip" data-v="d3d11on12">D3D11 sobre D3D12</button><button class="chip" data-v="vulkan">Vulkan</button><button class="chip" data-v="gl">OpenGL</button></div></div>
         <label class="opcion"><span class="txt"><b>Preferir GPU dedicada (NVIDIA / AMD)</b><small>Activa por defecto al iniciar. Windows puede aplicar su propia selección; puede consumir más batería.</small></span>
           <span class="switch"><input type="checkbox" id="optPlaca"><span></span></span></label>
-        <div class="opcion-col"><span class="txt"><b>GPU detectada</b><small id="gpuEstado" role="status">Consultando el motor gráfico…</small><small id="gpuRender"></small><small id="gpuDx12Aviso" role="status"></small></span>
+        <div class="opcion-col"><span class="txt"><b>GPU detectada</b><small id="gpuEstado" role="status">Consultando el motor gráfico…</small><small id="gpuRender"></small><small id="gpuDx12Aviso" role="status" style="display:block;margin-top:5px"></small></span>
         <div class="fila-btns"><button class="btn chico" id="gpuVerificar">Verificar GPU</button><button class="btn chico" id="gpuWindows" hidden>Gráficos de Windows</button></div></div>
+        <div class="opcion-col"><span class="txt"><b>Diagnóstico gráfico</b><small>Abre pruebas independientes con el motor actual. Sal de la sala antes de probar; cierra cada ventana después de verla.</small></span><div class="fila-btns"><button class="btn chico" id="dx12Canvas">Probar Canvas</button><button class="btn chico" id="dx12Limpio">HaxBall limpio</button></div></div>
         <div class="reiniciar" id="reiniciarVideo"><span>Se aplica al reiniciar la app.</span><button class="btn chico rojo">Reiniciar ahora</button></div>
 <div class="opcion-col"><span class="txt"><b>Prioridad en Windows</b><small>Sólo procesos de T3A. Alta es opcional y puede perjudicar otras apps, audio o red si el PC está saturado. Normal es el valor de fábrica. Nunca usa tiempo real.</small></span><div class="elegir" id="prioridadVideo" role="group" aria-label="Prioridad en Windows"><button class="chip" data-v="normal">Normal</button><button class="chip" data-v="superior">Por encima de normal</button><button class="chip" data-v="alta">Alta</button></div></div>
 <label class="opcion"><span class="txt"><b>Mantener la pantalla encendida</b><small>Evita suspensión y apagado automático mientras T3A está abierta. Consume más batería.</small></span><span class="switch"><input type="checkbox" id="optPantallaActiva"><span></span></span></label>
@@ -2508,7 +2509,7 @@ function pintarGpu(v){
 
   $("gpuWindows").hidden=!v?.windows;
   $("gpuEstado").textContent=!g?"No se pudo confirmar la GPU.":g.software?"Renderizado por software. Revisa los controladores.":g.nvidiaActiva?"NVIDIA activa en Chromium":g.nvidia?"NVIDIA detectada, pero su uso no está confirmado":g.activa.length?"GPU activa: "+g.activa.map(x=>x.nombre||x.fabricante).join(", "):"No se pudo confirmar qué adaptador está activo.";
-  $("gpuRender").textContent=g?[g.renderer||(g.lista.map(x=>x.nombre||x.fabricante).join(" / ")),g.skia?"Skia: "+g.skia:"",["d3d12","d3d12original"].includes(v.grafica)?(g.d3d12Confirmado?"Graphite D3D12 confirmado (Canvas y composición acelerados)":"D3D12 no confirmado; no comparar FPS"):"",g.composicion?"Composición: "+g.composicion:""].filter(Boolean).join(" · "):"";
+  $("gpuRender").textContent=g?[g.renderer||(g.lista.map(x=>x.nombre||x.fabricante).join(" / ")),g.skia?"Skia: "+g.skia:"",["d3d12","d3d12original"].includes(v.grafica)?(g.d3d12Confirmado?"Graphite D3D12 confirmado (Canvas y composición acelerados)":"D3D12 no confirmado; no comparar FPS"):"","Canvas 2D: "+(g.canvas||"N/D"),g.composicion?"Composición: "+g.composicion:""].filter(Boolean).join(" · "):"";
 }
 async function consultarVideo(avisos=false){
   $("gpuVerificar").disabled=true;
@@ -2519,6 +2520,10 @@ async function consultarVideo(avisos=false){
 }
 $("gpuVerificar").onclick=()=>consultarVideo();
 $("gpuWindows").onclick=()=>river.abrirGraficosWindows();
+for(const [id,modo] of [["dx12Canvas","canvas"],["dx12Limpio","limpio"]]) $(id).onclick=async()=>{
+  try{const r=await river.diagnosticoDx12(modo);if(!r?.ok)avisar(r?.mensaje||"No se pudo abrir la prueba.");}
+  catch{avisar("No se pudo abrir la prueba.");}
+};
 for(const [id,accion] of [["t3aVisorAbrir","abrir"],["t3aVisorCerrar","cerrar"]]){
   $(id).onclick=async()=>{try{const r=await river.visorNativo(accion);avisar(r.mensaje);}catch{avisar("No se pudo iniciar el visor nativo.");}};
 }

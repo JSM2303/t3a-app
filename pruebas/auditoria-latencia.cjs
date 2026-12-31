@@ -6,9 +6,9 @@ assert.deepEqual(video.alArrancar({grafica:"d3d12",placaPotente:true},marca).int
  ["enable-skia-graphite"],["skia-graphite-dawn-backend","d3d12"],["disable-direct-composition"],["force-high-performance-gpu"]]);
 assert.deepEqual(perfil.limpiarApp({grafica:"d3d12"}),{grafica:"d3d12"});
 const info={auxAttributes:{glRenderer:"ANGLE NVIDIA Direct3D11",skiaBackendType:"GraphiteDawnD3D12"}};
-assert(video.resumirGpu(info,{canvas_2d:"enabled",gpu_compositing:"enabled"}).d3d12Confirmado);
-assert(!video.resumirGpu(info,{canvas_2d:"unavailable_software"}).d3d12Confirmado);
-assert(!video.resumirGpu({auxAttributes:{glRenderer:"ANGLE Direct3D12"}},{canvas_2d:"enabled",gpu_compositing:"enabled"}).d3d12Confirmado);
+assert(video.resumirGpu(info,{"2d_canvas":"enabled",gpu_compositing:"enabled"}).d3d12Confirmado);
+assert(!video.resumirGpu(info,{"2d_canvas":"unavailable_software"}).d3d12Confirmado);
+assert(!video.resumirGpu({auxAttributes:{glRenderer:"ANGLE Direct3D12"}},{"2d_canvas":"enabled",gpu_compositing:"enabled"}).d3d12Confirmado);
 // Ejecuta las funciones reales de enrutamiento del reloj en un entorno sin tiempo artificial.
 const cap=fs.readFileSync("capa_sala.js","utf8");
 let raf=0,extras=0,manual=0,can=0;

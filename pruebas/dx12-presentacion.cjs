@@ -18,9 +18,9 @@ try {
  }
  assert(!video.falloGpuD3D12("d3d11",{type:"GPU",reason:"crashed"}));
  const info={auxAttributes:{skiaBackendType:"GraphiteDawnD3D12",glRenderer:"ANGLE NVIDIA"}};
- assert(video.resumirGpu(info,{canvas_2d:"enabled",gpu_compositing:"enabled"}).d3d12Confirmado);
- assert(!video.resumirGpu(info,{canvas_2d:"enabled",gpu_compositing:"disabled_software"}).d3d12Confirmado);
- assert(!video.resumirGpu(info,{canvas_2d:"enabled"}).d3d12Confirmado);
+ assert(video.resumirGpu(info,{"2d_canvas":"enabled",gpu_compositing:"enabled"}).d3d12Confirmado);
+ assert(!video.resumirGpu(info,{"2d_canvas":"enabled",gpu_compositing:"disabled_software"}).d3d12Confirmado);
+ assert(!video.resumirGpu(info,{"2d_canvas":"enabled"}).d3d12Confirmado);
  const main=fs.readFileSync("main.js","utf8"),html=fs.readFileSync("interfaz.html","utf8");
  assert(main.includes("child-process-gone")&&main.includes("fallosGpuD3D12++"));
  assert(main.includes('revisionGpu:2')&&main.includes('imagen_no_validada'));

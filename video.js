@@ -72,7 +72,7 @@ function resumirGpu(info={},estado={}){
   const activa=lista.filter(d=>d.activo),nvidia=lista.some(d=>d.fabricante==="NVIDIA")||/NVIDIA/i.test(renderer);
   const software=aux.softwareRendering===true||/SwiftShader|Microsoft Basic Render Driver|llvmpipe/i.test(renderer);
   const nvidiaActiva=!software&&(/NVIDIA/i.test(renderer)||(!renderer&&activa.some(d=>d.fabricante==="NVIDIA")));
-  const skia=typeof aux.skiaBackendType==="string"?aux.skiaBackendType:"", canvas=estado.canvas_2d||"";
+  const skia=typeof aux.skiaBackendType==="string"?aux.skiaBackendType:"", canvas=typeof estado["2d_canvas"]==="string"?estado["2d_canvas"]:"";
   const d3d12Confirmado=!software&&skia==="GraphiteDawnD3D12"&&/^enabled/.test(canvas)&&/^enabled/.test(estado.gpu_compositing||"");
   return {lista,activa,renderer,nvidia,nvidiaActiva,software,canvas,skia,d3d12Confirmado,composicion:estado.gpu_compositing||""};
 }
@@ -82,4 +82,42 @@ async function detectarGpu(app){
     return resumirGpu(i,app.getGPUFeatureStatus());
   }catch{return null;}
 }
-module.exports = { esD3D12, falloGpuD3D12, switchesD3D12, prepararGpu, resumirGpu, detectarGpu, limpiarCaches, crearPrioridad, GRAFICAS, alArrancar, probar, anduvo, dondeEstaba };
+// Prueba local, sin assets ni hooks de T3A. Comprueba visualmente el Canvas común,
+ // el desincronizado y la reutilización/decodificación de imágenes. No es un benchmark.
+function escenaDiagnostico(){
+  const txt=document.getElementById("estado"), origen=document.createElement("canvas");
+  origen.width=origen.height=32;
+  const g=origen.getContext("2d");
+  if(!g){txt.textContent="No se pudo crear Canvas 2D.";return;}
+  g.fillStyle="#ffcf48";g.fillRect(0,0,32,32);
+  g.fillStyle="#36455b";g.fillRect(0,0,16,16);g.fillRect(16,16,16,16);
+  const img=document.getElementById("imagen");
+  let imagenLista=false;
+  img.onload=()=>{imagenLista=true;txt.textContent="La imagen PNG se decodificó. Confirma visualmente que las dos tarjetas se dibujan y se mueven sin parpadeos.";};
+  img.onerror=()=>{txt.textContent="No se pudo decodificar la imagen PNG de prueba.";};
+  try{img.src=origen.toDataURL("image/png");}catch{txt.textContent="No se pudo exportar el Canvas de prueba.";}
+  const celdas=[["normal",false],["directo",true]].map(([id,desynchronized])=>{
+    const c=document.getElementById(id),ctx=c.getContext("2d",{desynchronized});
+    document.getElementById(id+"estado").textContent=ctx?"Canvas creado · desynchronized efectivo: "+(ctx.getContextAttributes?.().desynchronized??"N/D"):"No se pudo crear Canvas";
+    return ctx?{c,ctx,patron:ctx.createPattern(origen,"repeat")}:null;
+  });
+  function cuadro(t){
+    for(const unidad of celdas){
+      if(!unidad)continue;
+      const {c,ctx,patron}=unidad;
+      ctx.fillStyle="#16253b";ctx.fillRect(0,0,c.width,c.height);
+      ctx.fillStyle="#20c997";ctx.fillRect(12,12,76,68);
+      if(patron){ctx.fillStyle=patron;ctx.fillRect(12,90,180,68);}
+      ctx.drawImage(origen,100,12,64,64);
+      if(imagenLista)ctx.drawImage(img,178,12,64,64);
+      ctx.fillStyle="#f5f5f5";ctx.font="18px sans-serif";ctx.fillText("Canvas visible",12,185);
+      ctx.fillStyle="#e45756";ctx.fillRect(12+(t/5)%Math.max(1,c.width-64),199,42,20);
+    }
+    requestAnimationFrame(cuadro);
+  }
+  requestAnimationFrame(cuadro);
+}
+function htmlPruebaCanvas(){
+  return '<!doctype html><html lang="es"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; img-src data:"><title>T3A · Diagnóstico Canvas</title><style>body{margin:28px;background:#101824;color:#eee;font:16px system-ui}main{display:flex;flex-wrap:wrap;gap:16px}section{background:#243247;padding:16px;border-radius:10px}canvas{display:block;width:320px;max-width:100%;height:auto;border:1px solid #777}small{display:block;margin-bottom:10px}img{width:48px;height:48px;vertical-align:middle;image-rendering:pixelated}p{line-height:1.5}</style><h1>Prueba gráfica de T3A</h1><p>Debes ver dos tarjetas oscuras, un cuadrado verde, mosaico amarillo, texto y una barra roja en movimiento. La imagen PNG debe ser amarilla y gris: <img id="imagen" alt="PNG"></p><main><section><h2>Canvas 2D normal</h2><small id="normalestado"></small><canvas id="normal" width="320" height="232"></canvas></section><section><h2>Canvas de baja latencia</h2><small id="directoestado"></small><canvas id="directo" width="320" height="232"></canvas></section></main><p id="estado">Preparando PNG…</p><p>Cierra esta ventana para detener la animación. No mide FPS de HaxBall.</p><script>('+escenaDiagnostico.toString()+')();</script></html>';
+}
+module.exports = { htmlPruebaCanvas, esD3D12, falloGpuD3D12, switchesD3D12, prepararGpu, resumirGpu, detectarGpu, limpiarCaches, crearPrioridad, GRAFICAS, alArrancar, probar, anduvo, dondeEstaba };
