@@ -64,7 +64,7 @@ function crearPintor(c,e,previa=false){
     encima:(ctx,s)=>window.__TP.arriba(ctx,s,null)
   }});
   d.lowLatency=false;d.room=e.sala;d.initialize();d.followPlayerId=1;d.followMode=false;d.restrictCameraOrigin=false;
-  d.currentPlayerDistinction=ajVisual.marcarVos!==false;d.showTeamColors=true;d.showAvatars=true;d.extrapolation=0;d.resolutionScale=previa?1:([1,.75,.5,.25].includes(+ajVisual.escala)?+ajVisual.escala:1);
+  d.currentPlayerDistinction=ajVisual.marcarVos!==false;d.showTeamColors=true;d.showAvatars=true;d.extrapolation=0;d.resolutionScale=previa?1:([1,.75,.5,.35,.25].includes(+ajVisual.escala)?+ajVisual.escala:1);
   return d;
 }
 function encuadrar(d,e,c,previa=false){

@@ -34,7 +34,7 @@ const clipSeg = () => ([15, 30, 45, 60].includes(ajustes.clipSeg) ? ajustes.clip
 function ponerCapa() {
   try {
     const capa = { pisadas:false,sueloRasgado:true,...(ajustes.capa || {}), estadisticas:ajustes.estadisticas!==false,estadisticasAvanzadas:ajustes.estadisticasAvanzadas!==false, pelFoto:ajustes.pelFoto||"", cacheCompacta:ajustes.cacheCompacta===true,cacheEstadio:ajustes.cacheEstadio!==false,cacheCancha:ajustes.cacheCancha!==false,franjasCercanas:ajustes.franjasCercanas===true,materialCercanoOrigen:ajustes.materialCercanoOrigen!==false,camaraCercanaRapida:ajustes.camaraCercanaRapida!==false,cacheArcosCercanos:ajustes.cacheArcosCercanos===true,calidadArena:ajustes.calidadArena||"alta",calidadCancha:ajustes.calidadCancha||"alta",medirDibujo:ajustes.medirDibujo===true,zoomRueda:ajustes.zoomRueda===true,pasoZoom:ajustes.pasoZoom||20, protegerLatencia:ajustes.protegerLatencia!==false,priorizarRed:ajustes.priorizarRed!==false, fuegosBienvenida:ajustes.fuegosBienvenida!==false, pirotecnia:ajustes.pirotecnia!==false, festejoVisual: true, golVisual: ajustes.festejoGol !== false, victoriaVisual: ajustes.festejoVictoria !== false, fps: Number(ajustes.fps) || 0, conexion: ajustes.conexion || "auto", camisetas: ajustes.kits || null, clipSeg: clipSeg(), graba: ajustes.clips !== false || ajustes.repeticionGol !== false };
-    capa.escalaPreferida=[1,.75,.5,.25].includes(Number(ajustes.escala))?Number(ajustes.escala):1;
+    capa.escalaPreferida=[1,.75,.5,.35,.25].includes(Number(ajustes.escala))?Number(ajustes.escala):1;
     capa.modoCompetitivo=ajustes.modoCompetitivo===true;
     // Combinar sólo arcos y gradas inmóviles cerca de la cámara; misma optimización para todos los backends.
     capa.cacheArcosCercanos=ajustes.ab?.arcosOff!==true;
@@ -70,7 +70,7 @@ window.addEventListener("river-fps-frenado", () => cartelito("Las teclas estaban
 // Es la misma opción «Resolution Scaling» de Haxball (localStorage resolution_scale): se deja antes de que
 // Haxball arranque, así que vale desde que se abre.
 function ponerEscala() {
-  try { localStorage.setItem("resolution_scale", String([1,.75,.5,.25].includes(Number(ajustes.escala))?Number(ajustes.escala):1)); } catch { /* sin almacenamiento */ }
+  try { localStorage.setItem("resolution_scale", String([1,.75,.5,.35,.25].includes(Number(ajustes.escala))?Number(ajustes.escala):1)); } catch { /* sin almacenamiento */ }
 }
 ponerEscala();
 ipcRenderer.on("festejo", (e, { tipo }) => { if (document.querySelector(".game-view") && canchaDelJuego()) festejar(tipo, true); });

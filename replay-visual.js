@@ -20,7 +20,7 @@ function crearPintor(API,rep,canvas,aj){
  function dibujar(zoom,camara=1){
   const st=rep.state.stadium,r=canvas.getBoundingClientRect(),ratio=window.devicePixelRatio||1;
   if(!r.width||!r.height||!rep.state.gameState)return false;
-  const res=[1,.75,.5,.25].includes(+v.escala)?+v.escala:1;
+  const res=[1,.75,.5,.35,.25].includes(+v.escala)?+v.escala:1;
   d.resolutionScale=Math.min(res,Math.sqrt(4800000/(r.width*r.height*ratio*ratio)));
   const vista=window.T3AReplayMotor.camaraReplay(r.width,r.height,st,camara,zoom,v,window.__RE.limites(st));
   if(!vista)return false;

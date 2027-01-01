@@ -23,7 +23,7 @@ const SECCIONES = {
   // al restablecer vuelve lo que se ve, pero el guardarropa queda (unir)
   camisetas: { app: { camisetas: { def: camisetas.limpiar({}), limpiar: (v) => (v && typeof v === "object" ? camisetas.limpiar(v) : undefined) } } },
   rendimiento: { app: { conexion: uno("auto", "auto", "ipv4", "principal", "ipv4principal"), priorizarRed:si(true) } },
-  video: { app: { protegerLatencia:si(true),camaraCercanaRapida:si(true),escala:uno(1,1,0.75,0.5,0.25),fps:uno(0,0,120,144,165,240,360,480,1100,5000),
+  video: { app: { protegerLatencia:si(true),camaraCercanaRapida:si(true),escala:uno(1,1,0.75,0.5,0.35,0.25),fps:uno(0,0,120,144,165,240,360,480,1100,5000),
     grafica:{def:"auto",limpiar:v=>typeof v==="string"?graficaPublica(v):undefined},placaPotente:si(true),abrirCompleta:si(false),alEmpezar:uno("no","no","parpadea","frente"),
     prioridadVideo:uno("normal","normal","superior","alta"),pantallaActiva:si(false),medirDibujo:si(false),menuLigero:si(false),cacheCompacta:si(false),cacheEstadio:si(true),cacheCancha:si(true),franjasCercanas:si(false),materialCercanoOrigen:si(true),cacheArcosCercanos:si(false),zoomRueda:si(false),pasoZoom:uno(20,10,20,30),calidadCancha:uno("alta","alta","media","baja"),calidadArena:uno("alta","alta","media","baja") },
     haxball:["view_mode","show_indicators","team_colors","show_avatars","low_latency_canvas","chat_opacity","chat_bg_mode"] },
