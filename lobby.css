@@ -101,3 +101,13 @@ body[data-tema=claro] .perfil-layout .comp-kpi,body[data-tema=claro] .perfil-lay
 .lobby-schedule-row b{font-size:13px;line-height:1.3;overflow-wrap:anywhere;color:var(--l-cream)}
 .lobby-schedule-row .lobby-schedule-empty{color:var(--l-muted);font-weight:400}
 .lobby-schedule-row .lobby-schedule-ofi{color:#ffd69a}
+
+#pelFotoEditor{width:min(570px,92vw);max-height:90vh;overflow:auto;box-sizing:border-box}
+.pel-editor-vistas{display:flex;align-items:center;justify-content:center;gap:24px;margin:15px 0}
+#pelFotoRecorte{width:min(256px,48vw);height:auto;aspect-ratio:1;outline:1px solid #a88b65;border-radius:7px;cursor:grab;touch-action:none}
+#pelFotoRecorte:active{cursor:grabbing}
+.pel-editor-preview{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0}
+#pelFotoPreview{width:min(125px,24vw);height:auto;border-radius:50%;background:#150a0a;box-shadow:0 3px 12px #0008,inset 0 0 10px #000}
+.pel-editor-control{display:grid;grid-template-columns:1fr auto;align-items:center;gap:5px;margin-top:12px;font-size:14px}
+#pelFotoEditor .pel-editor-control input[type=range]{grid-column:1/-1;accent-color:#b62a34;width:100%;padding:0}
+#pelFotoEditorEstado:empty{display:none}

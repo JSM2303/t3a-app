@@ -461,7 +461,7 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
     <button class="lobby-action" data-lobby="replays"><span>▶</span><div><b>REPLAYS</b><small>Analiza tus partidos</small></div><i>›</i></button>
     <button class="lobby-action" data-lobby="clips"><span>▧</span><div><b>CLIPS</b><small>Tus mejores jugadas</small></div><i>›</i></button>
     <button class="lobby-action" data-lobby="ajustes"><span>⚙</span><div><b>AJUSTES</b><small>Personaliza tu experiencia</small></div><i>›</i></button>
-    <div class="lobby-card lobby-notes"><img src="recursos/logo.png" alt=""><h3>T3A APP 0.3.4</h3><p>Cancha HD optimizada y menor trabajo por cuadro.</p><button class="lobby-outline" id="lobbyNews">Novedades <span>›</span></button></div>
+    <div class="lobby-card lobby-notes"><img src="recursos/logo.png" alt=""><h3>T3A APP 0.3.5</h3><p>Ajusta la imagen del balón y accede directamente a la lista de salas.</p><button class="lobby-outline" id="lobbyNews">Novedades <span>›</span></button></div>
   </aside>
   <footer class="lobby-footer"><span>T3A APP · Tres Agujas</span><span>Haxball · ESC para volver al juego</span></footer>
   <dialog id="lobbyInviteDialog" class="lobby-dialog"><form method="dialog"><h2>Invitar a una sala</h2><p>Copia el enlace y envíalo a quien quieras invitar.</p><input id="lobbyInviteLink" aria-label="Enlace o código Haxball" placeholder="Link o código de la sala"><p id="lobbyInviteStatus" role="status"></p><div class="fila-btns"><button type="button" class="lobby-primary" id="lobbyCopy">Copiar enlace</button><button class="lobby-outline">Cerrar</button></div></form></dialog>
@@ -903,8 +903,21 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
           </div>
           <span class="txt"><b>Imagen del balón 3D</b><small id="pelFotoNota">Importá una imagen de tu PC.</small></span>
         </div>
-        <div class="fila-btns" style="margin-top:12px"><button class="btn chico" id="pelFotoElegir">Elegir imagen…</button><button class="btn chico" id="pelFotoQuitar">Quitar imagen</button></div>
+        <div class="fila-btns" style="margin-top:12px"><button class="btn chico" id="pelFotoElegir">Elegir imagen…</button><button class="btn chico" id="pelFotoAjustar">Ajustar imagen</button><button class="btn chico" id="pelFotoQuitar">Quitar imagen</button></div>
       </div>
+      <dialog id="pelFotoEditor" class="lobby-dialog" aria-labelledby="pelFotoTitulo">
+        <h2 id="pelFotoTitulo">Ajustar imagen del balón</h2>
+        <p>Arrastra la imagen o ajusta el zoom y la posición.</p>
+        <div class="pel-editor-vistas">
+          <canvas id="pelFotoRecorte" width="256" height="256" aria-label="Encuadre de la textura"></canvas>
+          <div class="pel-editor-preview"><canvas id="pelFotoPreview" width="128" height="128" aria-label="Vista previa circular"></canvas><small>Vista previa</small></div>
+        </div>
+        <label class="pel-editor-control">Zoom <output id="pelFotoZoomValor">100%</output><input id="pelFotoZoom" type="range" min="100" max="400" value="100" step="1"></label>
+        <label class="pel-editor-control">Posición horizontal<input id="pelFotoX" type="range" min="-100" max="100" value="0"></label>
+        <label class="pel-editor-control">Posición vertical<input id="pelFotoY" type="range" min="-100" max="100" value="0"></label>
+        <p id="pelFotoEditorEstado" role="status"></p>
+        <div class="fila-btns"><button class="btn chico" id="pelFotoRestablecer">Restablecer</button><button class="btn chico" id="pelFotoCancelar">Cancelar</button><button class="btn rojo" id="pelFotoGuardar">Guardar imagen</button></div>
+      </dialog>
         <h3>Cómo se ve la sala</h3>
       <div class="tarjeta" style="padding:0 16px">
         <div class="opcion-col"><span class="txt"><b>Límites de la sala</b><small>Cómo se ven el tiempo, los goles y el estadio en la sala: como en Haxball, o en cuadros.</small></span>
@@ -1287,6 +1300,26 @@ document.querySelectorAll("[data-orden]").forEach((b) => b.onclick = () => { fil
 $("buscarSala").oninput = (e) => { filtroSalas.texto = e.target.value; pintarSalasHx(); };
 $("actualizarSalas").onclick = () => cargarSalas(true);
 
+// Salas y Buscar sala abren la lista ya tematizada, no el panel alternativo.
+let buscandoPrincipal=false;
+async function buscarSalasPrincipal(){
+  if(buscandoPrincipal)return;
+  buscandoPrincipal=true;
+  try{
+    const r=await river.listaSalasPrincipal();
+    if(!r?.ok){if(!r?.cancelado)avisar(r?.mensaje||"No se pudo abrir la lista de salas.");return;}
+    if(!$("replays").hidden)cerrarReplays();
+    if(!$("visor").hidden)cerrarVisor();
+    window.cerrarInicio?.();
+    // Si al salir se abrió la confirmación de envío de una rec, no ocultarla.
+    if(abierta==="rec")return;
+    if(abierta)cerrar();
+    await river.panel(false);
+    await river.enfocarJuego();
+  }catch{avisar("No se pudo abrir la lista de salas.");}
+  finally{buscandoPrincipal=false;}
+}
+window.buscarSalasPrincipal=buscarSalasPrincipal;
 function abrir(nombre, lado) {
   if (!$("replays").hidden) cerrarReplays();
   if (!$("visor").hidden) cerrarVisor(); // si no, el visor de clips tapaba el panel que abrías
@@ -1345,11 +1378,12 @@ function cerrar() {
   river.panel(!!(window.inicioAbierto && window.inicioAbierto()));
   window.sincronizarLobby?.();
 }
-document.querySelectorAll(".nav[data-panel]").forEach((b) => (b.onclick = () => abrir(b.dataset.panel, ladoDe(b))));
+document.querySelectorAll(".nav[data-panel]").forEach((b) => (b.onclick = () => b.dataset.panel==="jugar"?buscarSalasPrincipal():abrir(b.dataset.panel, ladoDe(b))));
 $("cerrar").onclick = cerrar;
 $("navEntrenar").onclick = () => { if (!$("replays").hidden) cerrarReplays(); if (abierta) cerrar(); window.cerrarInicio?.(); river.entrenar(); };  // partido contra la IA, en su propia ventana
 $("fondoPanel").addEventListener("mousedown", cerrar);  // tocar afuera del panel lo cierra (y vuelve a la cancha)
 document.addEventListener("keydown", (e) => {
+  if(e.key==="Escape"&&$("pelFotoEditor").open)return;
   if (e.key === "Escape" && abierta === "ajustes" && $("buscarAj").value) { e.preventDefault(); return limpiarBusqueda(); }  // primero borra la búsqueda
   if (e.key === "Escape" && abierta) cerrar();
   if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "f" && abierta === "ajustes") { e.preventDefault(); $("buscarAj").focus(); $("buscarAj").select(); }
@@ -1531,13 +1565,83 @@ $("restaurarArena").onclick=()=>{
   const capa=Object.fromEntries(Object.entries(aj.capa||{}).filter(([k])=>!claves.has(k)));
   capa.arenaEstilo="monumental";aj.capa=capa;guardar({capa});
 };
-$("pelFotoElegir").onclick=async()=>{
-  const r=await river.elegirFoto();
-  if(!r)return;
-  if(!r.ok){$("pelFotoNota").textContent=r.mensaje||"No se pudo abrir la imagen.";return;}
-  await guardar({pelFoto:r.foto,capa:{...(aj.capa||{}),pelota:"personalizada"}});
+let editorBalon=null, abriendoEditorBalon=false, guardandoBalon=false;
+const fotoBalonValida=v=>typeof v==="string"&&v.startsWith("data:image/png;base64,");
+function recorteBalon(w,h,zoom,x,y){
+  const acotar=(v,min,max,def)=>Number.isFinite(Number(v))?Math.min(max,Math.max(min,Number(v))):def;
+  const lado=Math.min(w,h)/(acotar(zoom,100,400,100)/100);
+  return {lado,x:(w-lado)*(acotar(x,-100,100,0)+100)/200,y:(h-lado)*(acotar(y,-100,100,0)+100)/200};
+}
+function pintarEditorBalon(){
+  if(!editorBalon)return;
+  const {imagen}=editorBalon, zoom=+$("pelFotoZoom").value,x=+$("pelFotoX").value,y=+$("pelFotoY").value;
+  const r=recorteBalon(imagen.naturalWidth,imagen.naturalHeight,zoom,x,y);
+  $("pelFotoZoomValor").textContent=zoom+"%";
+  const dibujar=(l,circular)=>{const g=l.getContext("2d"),n=l.width;g.clearRect(0,0,n,n);g.save();
+    if(circular){g.beginPath();g.arc(n/2,n/2,n/2,0,Math.PI*2);g.clip();}
+    g.fillStyle=capaDe().pelColor||"#ffffff";g.fillRect(0,0,n,n);
+    g.imageSmoothingEnabled=true;g.imageSmoothingQuality="high";
+    g.drawImage(imagen,r.x,r.y,r.lado,r.lado,0,0,n,n);g.restore();};
+  dibujar($("pelFotoRecorte"),false);dibujar($("pelFotoPreview"),true);
+}
+function valoresEditorBalon(v={}) {
+  $("pelFotoZoom").value=v.zoom??100;$("pelFotoX").value=v.x??0;$("pelFotoY").value=v.y??0;pintarEditorBalon();
+}
+async function abrirEditorBalon(foto,encuadre){
+  if(!fotoBalonValida(foto))return;
+  const imagen=new Image();imagen.src=foto;await imagen.decode();
+  if(!imagen.naturalWidth||!imagen.naturalHeight)throw Error("Imagen vacía");
+  editorBalon={imagen,foto};$("pelFotoEditorEstado").textContent="";
+  valoresEditorBalon(encuadre||{});$("pelFotoEditor").showModal();
+}
+async function editarBalon(nueva){
+  if(abriendoEditorBalon||$("pelFotoEditor").open)return;
+  abriendoEditorBalon=true;
+  try{
+    if(nueva){const r=await river.elegirFotoBalon();if(!r)return;if(!r.ok){$("pelFotoNota").textContent=r.mensaje||"No se pudo abrir la imagen.";return;}
+      await abrirEditorBalon(r.foto);
+    }else{const origen=fotoBalonValida(aj.pelFotoOrigen);await abrirEditorBalon(origen?aj.pelFotoOrigen:aj.pelFoto,origen?aj.pelFotoEncuadre:null);}
+  }catch{$("pelFotoNota").textContent="No se pudo abrir la imagen.";}
+  finally{abriendoEditorBalon=false;}
+}
+$("pelFotoElegir").onclick=()=>editarBalon(true);
+$("pelFotoAjustar").onclick=()=>editarBalon(false);
+$("pelFotoRestablecer").onclick=()=>valoresEditorBalon();
+for(const id of ["pelFotoZoom","pelFotoX","pelFotoY"])$(id).oninput=pintarEditorBalon;
+const lienzoEditorBalon=$("pelFotoRecorte");
+let arrastreBalon=null;
+lienzoEditorBalon.onpointerdown=e=>{
+  if(!editorBalon||e.button!==0)return;
+  const {imagen}=editorBalon,zoom=+$("pelFotoZoom").value;
+  arrastreBalon={id:e.pointerId,x:e.clientX,y:e.clientY,baseX:+$("pelFotoX").value,baseY:+$("pelFotoY").value,r:recorteBalon(imagen.naturalWidth,imagen.naturalHeight,zoom,0,0),size:lienzoEditorBalon.getBoundingClientRect().width};
+  lienzoEditorBalon.setPointerCapture(e.pointerId);
 };
-$("pelFotoQuitar").onclick=()=>guardar({pelFoto:"",capa:{...(aj.capa||{}),pelota:"3d"}});
+lienzoEditorBalon.onpointermove=e=>{
+  const a=arrastreBalon;if(!a||!editorBalon||a.id!==e.pointerId||!a.size)return;
+  const {imagen}=editorBalon;
+  const mover=(base,delta,resto)=>resto>0?Math.min(100,Math.max(-100,base-delta*a.r.lado/a.size/resto*200)):0;
+  $("pelFotoX").value=mover(a.baseX,e.clientX-a.x,imagen.naturalWidth-a.r.lado);
+  $("pelFotoY").value=mover(a.baseY,e.clientY-a.y,imagen.naturalHeight-a.r.lado);pintarEditorBalon();
+};
+lienzoEditorBalon.onpointerup=lienzoEditorBalon.onpointercancel=lienzoEditorBalon.onlostpointercapture=()=>{arrastreBalon=null;};
+$("pelFotoCancelar").onclick=()=>{if(!guardandoBalon)$("pelFotoEditor").close();};
+$("pelFotoEditor").addEventListener("cancel",e=>{if(guardandoBalon)e.preventDefault();});
+$("pelFotoEditor").addEventListener("close",()=>{editorBalon=null;arrastreBalon=null;});
+$("pelFotoGuardar").onclick=async()=>{
+  if(!editorBalon||guardandoBalon)return;
+  guardandoBalon=true;$("pelFotoGuardar").disabled=$("pelFotoCancelar").disabled=true;
+  try{
+    const v={zoom:+$("pelFotoZoom").value,x:+$("pelFotoX").value,y:+$("pelFotoY").value};
+    const {imagen,foto}=editorBalon,r=recorteBalon(imagen.naturalWidth,imagen.naturalHeight,v.zoom,v.x,v.y);
+    const l=document.createElement("canvas");l.width=l.height=128;
+    const g=l.getContext("2d");g.imageSmoothingEnabled=true;g.imageSmoothingQuality="high";
+    g.drawImage(imagen,r.x,r.y,r.lado,r.lado,0,0,128,128);
+    await guardar({pelFoto:l.toDataURL("image/png"),pelFotoOrigen:foto,pelFotoEncuadre:v,capa:{...(aj.capa||{}),pelota:"personalizada"}});
+    $("pelFotoEditor").close();
+  }catch{$("pelFotoEditorEstado").textContent="No se pudo guardar la imagen. Intentá nuevamente.";}
+  finally{guardandoBalon=false;$("pelFotoGuardar").disabled=$("pelFotoCancelar").disabled=false;}
+};
+$("pelFotoQuitar").onclick=()=>guardar({pelFoto:"",pelFotoOrigen:"",pelFotoEncuadre:null,capa:{...(aj.capa||{}),pelota:"3d"}});
 function pintarCapa() {
   const c = capaDe(), apagado = aj.parchesJuego === false;
   const foto=typeof aj.pelFoto==="string"&&aj.pelFoto.startsWith("data:image/png;base64,")?aj.pelFoto:"";
@@ -1546,7 +1650,7 @@ function pintarCapa() {
   $("pelFotoVista").hidden=!foto;if(foto&&$("pelFotoVista").getAttribute("src")!==foto)$("pelFotoVista").src=foto;
   if(!foto)$("pelFotoVista").removeAttribute("src");
   $("pelFotoNota").textContent=foto?"Imagen guardada en esta PC.":"Importá una imagen de tu PC.";
-  $("pelFotoElegir").disabled=apagado;$("pelFotoQuitar").disabled=apagado||!foto;
+  $("pelFotoElegir").disabled=apagado;$("pelFotoQuitar").disabled=apagado||!foto;$("pelFotoAjustar").disabled=apagado||!foto;
   $("capaNota").classList.toggle("alerta", apagado);
   $("capaNota").textContent = apagado ? "Para usar esto, prendé «Mejoras de T3A adentro de Haxball» en General y recargá Haxball."
     : "Se dibuja arriba de la cancha de Haxball, en cualquier sala y en las recs. Los cambios se ven al toque y sólo los ves vos.";
@@ -1969,7 +2073,7 @@ document.querySelectorAll("[data-rec]").forEach((b) => (b.onclick = async () => 
 
 /* ---------- jugar ---------- */
 $("formSala").onsubmit = async (e) => { e.preventDefault(); if(await entrarDesdePanel($("link").value,e.submitter))$("link").value = ""; };
-$("verSalas").onclick = () => entrarDesdePanel("", $("verSalas"));
+$("verSalas").onclick = buscarSalasPrincipal;
 $("paginaClub").onclick = () => river.paginaClub();
 const clicSala = async (e) => {
   const estrella = e.target.closest("[data-favorita]");
@@ -2270,7 +2374,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("bien
 (async () => {
   aj = await river.ajustes();
   river.alAjustes((a) => { aj = { ...aj, ...a }; pintarAjustes(); });
-  river.alAbrirPanel((nombre) => { if (abierta !== nombre) abrir(nombre, ["ajustes","perfiles"].includes(nombre)?"der":"izq"); else river.panel(true); });
+  river.alAbrirPanel((nombre) => { if(nombre==="jugar")buscarSalasPrincipal(); else if (abierta !== nombre) abrir(nombre, ["ajustes","perfiles"].includes(nombre)?"der":"izq"); else river.panel(true); });
   pintarAjustes();
   prepararPerfiles();
   if (!aj.bienvenidaVista) mostrarBienvenida();else mostrarNovedades();

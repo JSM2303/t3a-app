@@ -63,6 +63,7 @@
     ini.hidden=true;navActivo();if(!abierta)river.panel(false);
   }
   function ir(id){
+    if(id==="jugar"){window.buscarSalasPrincipal();return;}
     if(id==="entrenar"){cerrarInicio();river.entrenar();return;}
     if(id==="replays"){abrirReplays();return;}
     if(id==="clips"){abrirVisor();return;}

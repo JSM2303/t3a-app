@@ -1,0 +1,23 @@
+"use strict";
+const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
+const root=path.resolve(__dirname,".."),html=fs.readFileSync(path.join(root,"interfaz.html"),"utf8"),main=fs.readFileSync(path.join(root,"main.js"),"utf8"),inicio=fs.readFileSync(path.join(root,"inicio.js"),"utf8");
+assert(html.includes('b.dataset.panel==="jugar"?buscarSalasPrincipal()'));
+assert(inicio.includes('if(id==="jugar"){window.buscarSalasPrincipal();return;}'));
+const sender={},calls=[],partido={enSala:false};
+let handler,visible=true,confirm=1;
+const ctx=vm.createContext({ipcMain:{handle:(name,f)=>{assert.equal(name,"lista-salas-principal");handler=f;}},interfaz:{webContents:{...sender,send:n=>calls.push(n)}},juego:{webContents:{isDestroyed:()=>false}},partido,enCancha:false,dialog:{showMessageBox:async()=>({response:confirm})},ventana:{},marcosHaxball:()=>[{executeJavaScript:async()=>visible}],abrirSala:async t=>calls.push(["abrir",t]),entrenar:{cerrar:()=>calls.push("cerrar-entreno")}});
+vm.runInContext(main.slice(main.indexOf("let abriendoListaPrincipal=false;"),main.indexOf('ipcMain.handle("panel"')),ctx);
+(async()=>{
+ const e={sender:ctx.interfaz.webContents};
+ assert(!(await handler({sender:{}})).ok);
+ assert((await handler(e)).ok);assert(!calls.some(Array.isArray));
+ calls.length=0;visible=false;assert((await handler(e)).ok);assert.deepEqual(calls[0],["abrir",""]);
+ calls.length=0;partido.enSala=true;assert((await handler(e)).cancelado);assert.equal(calls.length,0);
+ confirm=0;assert((await handler(e)).ok);assert.deepEqual(calls[0],["abrir",""]);
+ const uiCalls=[],window={cerrarInicio:()=>uiCalls.push("inicio")},ui=vm.createContext({window,$:()=>({hidden:true}),abierta:"ajustes",cerrar:()=>uiCalls.push("panel"),avisar:m=>uiCalls.push(m),river:{listaSalasPrincipal:async()=>({ok:true}),panel:async b=>uiCalls.push(b),enfocarJuego:async()=>uiCalls.push("foco")}});
+ vm.runInContext(html.slice(html.indexOf("let buscandoPrincipal=false;"),html.indexOf("function abrir(nombre, lado)")),ui);
+ await window.buscarSalasPrincipal();assert.deepEqual(uiCalls,["inicio","panel",false,"foco"]);
+ uiCalls.length=0;ui.abierta="rec";await window.buscarSalasPrincipal();assert.deepEqual(uiCalls,["inicio"]);
+ uiCalls.length=0;ui.river.listaSalasPrincipal=async()=>({ok:false,cancelado:true});await window.buscarSalasPrincipal();assert.equal(uiCalls.length,0);
+ console.log("OK: lista nativa directa, conserva filtros, confirmación de salida y cancelación.");
+})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -323,7 +323,7 @@ function crearVentana() {
 // ---------- lo que piden la interfaz y el juego ----------
 // el juego (Haxball) recibe los ajustes sin las claves de identidad de los perfiles: esas sólo las ve la interfaz de T3A
 const kitsParaJuego = () => { const k = camisetas.paraCapa(ajustes.camisetas); if (!k) return null; const l = camisetas.limpiar(ajustes.camisetas); return { ...k, fondoRojo: camisetas.degrade(l.rojo), fondoAzul: camisetas.degrade(l.azul) }; };
-const ajustesParaJuego = () => ({ ...ajustes, ab, acento: colorTema.acento(ajustes.colorTema), kits: kitsParaJuego(), mapaTeclas: teclas.mapa(ajustes.teclas, ajustes.macros), perfiles: (ajustes.perfiles || []).map(({ clave, ...resto }) => ({ ...resto, conClave: !!clave })) });
+const ajustesParaJuego = () => { const {pelFotoOrigen, pelFotoEncuadre, ...ajustesJuego}=ajustes; return ({ ...ajustesJuego, ab, acento: colorTema.acento(ajustes.colorTema), kits: kitsParaJuego(), mapaTeclas: teclas.mapa(ajustes.teclas, ajustes.macros), perfiles: (ajustes.perfiles || []).map(({ clave, ...resto }) => ({ ...resto, conClave: !!clave })) }); };
 const esDelJuego = (e) => juego && e.sender === juego.webContents;
 const competitivo = require("./competitivo").crearRegistro(path.join(app.getPath("userData"),"competitivo.json"));
 ipcMain.handle("competitivo-leer",(e,id)=>{
@@ -601,6 +601,28 @@ ipcMain.handle("sala", async (e, texto) => {
     console.warn("T3A: no pude abrir la sala:",err?.code||err?.message);
     return {ok:false,mensaje:"No pude abrir la sala. Actualizá la lista o revisá tu conexión e intentá otra vez."};
   }
+});
+// La lista principal ya existe en Haxball y usa la presentación propia de T3A.
+let abriendoListaPrincipal=false;
+ipcMain.handle("lista-salas-principal", async e=>{
+  if(e.sender!==interfaz?.webContents||!juego||juego.webContents.isDestroyed())return {ok:false,mensaje:"El juego no está disponible."};
+  if(abriendoListaPrincipal)return {ok:false,cancelado:true};
+  abriendoListaPrincipal=true;
+  try{
+    if(partido.enSala||enCancha){
+      const r=await dialog.showMessageBox(ventana,{type:"question",title:"Abrir lista de salas",message:"¿Salir de la sala actual para buscar otra?",detail:"Se guardará la grabación automática antes de salir.",buttons:["Salir y buscar sala","Cancelar"],defaultId:1,cancelId:1,noLink:true});
+      if(r.response!==0)return {ok:false,cancelado:true};
+      await abrirSala("");
+    }else{
+      // Si la lista ya está abierta, conservar su selección, filtros y favoritos.
+      const lista=await Promise.all(marcosHaxball().map(f=>f.executeJavaScript('!!document.querySelector(".roomlist-view")?.getClientRects().length').catch(()=>false)));
+      if(!lista.some(Boolean))await abrirSala("");
+    }
+    entrenar.cerrar();
+    interfaz?.webContents.send("cerrar-inicio");
+    return {ok:true};
+  }catch{return {ok:false,mensaje:"No se pudo abrir la lista de salas. Intentá nuevamente."};}
+  finally{abriendoListaPrincipal=false;}
 });
 ipcMain.handle("panel", (e, abierto) => {
   if (e.sender !== interfaz?.webContents) return;
@@ -1774,6 +1796,22 @@ ipcMain.handle("elegir-foto", async (e) => {
   const { width: w, height: h } = img.getSize(), lado = Math.min(w, h);
   const cuadrada = img.crop({ x: Math.floor((w - lado) / 2), y: Math.floor((h - lado) / 2), width: lado, height: lado });  // el centro, cuadrado
   return { ok: true, foto: cuadrada.resize({ width: 128, height: 128, quality: "best" }).toDataURL() };
+});
+// Obtener la imagen del balón sin recortar: el editor sólo guarda una textura final
+// de 128 px para usar en el juego. La imagen fuente es local y no se envía al juego.
+ipcMain.handle("elegir-foto-balon", async e=>{
+  if(e.sender!==interfaz?.webContents)return null;
+  try{
+    const r=await dialog.showOpenDialog(ventana,{title:"Elegir imagen del balón",properties:["openFile"],filters:[{name:"Imágenes",extensions:["png","jpg","jpeg","webp","gif","bmp"]}]});
+    if(r.canceled||!r.filePaths[0])return null;
+    if(fs.statSync(r.filePaths[0]).size>30*1024*1024)return {ok:false,mensaje:"Elegí una imagen de menos de 30 MB."};
+    const img=nativeImage.createFromPath(r.filePaths[0]);
+    if(img.isEmpty())return {ok:false,mensaje:"No se pudo abrir la imagen."};
+    const {width:w,height:h}=img.getSize(), factor=Math.min(1,768/Math.max(w,h));
+    const origen=(factor<1?img.resize({width:Math.max(1,Math.round(w*factor)),height:Math.max(1,Math.round(h*factor)),quality:"best"}):img).toDataURL();
+    if(!origen.startsWith("data:image/png;base64,")||origen.length>3500000)return {ok:false,mensaje:"No se pudo preparar la imagen."};
+    return {ok:true,foto:origen};
+  }catch{return {ok:false,mensaje:"No se pudo leer la imagen."};}
 });
 // las fotos para la cancha: la tuya (la del perfil activo) y las del club (/foto), ya bajadas como data: para que el
 // lienzo de Haxball no quede «manchado» (si no, los clips con F9 dejan de andar)
