@@ -29,3 +29,6 @@ La primera prueba real mostró que el grabador manual funcionaba, pero la grabac
 - Entra a una sala pública antes del inicio de un partido. No pulses Grabar. Debe aparecer «REC · Grabación automática iniciada» y el indicador en rojo. En Recs, la línea de estado debe decir «Grabación automática activa».
 - Termina el partido. Espera a que el estado indique «Rec automática guardada» y revisa la última grabación en Replays.
 - Si falla, captura la línea de estado de Recs. No publiques hasta comprobarlo en Windows. Si el motor de la sala no permite iniciar una rec nativa o cambia su estructura, la función debe informar el problema en lugar de ocultarlo.
+
+## Corrección del permiso interno
+Si Recs mostraba «No se autorizó el inicio de la grabación local» con la opción marcada, esta revisión corrige las respuestas síncronas de Electron. No se debe marcar «Tengo autorización para compartir las grabaciones» para guardar localmente. Repite la prueba en una sala pública; confirma el indicador rojo, la aparición del archivo HBR2 y que sea reproducible.

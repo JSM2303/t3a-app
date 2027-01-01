@@ -24,3 +24,7 @@
 - Captura temprana del botón nativo del grabador, con puente de eventos para los contextos aislados de Electron. La identidad de grabación ya no depende de la vista visible del juego.
 - Señales de transición del motor para empezar y detener la rec; confirmación de activación nativa y respaldo DOM/chat. Sin captura de vídeo ni nuevo trabajo de grabación por frame.
 - Recs muestra el estado de activación y el último archivo automático guardado; aviso visible al iniciar. La prueba real de Windows sigue pendiente.
+
+## Corrección del permiso interno de rec automática
+- Los dos mensajes síncronos de inicio y preparación del guardado responden exactamente una vez, después de validar el origen y los datos. No se envía una denegación provisional.
+- Prueba de regresión con respuesta de un solo envío y controlador de rec conectado al IPC simulado. La validación en una sala real de Windows sigue pendiente.

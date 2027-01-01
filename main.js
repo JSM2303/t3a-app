@@ -993,21 +993,30 @@ function anfitrionGraba(){
  const codigo=partido.codigo;
  return !!(codigo&&sala?.modo&&sala.modo!=="sin"&&sala.link==="https://www.haxball.com/play?c="+codigo);
 }
+// sendSync responde al asignar returnValue: nunca enviar un valor provisional.
 ipcMain.on("rec-auto-contexto",e=>{
- e.returnValue=false;
- if(!recAutoOrigen(e)||ajustes.recAutomatica===false)return;
- if(sala?.modo&&sala.modo!=="sin"&&sala.link&&!partido.codigo){e.returnValue="esperar";return;}
- e.returnValue=anfitrionGraba()?"anfitrion":true;
+ let respuesta=false;
+ try{
+  if(recAutoOrigen(e)&&ajustes.recAutomatica!==false){
+   if(sala?.modo&&sala.modo!=="sin"&&sala.link&&!partido.codigo)respuesta="esperar";
+   else respuesta=anfitrionGraba()?"anfitrion":true;
+  }
+ }catch{}
+ e.returnValue=respuesta;
 });
 ipcMain.on("rec-auto-preparar",(e,d)=>{
- e.returnValue=null;
- if(!recAutoOrigen(e)||!Number.isFinite(d?.inicio)||!["victoria","detenido","salida","desactivada"].includes(d.motivo))return;
- const ahora=Date.now(),inicio=Math.min(ahora,Math.max(ahora-86400000,d.inicio));
- const local=recMetaLocal?.sala===partido?recMetaLocal:null;
- const auto=autoRecExterna?.sala===partido?autoRecExterna:null;
- const dato=auto||local;
- const token=crypto.randomBytes(12).toString("hex");
- recAutoPendiente={token,origen:e.sender,vence:ahora+10000,inicio,parcial:d.parcial===true||d.motivo!=="victoria",tipo:dato?.tipo||null,meta:dato?.meta||null};
+ let token=null;
+ try{
+  if(recAutoOrigen(e)&&Number.isFinite(d?.inicio)&&["victoria","detenido","salida","desactivada"].includes(d.motivo)){
+   const ahora=Date.now(),inicio=Math.min(ahora,Math.max(ahora-86400000,d.inicio));
+   const local=recMetaLocal?.sala===partido?recMetaLocal:null;
+   const auto=autoRecExterna?.sala===partido?autoRecExterna:null;
+   const dato=auto||local;
+   const clave=crypto.randomBytes(12).toString("hex");
+   recAutoPendiente={token:clave,origen:e.sender,vence:ahora+10000,inicio,parcial:d.parcial===true||d.motivo!=="victoria",tipo:dato?.tipo||null,meta:dato?.meta||null};
+   token=clave;
+  }
+ }catch{}
  e.returnValue=token;
 });
 ipcMain.on("rec-auto-cancelar",(e,token)=>{if(recAutoOrigen(e)&&recAutoPendiente?.token===token)recAutoPendiente=null;});
