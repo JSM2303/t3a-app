@@ -1,0 +1,25 @@
+"use strict";
+const assert=require("node:assert/strict");
+const {procesarMensajes,validarRegistro,crearLector,REGISTRO_URL,bytesLimitados}=require("../fotos-club.cjs");
+const a={id:"123456789012345678",avatar:"a".repeat(32),discriminator:"0000"};
+const b={id:"223456789012345678",avatar:null,discriminator:"0000"};
+const m=(i,content,author=a,extra={})=>({id:String(100000000000000000n+BigInt(i)),content,author,...extra});
+(async()=>{
+const reg=procesarMensajes([m(4,"!foto jsm",b),m(3,"!foto JSM"),m(2,"!foto Otro"),m(1,"hola"),m(5,"!foto __proto__",b),m(6,"!foto BOT",{...b,bot:true}),m(7,"!foto WEB",b,{webhook_id:"123"})]);
+assert.deepEqual(reg.fotos,[{nick:"JSM",foto:"https://cdn.discordapp.com/avatars/"+a.id+"/"+a.avatar+".png?size=64"}]);
+assert.deepEqual(validarRegistro(reg),reg.fotos);
+assert.equal(procesarMensajes([m(1,"!foto JSM"),m(2,"!quitarfoto")]).fotos.length,0);
+assert.equal(procesarMensajes([m(1,"!foto JSM"),m(2,"!quitarfoto"),m(3,"!foto jsm",b)]).fotos[0].nick,"jsm");
+assert.throws(()=>validarRegistro({version:1,fotos:[{nick:"JSM",foto:"https://evil.test/x"}]}));
+assert.throws(()=>validarRegistro({version:1,fotos:[{nick:"constructor",foto:reg.fotos[0].foto}]}));
+assert.throws(()=>validarRegistro({version:1,fotos:[...reg.fotos,...reg.fotos]}));
+await assert.rejects(bytesLimitados(new Response("12345"),4));
+let t=0, calls=0, fail=false, data=reg;
+const leer=crearLector({ahora:()=>t,fetcher:async (url,opts)=>{calls++;assert.equal(url,REGISTRO_URL);assert.equal(opts.redirect,"error");if(fail)throw Error("off");return new Response(JSON.stringify(data));}});
+assert.deepEqual(await Promise.all([leer(),leer()]),[reg.fotos,reg.fotos]);assert.equal(calls,1);
+t+=60000;data={version:1,fotos:[]};assert.deepEqual(await leer(),[]);
+t+=60000;data=reg;assert.deepEqual(await leer(),reg.fotos);
+t+=60000;fail=true;assert.deepEqual(await leer(),reg.fotos);
+t+=30*60000;assert.deepEqual(await leer(),[]);
+console.log("Fotos: opt-in, retirada, conflictos, validación, caché y límites OK");
+})().catch(e=>{console.error(e);process.exitCode=1;});

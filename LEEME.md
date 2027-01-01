@@ -81,8 +81,8 @@ igual que en Haxball normal.
   en una ventana de la app o con tu navegador (la app escucha 5 minutos en `127.0.0.1:53134`, sólo en tu PC). En el
   Developer Portal de esa app, OAuth2 → Redirects tiene que tener exactamente `http://127.0.0.1:53134/callback`. Cada perfil puede usar
   como foto la de Discord o una tuya: sale en la barra, en los perfiles, en la pantalla de inicio, en las listas de la
-  sala y en tu jugador dentro de la cancha (llena casi todo el jugador, con un aro finito del color del equipo). Los del club que escriben **/foto** en el
-  Discord comparten la suya: T3A BOT la publica y T3A app la pone en su jugador. Sólo cambia lo que ve cada uno
+  sala y en tu jugador dentro de la cancha (llena casi todo el jugador, con un aro finito del color del equipo). Los del club que escriben **!foto TU_NICK** en el canal de fotos de
+  Discord consienten publicar su nick y enlace de avatar en GitHub. **!quitarfoto** retira la entrada vigente (el historial público puede conservarla). T3A app la pone en su jugador. Sólo cambia lo que ve cada uno
   en su pantalla: a la sala siguen viajando las 2 letras del avatar. Se apaga en Ajustes → Cancha → «Fotos en la cancha».
 - **Pantalla de inicio**: la de elegir nick, con el logo de T3A app, tus perfiles para entrar con un clic y el
   próximo partido del club.

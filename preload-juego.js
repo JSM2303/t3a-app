@@ -2367,7 +2367,7 @@ function programar() {
   pendiente=setTimeout(ejecutar,enPartido===true?450:250);
 }
 
-// ---------- fotos en la cancha: la tuya y las de los del club que la compartieron (/foto en Discord) ----------
+// ---------- fotos en la cancha: la tuya y las de los del club que la compartieron (!foto en Discord) ----------
 // Haxball pinta cada jugador con un dibujo de 64×64 (la camiseta y las 2 letras del avatar) y abajo su nombre en otro
 // de 160×34; los dos se crean juntos para cada jugador. Acá se los junta y, si ese nombre tiene foto, al pintar el
 // jugador se usa la camiseta con la foto en el medio (queda un aro con los colores del equipo). Sólo cambia lo que se
@@ -2375,9 +2375,11 @@ function programar() {
 try {
   if(!ajustes.ab?.fotosOriginal)webFrame.executeJavaScript(`(() => {
     if (window.__riverFotos) return;
-    const fotos = new Map();
+    const fotos = new Map(), spritesConFoto = new Set();
     let version = 0, miNombre = "";
     window.__riverFotos = (mapa, nombreMio) => {
+      for(const sprite of spritesConFoto){delete sprite.__t3aFoto;delete sprite.__t3aFotoHD;}
+      spritesConFoto.clear();
       fotos.clear();
       miNombre = nombreMio || "";
       for (const [nombre, url] of Object.entries(mapa || {})) {
@@ -2444,6 +2446,7 @@ try {
       const lado = Math.min(foto.naturalWidth, foto.naturalHeight);
       drawImage.call(g, foto, (foto.naturalWidth - lado) / 2, (foto.naturalHeight - lado) / 2, lado, lado, 6, 6, 52, 52);
       g.restore();
+      spritesConFoto.add(dato.avatar);
       dato.avatar.__t3aFoto = dato.lienzo = c;
       dato.avatar.__t3aFotoHD={foto,base:dato.base};
       dato.hecho = createPattern.call(g, c, "no-repeat");
@@ -2462,14 +2465,16 @@ try {
       } });
   })();`);
 } catch { /* sin fotos: Haxball pinta como siempre */ }
-let fotosJugadores = {}, fotosPedidas = 0;
+let fotosJugadores = Object.create(null), fotosPedidas = 0, solicitudFotos = 0;
 function pedirFotos(ya) {
   if(ajustes.ab?.fotosOriginal)return;
-  if(ajustes.modoCompetitivo===true){webFrame.executeJavaScript('window.__riverFotos&&window.__riverFotos({},"")').catch(()=>{});return;}
+  if(ajustes.modoCompetitivo===true||ajustes.fotosCancha===false){solicitudFotos++;fotosJugadores=Object.create(null);webFrame.executeJavaScript('window.__riverFotos&&window.__riverFotos({},"")').catch(()=>{});fotosPedidas=0;return;}
   if (!ya && Date.now() - fotosPedidas < 10 * 60 * 1000) return;
   fotosPedidas = Date.now();
+  const solicitud=++solicitudFotos;
   ipcRenderer.invoke("fotos-cancha").then((f) => {
-    const mapa = { ...(f?.club || {}) };
+    if(solicitud!==solicitudFotos||ajustes.modoCompetitivo===true||ajustes.fotosCancha===false)return;
+    const mapa = Object.assign(Object.create(null), f?.club || {});
     const yo = miNick();
     if (f?.mia && yo) mapa[yo] = f.mia;
     if(ajustes.modoCompetitivo===true)return;

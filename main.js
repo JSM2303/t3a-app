@@ -1813,12 +1813,26 @@ ipcMain.handle("elegir-foto-balon", async e=>{
     return {ok:true,foto:origen};
   }catch{return {ok:false,mensaje:"No se pudo leer la imagen."};}
 });
-// las fotos para la cancha: la tuya (la del perfil activo) y las del club (/foto), ya bajadas como data: para que el
-// lienzo de Haxball no quede «manchado» (si no, los clips con F9 dejan de andar)
-const fotosBajadas = new Map();
-async function fotoDe(url) {
-  if (!fotosBajadas.has(url)) fotosBajadas.set(url, aDatoUrl(url, 64).catch(() => null));
-  return fotosBajadas.get(url);
+// Fotos del club: registro independiente del cronograma y de las grabaciones.
+const {crearLector:crearLectorFotos,bytesLimitados,urlValida}=require("./fotos-club.cjs");
+const leerFotosClub=crearLectorFotos();
+const fotosBajadas=new Map();
+async function fotoDe(url){
+  if(!urlValida(url))return null;
+  if(fotosBajadas.has(url))return fotosBajadas.get(url);
+  const p=(async()=>{
+    try{
+      const r=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(6000)});
+      if(!/^image\/png(?:;|$)/i.test(r.headers.get("content-type")||""))return null;
+      const img=nativeImage.createFromBuffer(await bytesLimitados(r,128*1024));
+      if(img.isEmpty())return null;
+      return img.resize({width:64,height:64,quality:"best"}).toDataURL();
+    }catch{return null;}
+  })();
+  fotosBajadas.set(url,p);
+  const dato=await p;
+  if(!dato&&fotosBajadas.get(url)===p)fotosBajadas.delete(url);
+  return dato;
 }
 function miFoto() {
   const p = (ajustes.perfiles || []).find((x) => x.id === ajustes.perfilActivo);
@@ -1827,16 +1841,27 @@ function miFoto() {
   if (cual === "discord" && ajustes.discordCuenta?.foto) return ajustes.discordCuenta.foto;
   return null;
 }
+let fotosClubPendientes=null;
+async function cargarFotosClub(){
+  if(fotosClubPendientes)return fotosClubPendientes;
+  fotosClubPendientes=(async()=>{
+    const registro=await leerFotosClub(), activos=new Set(registro.map(f=>f.foto));
+    for(const url of fotosBajadas.keys())if(!activos.has(url))fotosBajadas.delete(url);
+    const club=Object.create(null);
+    for(let i=0;i<registro.length;i+=6){
+      await Promise.all(registro.slice(i,i+6).map(async f=>{
+        const dato=await fotoDe(f.foto);if(dato)club[f.nick]=dato;
+      }));
+    }
+    return club;
+  })();
+  try{return await fotosClubPendientes;}finally{fotosClubPendientes=null;}
+}
 ipcMain.handle("fotos-cancha", async () => {
-  if (ajustes.fotosCancha === false) return { mia: null, club: {} };
-  await traerProximos();
-  const club = {};
-  for (const f of (datosClub?.fotos || []).slice(0, 200)) {
-    if (!f?.nick || !/^https:\/\/cdn\.discordapp\.com\//.test(f.foto || "")) continue;
-    const dato = await fotoDe(f.foto);
-    if (dato) club[f.nick] = dato;
-  }
-  return { mia: miFoto(), club };
+  if(ajustes.fotosCancha===false||ajustes.modoCompetitivo===true)return {mia:null,club:{}};
+  const club=await cargarFotosClub();
+  if(ajustes.fotosCancha===false||ajustes.modoCompetitivo===true)return {mia:null,club:{}};
+  return {mia:miFoto(),club};
 });
 
 // ---------- silenciar a alguien en el chat (sólo para vos: los demás lo siguen viendo) ----------
