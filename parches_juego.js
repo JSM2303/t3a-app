@@ -11,6 +11,7 @@ const { gigliotti } = require("./gigliotti");
 const { crearEstadisticas, estadisticasSala } = require("./estadisticas");
 const { reconocerVictoria }=require("./victoria");
 const { presentacionSala } = require("./presentacion");
+const { crearCacheCanchaEstatica } = require("./cache-cancha-estatica");
 const { capaSala, encontrarNombres, CAPA_BASE, crearPlanificador, crearPlanificadorFluido,crearGuardianLatencia,resumirRuta,encuadrePanoramico,crearProtectorRed } = require("./capa_sala"), { estadioSala, ESTADIO_BASE } = require("./estadio");
 
 // cambia un pedazo que tiene que estar una sola vez (si está dos veces o ninguna, no se arriesga)
@@ -112,8 +113,8 @@ const PARCHES = [
       // el dibujador: (a = la sala, b = mi número). Ahí empieza cada cuadro
       [/(\(a,b\)\{)(var c=window\.performance\.now\(\);let d=\(c-this\.[\w$]+\)\/1E3;)/, "$1window.__RC&&window.__RC.inicio(a,b,this);$2"],
       // la cancha ya está dibujada y todavía no los discos: va lo de abajo
-      [/(this\.([\w$]+)\.lineWidth=)3;this\.([\w$]+)\(c\.([\w$]+)\);(this\.[\w$]+\(c\.[\w$]+\);)/,
-        (todo, pref, ctx, fondo, est, segs) => `${pref}window.__RC?window.__RC.lineas():3;window.__RC&&window.__RC.fondoReplay(this.${ctx},c.${est});window.__TP?window.__TP.fondo(this.${ctx},this,this.${fondo},c.${est}):this.${fondo}(c.${est});${segs}window.__RC&&window.__RC.abajo(this.${ctx},a);`],
+      [/(this\.([\w$]+)\.lineWidth=)3;this\.([\w$]+)\(c\.([\w$]+)\);(this\.([\w$]+)\(c\.([\w$]+)\);)/,
+        (todo, pref, ctx, fondo, est, segs, segFn, segArg) => `${pref}window.__RC?window.__RC.lineas():3;window.__RC&&window.__RC.fondoReplay(this.${ctx},c.${est});if(window.__TP&&window.__TP.canchaCompleta){window.__TP.canchaCompleta(this,"${ctx}",this.${fondo},c.${est},this.${segFn},c.${segArg});}else{window.__TP?window.__TP.fondo(this.${ctx},this,this.${fondo},c.${est}):this.${fondo}(c.${est});${segs}}window.__RC&&window.__RC.abajo(this.${ctx},a);`],
       // el borde de los discos
       [/(this\.[\w$]+\.lineWidth=)2(;f=0;for\()/, "$1window.__RC?window.__RC.borde():2$2"],
       // terminó la cancha y sigue lo de la pantalla (pausa, goles): va lo de arriba
@@ -166,7 +167,7 @@ const PARCHES = [
     if(vt)N.tiempo=vt[1];  // para el marcador de los clips
     const exp = js.match(/([\w$]+)\(\)\{return JSON\.stringify\(this\.([\w$]+)\(\)\)\}\2\(\)\{if\(!this\.[\w$]+\)throw/);
     if (exp) N.exportar = exp[1];  // para guardar el mapa de la sala
-    return `(${presentacionSala})(${JSON.stringify(N)},(${reconocerVictoria}));(${estadisticasSala})(${JSON.stringify(N)},(${crearEstadisticas}),(${gigliotti}));(${capaSala})(${JSON.stringify(N)},${JSON.stringify(CAPA_BASE)},(${crearPlanificador}),(${crearPlanificadorFluido}),(${crearGuardianLatencia}),(${resumirRuta}),(${tiempoCine}),(${encuadreCine}),(${muestraCine}),(${puntoCine}),(${resolucionReplay}),(${encuadrePanoramico}),(${crearProtectorRed}),${JSON.stringify(ab)});(${estadioSala})(${JSON.stringify(N)},${JSON.stringify(ESTADIO_BASE)});\n${js}`;
+    return `(${presentacionSala})(${JSON.stringify(N)},(${reconocerVictoria}),(${crearCacheCanchaEstatica}));(${estadisticasSala})(${JSON.stringify(N)},(${crearEstadisticas}),(${gigliotti}));(${capaSala})(${JSON.stringify(N)},${JSON.stringify(CAPA_BASE)},(${crearPlanificador}),(${crearPlanificadorFluido}),(${crearGuardianLatencia}),(${resumirRuta}),(${tiempoCine}),(${encuadreCine}),(${muestraCine}),(${puntoCine}),(${resolucionReplay}),(${encuadrePanoramico}),(${crearProtectorRed}),${JSON.stringify(ab)});(${estadioSala})(${JSON.stringify(N)},${JSON.stringify(ESTADIO_BASE)});\n${js}`;
   }],
 ];
 

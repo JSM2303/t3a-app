@@ -22,7 +22,7 @@ const HEADLESS = process.env.RIVERHAX_HEADLESS || "https://www.haxball.com/headl
 // ---------- ajustes ----------
 const AJUSTES_BASE = {
   discordPresencia: true, discordAppId: "", discordMostrarSala: false, discordUnirse: false,
-  placaPotente:true,actualizacionesAutomaticas:true,prioridadVideo:"normal",pantallaActiva:false,medirDibujo:false,menuLigero:false,cacheCompacta:false,cacheEstadio:true,cacheCancha:true,franjasCercanas:false,materialCercanoOrigen:true,cacheArcosCercanos:false,zoomRueda:false,pasoZoom:20,calidadCancha:"alta",calidadArena:"alta",camaraCercanaRapida:true,protegerLatencia:true,priorizarRed:true, fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 0,
+  cacheCanchaCompleta:true,memoriaFluida:true,placaPotente:true,actualizacionesAutomaticas:true,prioridadVideo:"normal",pantallaActiva:false,medirDibujo:false,menuLigero:false,cacheCompacta:false,cacheEstadio:true,cacheCancha:true,franjasCercanas:false,materialCercanoOrigen:true,cacheArcosCercanos:false,zoomRueda:false,pasoZoom:20,calidadCancha:"alta",calidadArena:"alta",camaraCercanaRapida:true,protegerLatencia:true,priorizarRed:true, fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 0,
   nickManual: "", marcarVos: true, salasRecientes: [], sinAnuncios: true,
   salasFavoritas: [], favoritasLista: [], perfiles: [], perfilActivo: "", limitesSala: "clasico", discordCuenta: null, fotosCancha: true, avisosPartido: true, clips: true, recAutomatica: true, arrancarConWindows: false, tema: "noche", silenciados: [],
   estadisticas:true,estadisticasAvanzadas:true,mvpPartido:true,repeticionCine:true,repeticionLenta:true,perfilCompetitivo:true,modoCompetitivo:false,camaraPanoramica:true,
@@ -71,7 +71,7 @@ const graficaMigrada=ajustes.grafica!==video.graficaPublica(ajustes.grafica);
 ajustes.grafica=video.graficaPublica(ajustes.grafica);
 // Recuperación sin interfaz: arrancar una vez con --t3a-video-seguro.
 const videoSeguro=process.argv.includes("--t3a-video-seguro");
-if(videoSeguro){ajustes.grafica="auto";ajustes.placaPotente=false;}
+if(videoSeguro){ajustes.grafica="auto";ajustes.placaPotente=false;ajustes.memoriaFluida=false;}
 // A/B local, sólo al arrancar. No se guardan estas variables ni se envían a Discord.
 const envAB=app.isPackaged?{}:process.env;
 const ab=Object.freeze({
@@ -90,7 +90,7 @@ const ab=Object.freeze({
   gpuAuto:envAB.T3A_AB_GPU==="auto"
 });
 const arranqueVideo = video.alArrancar({ ...ajustes, grafica: ab.gpuAuto?"auto":(ajustes.grafica || "auto"), placaPotente:!ab.gpuAuto&&ajustes.placaPotente }, MARCA_VIDEO);
-if (arranqueVideo.volvio) { ajustes.grafica = "auto"; ajustes.placaPotente = false; }
+if (arranqueVideo.volvio) { ajustes.grafica = "auto"; ajustes.placaPotente = false; ajustes.memoriaFluida=false; }
 for (const i of arranqueVideo.interruptores) app.commandLine.appendSwitch(...i);
 // Ajustes de sistema limitados a los procesos de esta app; no se toca la prioridad del resto de Windows.
 let bloqueoPantalla=null, temporizadorPrioridad=null;
@@ -108,7 +108,7 @@ function ponerRendimientoPC(){
   }
 }
 let resultadoCache=null, fallosGpuD3D12=0, cerrandoVideo=false;
-const videoAhora = { escala:ajustes.escala, grafica: ab.gpuAuto?"auto":(ajustes.grafica || "auto"), placaPotente: !ab.gpuAuto&&ajustes.placaPotente === true, ab };
+const videoAhora = { memoriaFluida:arranqueVideo.interruptores.some(i=>i[0]==="js-flags"), escala:ajustes.escala, grafica: ab.gpuAuto?"auto":(ajustes.grafica || "auto"), placaPotente: !ab.gpuAuto&&ajustes.placaPotente === true, ab };
 const guardarAjustes = () => { try { fs.writeFileSync(RUTA_AJUSTES, JSON.stringify(ajustes, null, 2)); } catch { /* no es grave */ } };
 
 let ventana = null, interfaz = null, juego = null, panelAbierto = false, pantallaCompleta = false, visorAbierto = false;

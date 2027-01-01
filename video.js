@@ -25,11 +25,12 @@ const falloGpuD3D12 = (modo, detalle) => esD3D12(modo) && detalle?.type === "GPU
 function alArrancar(ajustes, marca, sigueVivo = vive) {
   let fallo = false;
   try { const pid = Number(fs.readFileSync(marca, "utf8")); fallo = !(pid > 0 && pid !== process.pid && sigueVivo(pid)); } catch { /* terminó bien */ }
-  if (fallo) { try { fs.unlinkSync(marca); } catch { /* ya */ } return { interruptores: [], volvio: ajustes.grafica !== "auto" || !!ajustes.placaPotente }; }
+  if (fallo) { try { fs.unlinkSync(marca); } catch { /* ya */ } return { interruptores: [], volvio: ajustes.grafica !== "auto" || !!ajustes.placaPotente || ajustes.memoriaFluida===true }; }
   const i = [];
   if (esD3D12(ajustes.grafica)) i.push(...switchesD3D12(ajustes.grafica));
   else if (ajustes.grafica !== "auto" && GRAFICAS.includes(ajustes.grafica)) { i.push(["use-gl", "angle"], ["use-angle", ajustes.grafica]); }
   if (ajustes.placaPotente === true) i.push(["force-high-performance-gpu"]);
+  if(ajustes.memoriaFluida===true && require("os").totalmem()>=8*1024**3)i.push(["js-flags","--max-semi-space-size=32"]);
   return { interruptores: i, volvio: false };
 }
 const probar = (marca) => { try { fs.writeFileSync(marca, String(process.pid)); } catch { /* sin marca */ } };

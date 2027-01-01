@@ -1,6 +1,6 @@
 // Capa de presentación original de T3A. Sólo usa el lienzo; no crea discos ni modifica el mapa.
 // Se inyecta como función autocontenida en el dibujador de Haxball.
-function presentacionSala(N,reconocerVictoria) {
+function presentacionSala(N,reconocerVictoria,crearCacheCanchaEstatica) {
   "use strict";
   if (window.__TP) return;
   let aj = {}, estadio = null, medidas = null, principal = null, marcador = null, partida = null, victoria = false, gol = -Infinity, equipoGol = null, impactoY = null;
@@ -1146,7 +1146,7 @@ function presentacionSala(N,reconocerVictoria) {
   }
   // Alpha 10: time CPU submission for one in 32 live frames, opt-in.
   // No synchronization/readback of the GPU. Keep the last 120 samples per camera.
-  const nombresPerfil=["fondo","estadio","huellas","red","laterales","sombras","pelota","relieve","otros"];
+  const nombresPerfil=["canchaCompleta","fondo","estadio","huellas","red","laterales","sombras","pelota","relieve","otros"];
   const gruposPerfil={cercana:[],intermedia:[],lejana:[],sinVista:[]};
   let muestraPerfil=null,contadorPerfil=0,ultimaPerfil=null;
   function limpiarPerfil(){muestraPerfil=null;contadorPerfil=0;ultimaPerfil=null;for(const g of Object.values(gruposPerfil))g.length=0;}
@@ -1174,6 +1174,28 @@ function presentacionSala(N,reconocerVictoria) {
       }catch{}
     }
     try{return fondo(c,dib,fn,est);}finally{perfilFin("fondo",t);}
+  }
+  // La capa fija se compone a resolución física. No entra en la grabación
+  // independiente ni en el simulador local; el resto del renderer sigue igual.
+  const cacheCompleta=typeof crearCacheCanchaEstatica==="function"&&typeof OffscreenCanvas!=="undefined"?crearCacheCanchaEstatica({
+    crear:(w,h)=>new OffscreenCanvas(w,h),path:typeof Path2D==="function"?()=>new Path2D():null,now:()=>performance.now(),
+    entrada:()=>navigator.scheduling?.isInputPending?.({includeContinuous:true})===true
+  }):null;
+  let fondoNativo=null,envolverFondo=null,segmentosNativos=null,cantidadSegmentos=-1;
+  function canchaCompleta(dib,ctxKey,fn,est,segFn,seg){
+    const c=dib[ctxKey],original=()=>{fondoMedido(c,dib,fn,est);segFn.call(dib,seg);};
+    if(!cacheCompleta||!Array.isArray(seg?.[N.segmentos])||!aj.dibujoOptimizado||aj.camaraCercanaRapida===false||!aj.cacheCancha||aj.cacheCanchaCompleta===false||c.canvas!==principal&&principal!==null)return original();
+    const directo=()=>{fondoMedido(c,dib,fn,est);cacheCompleta.segmentos(c,dib,ctxKey,seg,segFn);};
+    const lista=seg[N.segmentos];
+    if(segmentosNativos!==lista||cantidadSegmentos!==lista.length){segmentosNativos=lista;cantidadSegmentos=lista.length;cacheCompleta.invalidar();}
+    if(fondoNativo!==fn){fondoNativo=fn;envolverFondo=(g,d,e)=>fondo(g,d,fn,e);cacheCompleta.invalidar();}
+    const t=perfilMarca();
+    try{
+      const info=datosPasto(est),mat=c.getTransform();
+      const cercana=cobertura(c,mat,info.ancho,info.alto)>=.60;
+      return cacheCompleta.dibujar(c,dib,ctxKey,est,seg,envolverFondo,segFn,directo,true,aj.cacheCompacta,cercana,mat);
+    }
+    finally{perfilFin("canchaCompleta",t);}
   }
   function perfilCierre(){
     const m=muestraPerfil;muestraPerfil=null;if(!m)return;
@@ -1203,7 +1225,8 @@ function presentacionSala(N,reconocerVictoria) {
     if(desactivada||lateralesNo||cambio(["cacheCancha","cacheCompacta","cacheArcosCercanos","redT3A","genteT3A","calidadCancha","sombraFichas","camaraCercanaRapida","dibujoOptimizado"])){
       liberarLaterales();lateralesNo=false;
     }
-    aj={...v};desactivada=false;}, observar,local(s){preparar(s);if(s?.[N.juego])muestrearPisadas(s,s[N.juego],performance.now());},reiniciarPisadas,priorizarEntrada,patada,golLocal,redReplay,preparar,ocultarSegmento,redes,avatar,fondo:fondoMedido,dibujar,arriba,perfilInicio,perfilMarca,perfilFin,perfilCierre,perfilEstado,avisoVictoria,principal:marcarPrincipal,gol:marcarGol, cacheEstado:()=>({...cacheCerca,materialActivo:materialesVista.size>0,materialCapas:materialesVista.size,lateralesActivos:laterales.size+arcosUnidos.size,arcosUnidosActivos:arcosUnidos.size}), estado:()=>({marcador,victoria,gol,desactivada,pisadas:marcas.length,rasgados:marcasRasgado.length,redReplay:edadReplay===null?null:{edad:edadReplay,lado:ladoImpacto,equipo:equipoGol,impactoY,fuerza:fuerzaImpacto,ondas:(medidas?.arcos||[]).map(a=>({x:a.x,onda:ondaRed(a,edadReplay)}))}}) };
+    if(cambio(["cacheCanchaCompleta","pastoRealista","pastoEstilo","pastoFranjas","pisoFutsal","calidadCancha","cacheCompacta","cacheCancha","materialCercanoOrigen","camaraCercanaRapida","dibujoOptimizado","redT3A","genteT3A","sombraFichas"]))cacheCompleta?.invalidar();
+    aj={...v};desactivada=false;}, observar,local(s){preparar(s);if(s?.[N.juego])muestrearPisadas(s,s[N.juego],performance.now());},reiniciarPisadas,priorizarEntrada,patada,golLocal,redReplay,preparar,ocultarSegmento,redes,avatar,fondo:fondoMedido,canchaCompleta,dibujar,arriba,perfilInicio,perfilMarca,perfilFin,perfilCierre,perfilEstado,avisoVictoria,principal:marcarPrincipal,gol:marcarGol, cacheEstado:()=>({...cacheCerca,...cacheCompleta?.estado(),materialActivo:materialesVista.size>0,materialCapas:materialesVista.size,lateralesActivos:laterales.size+arcosUnidos.size,arcosUnidosActivos:arcosUnidos.size}), estado:()=>({marcador,victoria,gol,desactivada,pisadas:marcas.length,rasgados:marcasRasgado.length,redReplay:edadReplay===null?null:{edad:edadReplay,lado:ladoImpacto,equipo:equipoGol,impactoY,fuerza:fuerzaImpacto,ondas:(medidas?.arcos||[]).map(a=>({x:a.x,onda:ondaRed(a,edadReplay)}))}}) };
 }
 if(typeof module!=="undefined"&&module.exports)module.exports = { presentacionSala };
 else window.T3APresentacion=presentacionSala;

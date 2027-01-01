@@ -38,6 +38,7 @@ function ponerCapa() {
     capa.modoCompetitivo=ajustes.modoCompetitivo===true;
     // Combinar sólo arcos y gradas inmóviles cerca de la cámara; misma optimización para todos los backends.
     capa.cacheArcosCercanos=ajustes.ab?.arcosOff!==true;
+    capa.cacheCanchaCompleta=ajustes.cacheCanchaCompleta!==false;
     capa.dibujoOptimizado=ajustes.ab?.dibujoOriginal!==true;
     capa.camaraPanoramica=ajustes.camaraPanoramica!==false;
     capa.arenaEstilo=capa.arenaEstilo||"monumental";
