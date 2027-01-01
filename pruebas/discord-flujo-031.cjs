@@ -6,7 +6,7 @@ const tramo=(a,b)=>{const i=source.indexOf(a),j=source.indexOf(b,i);assert(i>=0&
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"t3a-031-"));
  const enviados=[],mensajes=[],handlers={},eventos={};
  const claves={recs:"recs"}, meta={rival:"EXILED",hora:"22:30"};
- const ctx=vm.createContext({fs,path,crypto,Uint8Array,process:{env:{}},DC:{...DC,publicar:async(u,p,r)=>{if(u==="fallo")throw Error("Fallo simulado");enviados.push({u,p,r});assert.equal(fs.statSync(r).size,300);}},claveDC:t=>claves[t],carpetaRecs:()=>dir,TIPO_DE_MODO:{ofis:"ofi",amis:"amistoso"},fechaRec:()=>"prueba",interfaz:{webContents:{send:(...a)=>mensajes.push(a)}},juego:{webContents:{}},ventana:null,sala:null,partido:{enSala:true,codigo:"ROOM123"},ipcMain:{handle:(k,f)=>handlers[k]=f}});
+ const ctx=vm.createContext({fs,path,crypto,Uint8Array,process:{env:{}},DC:{...DC,publicar:async(u,p,r)=>{if(u==="fallo")throw Error("Fallo simulado");enviados.push({u,p,r});assert.equal(fs.statSync(r).size,300);}},claveDC:t=>claves[t],carpetaRecs:()=>dir,TIPO_DE_MODO:{ofis:"ofi",amis:"amistoso"},fechaRec:()=>"prueba",interfaz:{webContents:{send:(...a)=>mensajes.push(a)}},juego:{webContents:{}},ventana:null,sala:null,partido:{enSala:true,codigo:"ROOM123"},ipcMain:{handle:(k,f)=>handlers[k]=f,on:(k,f)=>handlers[k]=f}});
  const sender=ctx.interfaz.webContents, accion=(a,p)=>handlers["discord-partido-externo"]({sender},a,p);
  let n=0;
  function descargar(origen=ctx.juego.webContents){

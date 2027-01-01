@@ -14,3 +14,9 @@
 - Se mantiene la respuesta directa del teclado, el motor gráfico elegido, los límites de FPS, la física, la conexión, la calidad gráfica y la grabación de recs y clips.
 ## Validación pendiente
 - Comparar en Windows con la misma sala de futsal y los mismos ajustes. Las pruebas simuladas verifican reutilización, no FPS físicos.
+## Grabación automática de partidos
+- Guardado local HBR2 mediante el botón nativo, al empezar un partido y al terminar, detener o confirmar la salida. Activo por defecto y desactivable en Recs. No utiliza el grabador de vídeo ni altera FPS o controles.
+- No inicia otra grabación si ya se graba manualmente o si el anfitrión T3A está grabando la misma sala. Las salas ajenas también son compatibles con el flujo nativo.
+- Las grabaciones automáticas se guardan en Documentos/T3A app/Recs con fecha, horario, rival (si se configuró) y marca parcial cuando corresponde. No abren el panel al terminar.
+- Rival y horario se pueden configurar en Recs sin webhook. Las recs locales se pueden abrir o enviar después desde Replays. No se envían sin la autorización existente; las automáticas parciales nunca se envían automáticamente.
+- Validación en Windows: entrar a una sala externa, empezar sin pulsar Grabar, confirmar que el indicador está activo, terminar y reproducir el archivo. La grabación perdida por un fallo brusco del PC o desconexión no puede garantizarse.

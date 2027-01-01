@@ -475,7 +475,7 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
    <div class="rec-filters"><input class="rec-search" id="recSearch" placeholder="Buscar replays…" aria-label="Buscar grabación"><label>Ordenar por: <select id="recSort"><option value="recent">Más recientes</option><option value="old">Más antiguos</option><option value="name">Nombre</option><option value="duration">Duración</option></select></label><small id="recCount"></small></div>
    <div id="recList"></div><div class="rec-actions"><button id="recRefresh">Actualizar</button><button id="recFolder">Cambiar carpeta</button><button id="recFile">Abrir archivo</button></div><p class="rec-folder" id="recPaths"></p>
   </div>
-  <div class="rec-panel"><h2 id="recTitle">Selecciona una grabación</h2><div id="recDetail" hidden><div class="rec-meta" id="recMeta"></div><div class="rec-preview"><canvas id="recPreview" width="960" height="452" aria-label="Vista previa del partido"></canvas><div class="rec-preview-footer"><button id="recPlayPreview" title="Reproducir grabación">▶</button><span id="recPreviewTime"></span></div></div><div class="rec-controls"><button class="rec-primary" id="recPlay">▶ Reproducir</button><button id="recAnalyze">▥ Analizar partido</button><button id="recOpenFolder">▱ Abrir carpeta</button></div><details id="recReportDetails"><summary>Estadísticas y análisis</summary><div id="recReport"></div></details></div><div class="rec-clips-link"><h3>Clips guardados</h3><p>Consulta tus jugadas guardadas en la biblioteca de clips.</p><button id="recAllClips">Ver clips ›</button></div></div>
+  <div class="rec-panel"><h2 id="recTitle">Selecciona una grabación</h2><div id="recDetail" hidden><div class="rec-meta" id="recMeta"></div><div class="rec-preview"><canvas id="recPreview" width="960" height="452" aria-label="Vista previa del partido"></canvas><div class="rec-preview-footer"><button id="recPlayPreview" title="Reproducir grabación">▶</button><span id="recPreviewTime"></span></div></div><div class="rec-controls"><button class="rec-primary" id="recPlay">▶ Reproducir</button><button id="recAnalyze">▥ Analizar partido</button><button id="recOpenFolder">▱ Abrir carpeta</button><button id="recShare">Enviar rec</button></div><details id="recReportDetails"><summary>Estadísticas y análisis</summary><div id="recReport"></div></details></div><div class="rec-clips-link"><h3>Clips guardados</h3><p>Consulta tus jugadas guardadas en la biblioteca de clips.</p><button id="recAllClips">Ver clips ›</button></div></div>
  </div>
  <div id="recPlayer" class="rec-player" hidden aria-label="Reproductor de partidos">
   <canvas id="recCanvas" width="1440" height="680" aria-label="Reproducción de la cancha"></canvas>
@@ -718,16 +718,20 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
 
     <section class="seccion" data-seccion="publicar" data-titulo="Enviar recs" data-sub="Discord · Salas propias y de otros anfitriones">
       <div class="tarjeta campos">
-        <h3>Grabaciones de esta sala</h3>
+        <h3>Grabación automática</h3>
+        <label><input type="checkbox" id="recAutoLocal" checked> Guardar automáticamente los partidos en mi PC</label>
+        <p class="nota">Usa el grabador nativo de Haxball en salas propias y externas (sin duplicar el anfitrión T3A). Si entras tarde o sales antes del final, la copia se marca como parcial. No necesita webhook.</p>
+        <h3>Datos de esta sala</h3>
         <p class="nota" id="extSalaEstado">Comprobando la sala actual…</p>
         <label>Tipo de grabación<select class="entrada" id="extRecTipo"><option value="ofi">Oficial</option><option value="amistoso">Amistoso</option><option value="entrenamiento">Entrenamiento</option></select></label>
         <div class="fila-campos">
           <label>Rival<input class="entrada" id="extRecRival" maxlength="80" placeholder="Ej. EXILED (opcional en entrenamiento)" autocomplete="off"></label>
           <label>Horario del partido<input class="entrada" id="extRecHora" type="time"></label>
         </div>
+        <button class="btn" type="button" id="extLocal">Guardar rival y horario localmente</button>
         <label><input type="checkbox" id="extPermisoRec"> Tengo autorización para compartir las grabaciones.</label>
         <div class="fila-btns"><button class="btn rojo" id="extAuto" type="button" disabled>Activar envío al guardar</button><button class="btn" id="extAutoOff" type="button">Desactivar</button></div>
-        <p class="nota">Inicia y guarda la rec en Haxball como siempre. La copia local se conserva. El envío automático solo vale para esta sala y usa el rival y horario indicados. Si cambia el partido, desactívalo y vuelve a configurarlo. No inicia la grabación ni cambia los controles.</p>
+        <p class="nota">La copia local se conserva siempre que se complete la grabación. El envío al guardar requiere autorización explícita, solo vale para esta sala y usa el rival y horario indicados. Las recs automáticas parciales quedan solo en el PC. Si cambia el rival, vuelve a configurar los datos.</p>
         <p class="nota" id="extAutoResultado" role="status"></p>
       </div>
       <button class="btn" type="button" id="extAjustes">Configurar canales de Discord</button>
@@ -1889,9 +1893,20 @@ function pintarExterna(d){
  $("extAuto").disabled=!d?.link||!d?.recs||!!d?.autoTipo||!!d?.propia;
  $("extAutoOff").disabled=!d?.autoTipo;
  for(const id of ["extRecTipo","extRecRival","extRecHora"])$(id).disabled=!!d?.autoTipo;
- if(d?.autoTipo){$("extRecTipo").value=d.autoTipo;$("extRecRival").value=d.autoMeta?.rival||"";$("extRecHora").value=d.autoMeta?.hora||"";}
+ $("extLocal").disabled=!d?.enSala||!!d?.autoTipo;
+ if(d?.autoTipo||d?.localTipo){$("extRecTipo").value=d.autoTipo||d.localTipo;$("extRecRival").value=(d.autoMeta||d.localMeta)?.rival||"";$("extRecHora").value=(d.autoMeta||d.localMeta)?.hora||"";}
 }
+$("recAutoLocal").onchange=async()=>{
+ const b=$("recAutoLocal");b.disabled=true;
+ try{await river.guardarAjustes({recAutomatica:b.checked});$("extAutoResultado").textContent=b.checked?"Grabación local automática activada.":"Grabación local automática desactivada.";}
+ catch{b.checked=!b.checked;$("extAutoResultado").textContent="No se pudo guardar el ajuste.";}finally{b.disabled=false;}
+};
+$("extLocal").onclick=async()=>{
+ try{const r=await river.discordPartidoExterno("local",{tipo:$("extRecTipo").value,rival:$("extRecRival").value,hora:$("extRecHora").value});$("extAutoResultado").textContent=r.mensaje;pintarExterna(r.estado);}
+ catch{$("extAutoResultado").textContent="No se pudieron guardar los datos.";}
+};
 async function prepararPublicacionExterna(){
+ river.ajustes().then(a=>{$("recAutoLocal").checked=a.recAutomatica!==false;}).catch(()=>{});
  $("extAutoResultado").textContent="";$("extRecRival").value="";$("extRecHora").value="";$("extPermisoRec").checked=false;$("extAuto").disabled=true;$("extAutoOff").disabled=true;
  try{const d=await river.discordPartidoExterno("estado");if(abierta!=="publicar")return;pintarExterna(d);}catch{$("extSalaEstado").textContent="No se pudo consultar la sala.";}
 }
@@ -1906,7 +1921,7 @@ $("extAjustes").onclick=()=>{abrir("ajustes");irCat("discord");};
 
 /* ---------- la rec que bajó Haxball ---------- */
 let recActual = null;
-river.alRec((rec) => {
+function mostrarRec(rec) {
   recActual = rec;
   const ahora=new Date();
   $("recRival").disabled=$("recHora").disabled=false;
@@ -1918,6 +1933,11 @@ river.alRec((rec) => {
   $("recAviso").textContent=rec.error||"";
   document.querySelectorAll("[data-rec]").forEach((b) => (b.disabled = false));
   if (abierta !== "rec") abrir("rec");
+}
+window.mostrarRec=mostrarRec;
+river.alRec(rec=>{
+ if(rec.automatica){avisar("Rec automática guardada en tu PC"+(rec.error?" · "+rec.error:""),"Ver rec",()=>mostrarRec(rec));return;}
+ mostrarRec(rec);
 });
 document.querySelectorAll("[data-rec]").forEach((b) => (b.onclick = async () => {
   if (!recActual) return;

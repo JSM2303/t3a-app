@@ -23,6 +23,7 @@ function presentacionSala(N,reconocerVictoria) {
       // Si el resultado aún no se procesó, dejamos que el siguiente aviso reintente.
       window.__TE?.victoria(lider,marcador);
       victoria=true;
+      window.dispatchEvent(new Event("t3a-fin-rec"));
       if(aj.festejoVisual&&aj.victoriaVisual!==false)window.dispatchEvent(new CustomEvent("t3a-victoria",{detail:JSON.stringify({equipo:lider,...marcador})}));
     }
     return true;

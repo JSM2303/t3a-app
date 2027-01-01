@@ -24,7 +24,7 @@ const AJUSTES_BASE = {
   discordPresencia: true, discordAppId: "", discordMostrarSala: false, discordUnirse: false,
   placaPotente:true,actualizacionesAutomaticas:true,prioridadVideo:"normal",pantallaActiva:false,medirDibujo:false,menuLigero:false,cacheCompacta:false,cacheEstadio:true,cacheCancha:true,franjasCercanas:false,materialCercanoOrigen:true,cacheArcosCercanos:false,zoomRueda:false,pasoZoom:20,calidadCancha:"alta",calidadArena:"alta",camaraCercanaRapida:true,protegerLatencia:true,priorizarRed:true, fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 0,
   nickManual: "", marcarVos: true, salasRecientes: [], sinAnuncios: true,
-  salasFavoritas: [], favoritasLista: [], perfiles: [], perfilActivo: "", limitesSala: "clasico", discordCuenta: null, fotosCancha: true, avisosPartido: true, clips: true, arrancarConWindows: false, tema: "noche", silenciados: [],
+  salasFavoritas: [], favoritasLista: [], perfiles: [], perfilActivo: "", limitesSala: "clasico", discordCuenta: null, fotosCancha: true, avisosPartido: true, clips: true, recAutomatica: true, arrancarConWindows: false, tema: "noche", silenciados: [],
   estadisticas:true,estadisticasAvanzadas:true,mvpPartido:true,repeticionCine:true,repeticionLenta:true,perfilCompetitivo:true,modoCompetitivo:false,camaraPanoramica:true,
   bienvenidaVista: false, novedadesVistas:"", panelGrande: false,
   atajosChat: [{ atajo: "/e", texto: "/extrapolation" }, { atajo: ";vt", texto: "VAMOS AGUJAS" }],
@@ -188,7 +188,7 @@ function urlSala(texto) {
 function abrirSala(texto) {
   const url=urlSala(texto);
   if(!url) return Promise.reject(new Error("Código o enlace inválido."));
-  return juego.webContents.loadURL(url);
+  return guardarRecAntesDeSalir().then(()=>juego.webContents.loadURL(url));
 }
 function anotarSala(url) {
   const codigo = String(url).match(/[?&]c=([\w-]+)/)?.[1];
@@ -289,6 +289,12 @@ function crearVentana() {
   ventana.on("restore",notificarVistaPartido);
   ventana.on("blur",()=>{notificarVistaPartido();presentador.actualizar();rawMonitor.actualizar();});
   ventana.on("minimize",()=>{notificarVistaPartido();presentador.actualizar();rawMonitor.actualizar();});
+  let cerrandoRec=false, cierreRecListo=false;
+  ventana.on("close",e=>{
+    if(cierreRecListo||!partido.enSala)return;
+    e.preventDefault();if(cerrandoRec)return;cerrandoRec=true;
+    guardarRecAntesDeSalir().catch(()=>{}).finally(()=>{cierreRecListo=true;ventana?.close();});
+  });
   ventana.on("closed", () => {
     if(ventanaDx12&&!ventanaDx12.isDestroyed())ventanaDx12.destroy();
     visorNativo.cerrar();
@@ -305,7 +311,7 @@ function crearVentana() {
   ponerBarraDeTareas();
 
   const afuera = (url) => { if (!esHaxball(url)) { abrirWeb(url); return true; } return false; };
-  juego.webContents.setWindowOpenHandler(({ url }) => { if (!afuera(url)) juego.webContents.loadURL(url); return { action: "deny" }; });
+  juego.webContents.setWindowOpenHandler(({ url }) => { if (!afuera(url)) guardarRecAntesDeSalir().then(()=>juego?.webContents.loadURL(url)).catch(()=>{}); return { action: "deny" }; });
   juego.webContents.on("will-navigate", (e, url) => { if (afuera(url)) e.preventDefault(); });
   juego.webContents.on("did-navigate", (e, url) => { anotarSala(url); if (enCancha) { enCancha = false; acomodar(); } });
   juego.webContents.on("did-navigate-in-page", (e, url) => anotarSala(url));
@@ -753,9 +759,9 @@ ipcMain.on("juego", (e, evento) => {
     else if (ajustes.alEmpezar === "frente") { if (ventana.isMinimized()) ventana.restore(); ventana.show(); ventana.focus(); juego.webContents.focus(); }
     return;
   }
-  if (evento.tipo === "sala") {autoRecExterna=null;partido = { enSala: true, codigo: null, nombre: evento.nombre || "", desde: Date.now(), rojo: 0, azul: 0, equipo: partido.equipo };actualizadorT3A?.tick();}
+  if (evento.tipo === "sala") {autoRecExterna=null;recMetaLocal=null;partido = { enSala: true, codigo: null, nombre: evento.nombre || "", desde: Date.now(), rojo: 0, azul: 0, equipo: partido.equipo };actualizadorT3A?.tick();}
   else if (evento.tipo === "salir") {
-    autoRecExterna=null;
+    autoRecExterna=null;recMetaLocal=null;
     partido = { enSala: false, nombre: "", desde: null, rojo: 0, azul: 0, equipo: null };
     ponerConexion();
     setTimeout(()=>{actualizadorT3A?.tick();buscarActualizaciones();void traerProximos();},1500);
@@ -765,7 +771,7 @@ ipcMain.on("juego", (e, evento) => {
   else if (evento.tipo === "nombre") partido.nombre = evento.nombre || partido.nombre;
   else if (evento.tipo === "codigo" && partido.enSala) {  // en qué sala estás, entres por link o por la lista
     const codigo = /^[\w-]{6,30}$/.test(evento.codigo || "") ? evento.codigo : null;
-    if (partido.codigo && partido.codigo !== codigo) {partido.nombre = "";autoRecExterna=null;}  // pasaste a otra: el nombre llega enseguida
+    if (partido.codigo && partido.codigo !== codigo) {partido.nombre = "";autoRecExterna=null;recMetaLocal=null;}  // pasaste a otra: el nombre llega enseguida
     if (codigo && codigo !== partido.codigo && ajustes.salasRecientes[0]?.codigo !== codigo) anotarSala(`?c=${codigo}`);
     Object.assign(partido, { codigo, conClave: evento.conClave === true });
     nombrarSala(partido.nombre);
@@ -932,6 +938,10 @@ ipcMain.handle("replays",async(e,accion,id,q)=>{
  const item=indiceReplays.get(id);if(!item)throw Error("Selecciona una grabación de la biblioteca.");
  const st=await fs.promises.lstat(item.ruta);if(!st.isFile()||st.size!==item.size||st.mtimeMs!==item.fecha)throw Error("El archivo cambió. Actualiza la lista.");
  if(accion==="abrir-carpeta"){shell.showItemInFolder(item.ruta);return true;}
+ if(accion==="compartir"){
+  if(path.dirname(path.resolve(item.ruta))!==path.resolve(carpetaRecs()))throw Error("La grabación debe estar en la carpeta Recs de T3A.");
+  return {ruta:item.ruta,nombre:item.nombre,...metaRecLocal(item.ruta)};
+ }
  const key=id+":"+item.fecha+":"+item.size;
  if(accion==="coach"){const data=replayCache.get(key);return require("./gigliotti").gigliotti(data?.stats,q?.id,String(q?.pregunta||"").slice(0,350),Array.isArray(q?.historial)?q.historial.slice(-8).filter(x=>typeof x==="string").map(x=>x.slice(0,350)):[]);}
  if(accion!=="detalle"&&accion!=="datos")throw Error("Acción no válida");
@@ -971,19 +981,70 @@ async function publicarRec(ruta,tipo,meta){
  finally{recEnCurso.delete(ruta);}
 }
 // Publicaciones de salas externas, por acción explícita. Sin temporizadores ni cambios al juego.
-let autoRecExterna=null;
+let autoRecExterna=null, recMetaLocal=null, recAutoPendiente=null;
+const recAutoDescargas=new Set();
+function recAutoOrigen(e){return esDelJuego(e)&&esHaxball(e.senderFrame?.url||"")&&/\/game\.html(?:[?#]|$)/i.test(e.senderFrame?.url||"");}
+function anfitrionGraba(){
+ const codigo=partido.codigo;
+ return !!(codigo&&sala?.modo&&sala.modo!=="sin"&&sala.link==="https://www.haxball.com/play?c="+codigo);
+}
+ipcMain.on("rec-auto-contexto",e=>{
+ e.returnValue=false;
+ if(!recAutoOrigen(e)||ajustes.recAutomatica===false)return;
+ if(sala?.modo&&sala.modo!=="sin"&&sala.link&&!partido.codigo){e.returnValue="esperar";return;}
+ e.returnValue=!anfitrionGraba();
+});
+ipcMain.on("rec-auto-preparar",(e,d)=>{
+ e.returnValue=null;
+ if(!recAutoOrigen(e)||!Number.isFinite(d?.inicio)||!["victoria","detenido","salida","desactivada"].includes(d.motivo))return;
+ const ahora=Date.now(),inicio=Math.min(ahora,Math.max(ahora-86400000,d.inicio));
+ const local=recMetaLocal?.sala===partido?recMetaLocal:null;
+ const auto=autoRecExterna?.sala===partido?autoRecExterna:null;
+ const dato=auto||local;
+ const token=crypto.randomBytes(12).toString("hex");
+ recAutoPendiente={token,origen:e.sender,vence:ahora+10000,inicio,parcial:d.parcial===true||d.motivo!=="victoria",tipo:dato?.tipo||null,meta:dato?.meta||null};
+ e.returnValue=token;
+});
+ipcMain.on("rec-auto-cancelar",(e,token)=>{if(recAutoOrigen(e)&&recAutoPendiente?.token===token)recAutoPendiente=null;});
+function nombreRecAutomatica(r){
+ const rival=String(r.meta?.rival||"rival-pendiente").replace(/[<>:"/\\|?*\x00-\x1f]/g,"_").trim().replace(/[. ]+$/,"").slice(0,60)||"rival-pendiente";
+ const hora=r.meta?.hora?.replace(":","h")||"";
+ return "T3A-Auto-"+fechaRec(new Date(r.inicio))+"-"+(r.tipo||"partido")+"-"+rival+(hora?"-"+hora:"")+(r.parcial?"-parcial":"")+".hbr2";
+}
+function metaRecLocal(ruta){
+ try{const p=JSON.parse(fs.readFileSync(ruta+".json","utf8"));return {tipo:p.tipo,meta:p.meta,automatica:true};}catch{return {};}
+}
+async function guardarRecAntesDeSalir(){
+ if(!juego||!partido.enSala)return;
+ let guardando=false;
+ try{
+  const marco=marcosHaxball().find(f=>/\/game\.html(?:[?#]|$)/i.test(f.url));
+  if(marco)guardando=await Promise.race([marco.executeJavaScript('!document.dispatchEvent(new Event("t3a-rec-guardar",{cancelable:true}))'),esperar(700).then(()=>false)]);
+ }catch{}
+ if(!guardando&&!recAutoDescargas.size)return;
+ // Dar tiempo al blob nativo para iniciar y finalizar la descarga antes de destruir el marco.
+ const limite=Date.now()+3000;
+ while(Date.now()<limite&&(recAutoDescargas.size||recAutoPendiente?.vence>Date.now()))await esperar(60);
+}
+
 function salaParaPublicar(){
  const codigo=partido.enSala&&/^[\w-]{1,128}$/.test(partido.codigo||"")?partido.codigo:null;
  const configurada=!!claveDC("recs");
  const propia=!!(codigo&&sala?.enviarRecs&&sala.link==="https://www.haxball.com/play?c="+codigo);
  const activa=!!(!propia&&autoRecExterna&&autoRecExterna.sala===partido&&autoRecExterna.codigo===codigo&&codigo);
  if(!activa)autoRecExterna=null;
- return {enSala:!!partido.enSala,link:codigo?"https://www.haxball.com/play?c="+codigo:"",autoTipo:activa?autoRecExterna.tipo:null,autoMeta:activa?autoRecExterna.meta:null,recs:configurada,propia};
+ return {enSala:!!partido.enSala,link:codigo?"https://www.haxball.com/play?c="+codigo:"",autoTipo:activa?autoRecExterna.tipo:null,autoMeta:activa?autoRecExterna.meta:null,recs:configurada,propia,localMeta:recMetaLocal?.sala===partido?recMetaLocal.meta:null,localTipo:recMetaLocal?.sala===partido?recMetaLocal.tipo:null};
 }
 ipcMain.handle("discord-partido-externo",async(e,accion,pedido)=>{
  if(e.sender!==interfaz?.webContents)throw Error("Origen no autorizado");
  try{
   if(accion==="estado")return salaParaPublicar();
+  if(accion==="local"){
+   if(!partido.enSala)throw Error("Entra a una sala primero.");
+   if(!["ofi","amistoso","entrenamiento"].includes(pedido?.tipo))throw Error("Elige el tipo de partido.");
+   recMetaLocal={sala:partido,tipo:pedido.tipo,meta:DC.datosPartido(pedido.tipo,pedido)};
+   return {ok:true,mensaje:"Datos guardados para esta sala. No se enviará nada a Discord sin autorización.",estado:salaParaPublicar()};
+  }
   if(accion==="auto"){
    if(pedido?.tipo==="off"){autoRecExterna=null;return {ok:true,mensaje:"Envío automático desactivado.",estado:salaParaPublicar()};}
    const estado=salaParaPublicar();
@@ -993,7 +1054,7 @@ ipcMain.handle("discord-partido-externo",async(e,accion,pedido)=>{
    if(!["ofi","amistoso","entrenamiento"].includes(pedido?.tipo)||pedido.autorizado!==true)throw Error("Elige el tipo y confirma que puedes compartir las grabaciones.");
    const meta=DC.datosPartido(pedido.tipo,pedido);
    autoRecExterna={sala:partido,codigo:partido.codigo,tipo:pedido.tipo,meta};
-   return {ok:true,mensaje:"Envío automático activado solo para esta sala. Guarda la grabación normalmente en Haxball.",estado:salaParaPublicar()};
+   return {ok:true,mensaje:"Envío automático activado solo para esta sala. La grabación se enviará al guardar, manual o automáticamente.",estado:salaParaPublicar()};
   }
   throw Error("Acción no válida.");
  }catch(err){return {ok:false,mensaje:err.message,estado:salaParaPublicar()};}
@@ -1004,8 +1065,11 @@ function vigilarDescargas(sesion) {
   if (descargasVigiladas) return;
   descargasVigiladas = true;
   sesion.on("will-download", (e, item, origen) => {
-    const nombre = path.basename(item.getFilename());
+    let nombre = path.basename(item.getFilename());
     if (!/\.hbr2?$/i.test(nombre)) return;  // sólo las recs; lo demás se baja como siempre
+    const urlDescarga=item.getURL?.()||"";
+    const recAuto=recAutoPendiente&&recAutoPendiente.origen===origen&&recAutoPendiente.vence>Date.now()&&(!urlDescarga||/^(?:blob:|data:)/.test(urlDescarga))?recAutoPendiente:null;
+    if(recAuto){recAutoPendiente=null;nombre=nombreRecAutomatica(recAuto);recAutoDescargas.add(recAuto.token);}
     fs.mkdirSync(carpetaRecs(), { recursive: true });
     let destino = path.join(carpetaRecs(), nombre);
     for (let n = 2; fs.existsSync(destino); n++) destino = path.join(carpetaRecs(), nombre.replace(/(\.hbr2?)$/i, ` (${n})$1`));
@@ -1013,17 +1077,22 @@ function vigilarDescargas(sesion) {
     // Autorizar solo grabaciones descargadas desde la vista real del juego, con la opción de esta sala.
     const auto=juego&&origen===juego.webContents&&salaParaPublicar().autoTipo?autoRecExterna:null;
     item.once("done", async (ev, estado) => {
-      if (estado !== "completed") return;
+      if (estado !== "completed"){if(recAuto){recAutoDescargas.delete(recAuto.token);interfaz?.webContents.send("rec-publicada","No se pudo guardar la rec automática.");}return;}
       if (process.env.RIVERHAX_DEBUG) console.log("[rec]", destino);
       const rec={ruta:destino,nombre:path.basename(destino)};
-      if(auto&&auto===autoRecExterna&&salaParaPublicar().autoTipo&&auto===autoRecExterna){
+      if(recAuto){
+        const d=new Date(recAuto.inicio);
+        rec.automatica=true;rec.tipo=recAuto.tipo;rec.meta=recAuto.meta||{rival:"",hora:String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
+        try{await fs.promises.writeFile(destino+".json",JSON.stringify({tipo:rec.tipo,meta:rec.meta,parcial:recAuto.parcial}),{flag:"wx"});}catch{}finally{recAutoDescargas.delete(recAuto.token);}
+      }
+      if(auto&&(!recAuto||!recAuto.parcial)&&auto===autoRecExterna&&salaParaPublicar().autoTipo&&auto===autoRecExterna){
        rec.tipo=auto.tipo;rec.externa=true;rec.meta=auto.meta;
        const r=await publicarRec(destino,auto.tipo,auto.meta);
        if(r?.ok){interfaz?.webContents.send("rec-publicada",r.mensaje);return;}
        rec.error=r?.mensaje||"Falta configurar el webhook de recs.";
       }
       interfaz?.webContents.send("rec",rec);
-      if (ventana && !ventana.isFocused()) ventana.flashFrame(true);
+      if (!recAuto && ventana && !ventana.isFocused()) ventana.flashFrame(true);
     });
   });
 }
@@ -1478,6 +1547,7 @@ ipcMain.handle("haxball-ajustes", async (e, accion, cambios) => {
       if (r.response !== 0) return { ok: false };
     }
     await marco.executeJavaScript(`(() => { const d = ${JSON.stringify(escribir)}; for (const [k, v] of Object.entries(d)) localStorage.setItem(k, v); })()`);
+    await guardarRecAntesDeSalir();
     juego.webContents.loadURL(HAXBALL);
     return { ok: true };
   }
@@ -1554,6 +1624,7 @@ ipcMain.handle("perfiles", async (e, accion, dato) => {
     ajustes.perfilActivo = p.id;
     ajustes.nickManual = "";
     guardarYAvisar();
+    await guardarRecAntesDeSalir();
     juego.webContents.loadURL(HAXBALL);
     return { ok: true };
   }

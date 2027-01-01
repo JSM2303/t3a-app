@@ -13,3 +13,12 @@ Mantén el mismo backend y calidad al comparar. Primero compara con cemento para
 Si se observan costuras, parpadeos o caídas, guarda la captura. Para el diagnóstico A/B existe la variable de entorno T3A_AB_DIBUJO=original antes de iniciar la aplicación desde una terminal; cierra todas las instancias primero. Sin esa variable se usa la ruta optimizada. No publiques hasta validar aspecto, recs y clips en Windows.
 
 El cambio reduce trabajo gráfico y asignaciones de CPU; no garantiza una cifra concreta de FPS. No cambia el ping ni la simulación del host.
+
+## Prueba adicional: rec automática
+Este ZIP acumula también la optimización de rendimiento anterior. En Recs verifica que «Guardar automáticamente los partidos en mi PC» esté activado.
+1. Entra a una sala externa y, opcionalmente, en Recs introduce tipo, rival y horario y pulsa Guardar rival y horario localmente (no requiere webhook).
+2. Pide que inicien un partido. No pulses Grabar. Comprueba que el botón de grabación esté activo; termina un partido y comprueba el archivo HBR2 en Documentos/T3A app/Recs y su reproducción en Replays.
+3. Inicia otro partido, confirma la salida a mitad del partido y comprueba una segunda grabación con el texto parcial. Repite cerrando la ventana normalmente; el cierre espera hasta tres segundos para que termine el guardado.
+4. Prueba arrancar una grabación manual antes de comenzar, desactivar la opción y jugar en un anfitrión propio con script. No debe duplicar la grabación.
+5. Replays → selecciona el archivo → Enviar rec para editar rival/horario y compartir con los capitanes. No actives el envío automático si solo quieres copias locales. Las recs automáticas parciales se quedan en el PC.
+6. Comprueba que los clips, controles, FPS y demás ajustes mantienen su comportamiento. La detección y el guardado se probaron con botones/descargas simuladas, no en una sala real de Windows: no publiques antes de completar esta prueba.

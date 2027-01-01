@@ -1009,7 +1009,7 @@ function mejorarSalaDeJuego() {
   }
   for (const [sel, texto] of TEXTOS_SALA) {
     const b = caja.querySelector(sel);
-    if (b) ponerTextoBoton(b, texto);
+    if (b) ponerTextoBoton(b, sel.includes("rec-btn")&&recAuto.activo(b)?"Guardar rec":texto);
   }
   const cuadros = ajustes.limitesSala === "tarjetas" ? 1 : 0;
   for (const lbl of caja.querySelectorAll(".settings .lbl")) {
@@ -1620,10 +1620,78 @@ function sincronizarHinchada(partido){
 }
 window.addEventListener("pagehide",()=>sincronizarHinchada(false));
 document.addEventListener("pointerdown",()=>{if(hinchadaActiva&&hinchadaAudio?.paused){hinchadaIntento=0;sincronizarHinchada(true);}},{passive:true});
+// ---------- rec automática: sólo el botón nativo, sin captura de vídeo ni bucle por frame ----------
+function crearRecAutomatica(deps) {
+  let root=null, boton=null, jugando=false, terminado=false, intentado=false, propia=false, accion=false, inicio=0, parcial=false;
+  const activo=b=>!!b&&(b.classList.contains("active")||/stop|parar|detener/i.test(b.textContent||""));
+  function recordar(r,b){
+    if(!r)return;
+    if(root!==r){root=r;boton=null;jugando=terminado=intentado=propia=false;inicio=0;}
+    if(!b||b===boton)return;
+    boton=b;
+    b.addEventListener("click",()=>{if(!accion&&b===boton&&jugando){terminado=true;propia=false;}},true);
+  }
+  function click(){accion=true;try{boton.click();}finally{accion=false;}}
+  function cortar(motivo){
+    terminado=true;
+    if(!propia||!activo(boton))return false;
+    propia=false;
+    const token=deps.preparar({inicio,parcial:parcial||motivo==="salida"||motivo==="desactivada",motivo});
+    if(!token)return false;
+    try{click();if(activo(boton)){deps.cancelar(token);return false;}return true;}
+    catch{deps.cancelar(token);return false;}
+  }
+  function mirar(r,b,va,esParcial=false){
+    if(!r)return;
+    recordar(r,b);
+    if(!va){if(jugando)cortar("detenido");jugando=terminado=intentado=propia=false;return;}
+    if(!jugando){jugando=true;terminado=intentado=propia=false;inicio=Date.now();parcial=esParcial;}
+    if(!deps.habilitada()){if(propia)cortar("desactivada");else if(jugando)parcial=true;return;}
+    if(terminado||intentado||!boton||boton.disabled)return;
+    if(activo(boton)){intentado=true;return;} // grabación manual ya iniciada
+    const permiso=deps.contexto();
+    if(permiso==="esperar")return;
+    intentado=true;
+    if(permiso!==true)return;
+    if(Date.now()-inicio>2000){parcial=true;inicio=Date.now();}
+    try{click();propia=activo(boton);if(!propia)deps.aviso("No se pudo iniciar la rec automática. Usa Grabar.");}
+    catch{deps.aviso("No se pudo iniciar la rec automática. Usa Grabar.");}
+  }
+  return {mirar,recordar,cortar, nuevo(){if(terminado){jugando=terminado=intentado=propia=false;}},boton:()=>boton,activo,reiniciar(){root=boton=null;jugando=terminado=intentado=propia=false;}};
+}
+// FIN controlador rec automática
+const recAuto=crearRecAutomatica({
+  habilitada:()=>ajustes.recAutomatica!==false,
+  contexto:()=>{try{return ipcRenderer.sendSync("rec-auto-contexto");}catch{return false;}},
+  preparar:d=>{try{return ipcRenderer.sendSync("rec-auto-preparar",d);}catch{return null;}},
+  cancelar:token=>ipcRenderer.send("rec-auto-cancelar",token),
+  aviso:m=>cartelito(m)
+});
+let recEstadoVigilado=null, recObserver=null, recPrimera=true, recRaiz=null;
+function observarRec(va,parcial=recPrimera){
+  const root=document.querySelector(".game-view");
+  if(!root||document.querySelector(".replay-controls-view,.replay-view"))return;
+  if(root!==recRaiz){recRaiz=root;recPrimera=true;}
+  const b=document.querySelector('.room-view [data-hook="rec-btn"]');
+  const estado=root.querySelector(".game-state-view")||document.querySelector(".game-state-view");
+  if(estado!==recEstadoVigilado){
+    recObserver?.disconnect();recEstadoVigilado=estado;
+    if(estado){recObserver=new MutationObserver(()=>observarRec(!estado.hidden,false));recObserver.observe(estado,{attributes:true,attributeFilter:["hidden"]});}
+  }
+  recAuto.mirar(root,b,va,parcial||recPrimera&&va);
+  recPrimera=false;
+}
+function revisarRec(){observarRec(!!document.querySelector(".game-state-view:not([hidden])"));}
+document.addEventListener("click",e=>{
+  if(e.target?.closest?.('.leave-room-view [data-hook="leave"]'))recAuto.cortar("salida");
+},true);
+document.addEventListener("t3a-rec-guardar",e=>{if(recAuto.cortar("salida"))e.preventDefault();});
+window.addEventListener("t3a-fin-rec",()=>setTimeout(()=>recAuto.cortar("victoria"),0));
+
 function mirarInicio() {  // arrancó un partido (no cuenta el que ya estaba cuando entraste)
   const va = !!document.querySelector(".game-state-view:not([hidden])");
   if (va && enPartido === false) { if(marcador && marcador.rojo+marcador.azul>0 && !leerMarcador()?.rojo && !leerMarcador()?.azul) { reiniciarGoles(); marcador=null; } avisar({ tipo: "empezo", equipo: miEquipo }); }
-  enPartido = va;sincronizarHinchada(va&&!!canchaDelJuego());
+  enPartido = va;revisarRec();sincronizarHinchada(va&&!!canchaDelJuego());
 }
 let proximaMiradaCodigo=0;
 function mirarCodigo() {
@@ -1631,7 +1699,7 @@ function mirarCodigo() {
   webFrame.executeJavaScript("window.__rvSala||null").then((s) => {
     const firma = s ? `${s.c}|${s.p}` : "";
     if (!enSala || !s || firma === codigoAvisado) return;
-    codigoAvisado = firma; avisar({ tipo: "codigo", codigo: s.c, conClave: s.p });
+    codigoAvisado = firma; avisar({ tipo: "codigo", codigo: s.c, conClave: s.p }); revisarRec();
   }).catch(() => {});
 }
 function revisarSala() {
@@ -1662,6 +1730,7 @@ function revisarSala() {
   if (!sinSalaDesde) { sinSalaDesde = Date.now(); setTimeout(programar, 3100); return; }
   if (Date.now() - sinSalaDesde < 3000) return;
   enSala = false;
+  recAuto.reiniciar();recPrimera=true;recRaiz=null;recObserver?.disconnect();recEstadoVigilado=null;
   festejoHecho = false;
   sinSalaDesde = 0;
   nombreAvisado = "";
@@ -2094,7 +2163,7 @@ function barraSala() {
     barra = document.createElement("div"); barra.className = "rv-barra-sala";
     const botones = [
       ["menu", "Menú de la sala (Esc)", () => document.querySelector('.game-view [data-hook="menu"]')?.click()],
-      ["rec", "Grabar la rec", () => document.querySelector('.room-view [data-hook="rec-btn"]')?.click()],
+      ["rec", "Grabar la rec", () => (document.querySelector('.room-view [data-hook="rec-btn"]')||recAuto.boton())?.click()],
       ["clip", "Clip de los últimos 30 s", () => ipcRenderer.send("atajo", "clip")],
       ["entrenar", "Entrenar contra la IA", () => ipcRenderer.invoke("entrenar").catch(() => {})],
       ["perfiles", "Perfiles", () => ipcRenderer.send("abrir-panel-juego", "perfiles")],
@@ -2119,8 +2188,8 @@ function barraSala() {
   modo.classList.toggle("on",on);modo.setAttribute("aria-pressed",String(on));modo.dataset.t=on?"Competitivo activo · desactivar":"Modo competitivo · activar";
   barra.hidden = ajustes.barraSala === false;
   lugar.classList.toggle("rv-con-barra", !barra.hidden);
-  const rec = document.querySelector('.room-view [data-hook="rec-btn"]');
-  barra.querySelector('[data-id="rec"]').classList.toggle("grabando", !!rec && /stop|parar|detener/i.test(rec.textContent || "") || !!rec?.classList.contains("active"));
+  const rec = document.querySelector('.room-view [data-hook="rec-btn"]')||recAuto.boton();
+  barra.querySelector('[data-id="rec"]').classList.toggle("grabando",recAuto.activo(rec));
 }
 
 // repetición del gol: se guardan los últimos 5 segundos de la cancha en chiquito (20 por segundo) y, con cada gol,
@@ -2371,6 +2440,15 @@ function arrancar() {
     for(const cambio of cambios){
       const el=cambio.target.nodeType===1?cambio.target:cambio.target.parentElement;
       if(!el)continue;
+      // Puede desaparecer el menú al arrancar: conservar su botón real, no un clon.
+      if(cambio.type==="childList"&&!el.closest(".game-state-view,.stats-view,.chatbox-view")){
+        for(const n of [...cambio.addedNodes,...cambio.removedNodes]){
+          if(n.nodeType!==1||!n.matches?.('.room-view,.game-view,[data-hook="rec-btn"],.header-btns'))continue;
+          const b=n.matches('[data-hook="rec-btn"]')?n:n.querySelector('[data-hook="rec-btn"]');
+          const root=b&&document.querySelector(".game-view");
+          if(root)recAuto.recordar(root,b);
+        }
+      }
       if(el.closest(".stats-view,.game-timer-view"))continue;
       if(el.closest(SCORE)){score=true;continue;}
       if(el.closest('[data-hook="log-contents"][data-river-goles],.t3a-marcador'))continue;
@@ -2747,10 +2825,13 @@ function vigilarChat() {
     const nuevas=[];
     for (const c of cambios) for (const n of c.addedNodes) if (n.nodeType === 1 && n.tagName === "P"){revisarAnuncioDeGol(n);
       if(n.classList.contains("notice")&&!n.classList.contains("announcement")){
-        const aviso=n.textContent.trim();if(aviso.length<=90&&/victor|wins|won|gan|venceu|kazand/i.test(aviso)){
+        const aviso=n.textContent.trim();
+        if(/^(?:game started by|partido iniciado por|partido comenzado por|jogo iniciado por) /i.test(aviso)){recAuto.nuevo();observarRec(true,false);}
+        if(aviso.length<=90&&/victor|wins|won|gan|venceu|kazand/i.test(aviso)){
+          if(/^(?:(?:red|blue)(?: team)? (?:wins|won|is victorious)(?: the (?:game|match))?|(?:el )?(?:equipo )?(?:rojo|azul) (?:ha ganado|ganó|gana))[.!]?$/i.test(aviso))recAuto.cortar("victoria");
           pedirCapa(`window.__TP?.avisoVictoria(${JSON.stringify(aviso)})||false`).catch(()=>{});
         }else if(/^(?:game stopped(?: by .+)?|game was stopped(?: by .+)?|partido detenido(?: por .+)?|partido terminado(?: por .+)?|jogo interrompido(?: por .+)?)[.!]?$/i.test(aviso)){
-          pedirCapa("window.__TE?.finLocal(true);0").catch(()=>{});
+          recAuto.cortar("detenido");pedirCapa("window.__TE?.finLocal(true);0").catch(()=>{});
         }
       }
       nuevas.push(n);}
