@@ -13,7 +13,7 @@ jobs:
     if: vars.T3A_CRONOGRAMA_PUBLICO == 'si'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: main
       - uses: actions/setup-node@v4
