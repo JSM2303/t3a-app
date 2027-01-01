@@ -33,9 +33,11 @@ visible=null;menu=false;cancha=true;marcador=true;emitir("t3a-rec-partido","inic
 assert.equal(b.clicks,1);assert.equal(b.on,true);assert(estados.includes("grabando"));assert(avisos.some(m=>m.includes("iniciada")));
 for(let i=0;i<10;i++)emitir("t3a-rec-partido","inicio");assert.equal(b.clicks,1);
 menu=true;cancha=false;vm.runInContext("revisarRec()",context);assert.equal(b.clicks,1);
-emitir("t3a-rec-partido","fin");assert.equal(b.clicks,2);assert.equal(b.on,false);assert.equal(preparadas.length,1);assert.equal(preparadas[0].motivo,"detenido");
-emitir("t3a-rec-partido","inicio");assert.equal(b.clicks,3);
-emitir("t3a-fin-rec");while(micro.length)micro.shift()();assert.equal(b.clicks,4);assert.equal(preparadas.length,2);
+emitir("t3a-rec-partido","fin");assert.equal(b.clicks,1);assert.equal(b.on,true);assert.equal(preparadas.length,0);
+emitir("t3a-rec-partido","inicio");assert.equal(b.clicks,1);
+emitir("t3a-fin-rec");while(micro.length)micro.shift()();assert.equal(b.clicks,1);
+b.click();assert.equal(b.clicks,2);assert.equal(preparadas.length,1);assert.equal(preparadas[0].motivo,"manual");
+emitir("t3a-rec-partido","inicio");assert.equal(b.clicks,2);
 assert.equal(engancharRecNativa('const x=7;'),null);
 // Simular aislamiento de contextos sin acceso al objeto DOM. El puente de
 // Event/cancelación sigue accionando el botón real sin abrir el menú.
@@ -45,5 +47,5 @@ vm.runInContext(engancharRecNativa('$n.get("rec-btn")'),context);
 micro.length=0; // no entregar CustomEvent.detail del otro contexto
 emitir("t3a-rec-boton",null);while(micro.length)micro.shift()();
 emitir("t3a-rec-partido","inicio");assert.equal(otro.clicks,1);
-emitir("t3a-rec-partido","fin");assert.equal(otro.clicks,2);
+emitir("t3a-rec-partido","fin");assert.equal(otro.clicks,1);emitir("t3a-rec-cierre");assert.equal(otro.clicks,2);assert.equal(preparadas.at(-1).motivo,"cierre");emitir("t3a-rec-cierre");assert.equal(otro.clicks,2);
 console.log("OK: referencia nativa antes de insertar en DOM, menú retirado, inicio/fin del motor, cambios de vista y no duplicación.");

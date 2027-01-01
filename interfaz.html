@@ -696,7 +696,7 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
             <label>Rival<input class="entrada" id="salaRecRival" maxlength="80" placeholder="Ej. EXILED" autocomplete="off"></label>
             <label>Horario del partido<input class="entrada" id="salaRecHora" type="time"></label>
           </div>
-          <label class="opcion"><span class="txt"><b>Enviar rec al finalizar</b><small>Sube la grabación al terminar con victoria; conserva una copia local. Los cortes se comparten manualmente. Se usa el mismo rival y horario mientras la sala esté abierta.</small></span><span class="switch"><input type="checkbox" id="salaEnviarRecs"><span></span></span></label>
+          <label class="opcion"><span class="txt"><b>Autorizo el envío automático de la rec (capitanes)</b><small>Envía cuando cortes con !rec o cierres el anfitrión; conserva una copia local. Se usa el mismo rival y horario mientras la sala esté abierta.</small></span><span class="switch"><input type="checkbox" id="salaEnviarRecs"><span></span></span></label>
         </div>
         <button class="btn rojo" type="submit" id="crearSala" style="margin-top:14px;width:100%;justify-content:center;height:42px">Crear sala</button>
         <p class="nota" style="margin-top:10px">Se abre una ventanita de Haxball: pasá el captcha y listo. La sala vive mientras T3A app esté abierto, y Haxball deja hostear pocas salas por conexión.</p>
@@ -719,9 +719,9 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
     <section class="seccion" data-seccion="publicar" data-titulo="Enviar recs" data-sub="Discord · Salas propias y de otros anfitriones">
       <div class="tarjeta campos">
         <h3>Grabación automática</h3>
-        <label><input type="checkbox" id="recAutoLocal" checked> Guardar automáticamente los partidos en mi PC</label>
+        <label><input type="checkbox" id="recAutoLocal" checked> Grabar automáticamente al comenzar el primer partido</label>
         <p id="recAutoEstado" class="nota" role="status">Esperando un partido.</p><p id="recAutoUltima" class="nota" style="overflow-wrap:anywhere" hidden></p>
-        <p class="nota">Usa el grabador nativo de Haxball en salas propias y externas (sin duplicar el anfitrión T3A). Si entras tarde o sales antes del final, la copia se marca como parcial. No necesita webhook.</p>
+        <p class="nota">Mantiene la grabación nativa aunque el partido termine o se reinicie. Guarda al detener la grabación o salir de la sala. No necesita webhook. El anfitrión T3A usa su grabador propio (en el host, !rec permite cortar).</p>
         <h3>Datos de esta sala</h3>
         <p class="nota" id="extSalaEstado">Comprobando la sala actual…</p>
         <label>Tipo de grabación<select class="entrada" id="extRecTipo"><option value="ofi">Oficial</option><option value="amistoso">Amistoso</option><option value="entrenamiento">Entrenamiento</option></select></label>
@@ -730,9 +730,9 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
           <label>Horario del partido<input class="entrada" id="extRecHora" type="time"></label>
         </div>
         <button class="btn" type="button" id="extLocal">Guardar rival y horario localmente</button>
-        <label><input type="checkbox" id="extPermisoRec"> Tengo autorización para compartir las grabaciones.</label>
+        <label><input type="checkbox" id="extPermisoRec"> Tengo autorización para compartir las grabaciones (capitanes).</label>
         <div class="fila-btns"><button class="btn rojo" id="extAuto" type="button" disabled>Activar envío al guardar</button><button class="btn" id="extAutoOff" type="button">Desactivar</button></div>
-        <p class="nota">La copia local se conserva siempre que se complete la grabación. El envío al guardar requiere autorización explícita, solo vale para esta sala y usa el rival y horario indicados. Las recs automáticas parciales quedan solo en el PC. Si cambia el rival, vuelve a configurar los datos.</p>
+        <p class="nota">El envío automático requiere un rol de capitán verificado, autorización explícita y webhook local. Solo se aplica a esta sala y se ejecuta al guardar, incluso si el host cierra. Si cambia el rival, vuelve a configurar los datos.</p>
         <p class="nota" id="extAutoResultado" role="status"></p>
       </div>
       <button class="btn" type="button" id="extAjustes">Configurar canales de Discord</button>
@@ -1898,7 +1898,10 @@ river.alRecAutoEstado?.(pintarRecAuto);
 function pintarExterna(d){
  pintarRecAuto(d?.estadoRec,d?.ultimaRec);
  $("extSalaEstado").textContent=d?.autoTipo?"Envío automático activo: "+recTipos[d.autoTipo]+".":d?.propia?"Tu anfitrión T3A ya tiene el envío automático activo.":d?.link?(d.recs?"Sala reconocida.":"Configura el webhook de Recs."):"No se reconoce la sala actual; el envío manual sigue disponible.";
- $("extAuto").disabled=!d?.link||!d?.recs||!!d?.autoTipo||!!d?.propia;
+ $("extPermisoRec").disabled=!d?.capitan;
+ if(!d?.capitan)$("extPermisoRec").checked=false;
+ $("extAuto").disabled=!d?.capitan||!d?.link||!d?.recs||!!d?.autoTipo||!!d?.propia;
+ if(d?.link&&!d?.capitan&&!d?.propia)$("extSalaEstado").textContent+=" Envío automático reservado a capitanes verificados.";
  $("extAutoOff").disabled=!d?.autoTipo;
  for(const id of ["extRecTipo","extRecRival","extRecHora"])$(id).disabled=!!d?.autoTipo;
  $("extLocal").disabled=!d?.enSala||!!d?.autoTipo;
@@ -1935,7 +1938,7 @@ function mostrarRec(rec) {
   $("recRival").disabled=$("recHora").disabled=false;
   $("recRival").value=rec.meta?.rival||"";
   $("recHora").value=rec.meta?.hora||String(ahora.getHours()).padStart(2,"0")+":"+String(ahora.getMinutes()).padStart(2,"0");
-  $("recNombre").textContent = rec.nombre + (rec.tipo ? (rec.externa?" · grabación de Haxball":" · grabada por tu sala") : "");
+  $("recNombre").textContent = rec.nombre + (rec.automatica?" · sesión de sala":rec.tipo?(rec.externa?" · grabación de Haxball":" · grabada por tu sala"):"")+(rec.parcial?" · parcial":"");
   document.querySelectorAll("[data-rec]").forEach((b) => b.classList.toggle("rojo", rec.tipo ? b.dataset.rec === rec.tipo : b.dataset.rec === "ofi"));
   $("recAviso").hidden = !rec.error;
   $("recAviso").textContent=rec.error||"";
@@ -1944,7 +1947,7 @@ function mostrarRec(rec) {
 }
 window.mostrarRec=mostrarRec;
 river.alRec(rec=>{
- if(rec.automatica){avisar("Rec automática guardada en tu PC"+(rec.error?" · "+rec.error:""),"Ver rec",()=>mostrarRec(rec));return;}
+ 
  mostrarRec(rec);
 });
 document.querySelectorAll("[data-rec]").forEach((b) => (b.onclick = async () => {

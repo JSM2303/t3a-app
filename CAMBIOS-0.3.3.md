@@ -14,17 +14,10 @@
 - Se mantiene la respuesta directa del teclado, el motor gráfico elegido, los límites de FPS, la física, la conexión, la calidad gráfica y la grabación de recs y clips.
 ## Validación pendiente
 - Comparar en Windows con la misma sala de futsal y los mismos ajustes. Las pruebas simuladas verifican reutilización, no FPS físicos.
-## Grabación automática de partidos
-- Guardado local HBR2 mediante el botón nativo, al empezar un partido y al terminar, detener o confirmar la salida. Activo por defecto y desactivable en Recs. No utiliza el grabador de vídeo ni altera FPS o controles.
-- No inicia otra grabación si ya se graba manualmente o si el anfitrión T3A está grabando la misma sala. Las salas ajenas también son compatibles con el flujo nativo.
-- Las grabaciones automáticas se guardan en Documentos/T3A app/Recs con fecha, horario, rival (si se configuró) y marca parcial cuando corresponde. No abren el panel al terminar.
-- Rival y horario se pueden configurar en Recs sin webhook. Las recs locales se pueden abrir o enviar después desde Replays. No se envían sin la autorización existente; las automáticas parciales nunca se envían automáticamente.
-- Validación en Windows: entrar a una sala externa, empezar sin pulsar Grabar, confirmar que el indicador está activo, terminar y reproducir el archivo. La grabación perdida por un fallo brusco del PC o desconexión no puede garantizarse.
-## Corrección del inicio automático en salas públicas
-- Captura temprana del botón nativo del grabador, con puente de eventos para los contextos aislados de Electron. La identidad de grabación ya no depende de la vista visible del juego.
-- Señales de transición del motor para empezar y detener la rec; confirmación de activación nativa y respaldo DOM/chat. Sin captura de vídeo ni nuevo trabajo de grabación por frame.
-- Recs muestra el estado de activación y el último archivo automático guardado; aviso visible al iniciar. La prueba real de Windows sigue pendiente.
-
-## Corrección del permiso interno de rec automática
-- Los dos mensajes síncronos de inicio y preparación del guardado responden exactamente una vez, después de validar el origen y los datos. No se envía una denegación provisional.
-- Prueba de regresión con respuesta de un solo envío y controlador de rec conectado al IPC simulado. La validación en una sala real de Windows sigue pendiente.
+## Grabación continua por sala
+- Desde el primer partido, se conserva un único HBR2 aunque haya victorias, cortes o reinicios. El usuario lo finaliza con Guardar rec o al salir; al cerrarse el host se intenta finalizar antes de perder la conexión, con respaldo de la interfaz.
+- Si se corta manualmente, no se vuelve a iniciar automáticamente en la misma sala. En un anfitrión propio con script, !rec corta (y otro !rec inicia) y cerrar el anfitrión guarda. Se conserva el límite de seguridad del anfitrión (100 minutos de grabación, división local si se alcanza).
+- La descarga local abre el mismo panel de envío de recs; si se autorizó el envío automático y el rol sigue confirmado, se comparte directamente. Una eventual copia parcial se identifica como tal. Un archivo puede contener varios partidos.
+- El envío automático se verifica en el proceso principal con los dos roles de capitanes de Discord (al activar y al enviar); si falla la comprobación, no se publica y queda la copia local. La autorización es específica de una sala; ninguna clave o webhook se distribuye en el ZIP. El rol de acceso Primer Equipo sigue intacto.
+- Se conserva la corrección del permiso IPC, con una sola respuesta por solicitud. No se añaden tareas por cuadro ni se modifican los FPS/controles/clips.
+- Validación: pruebas simuladas de sala, cierre y roles; falta probar la grabación y desconexión real en Windows. Un cierre brusco del proceso o una desconexión que destruya el grabador antes de guardarlo puede perder datos.

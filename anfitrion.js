@@ -38,21 +38,21 @@ function riverCampHost(cfg) {
   }
 
   // ---------- la rec ----------
-  let grabando = false, grabandoDesde = 0;
+  let grabando = false, grabandoDesde = 0, recComenzada=false,partidosRec=0,ultimoFinal=null;
   function arrancarRec() {
     if (!conScript || grabando) return;
     room.startRecording();
-    grabando = true;
+    grabando = true;recComenzada=true;partidosRec=0;ultimoFinal=null;
     grabandoDesde = Date.now();
   }
-  function cortarRec(final=null) {
+  function cortarRec(motivo="manual") {
     if (!grabando) return false;
     grabando = false;
     const datos = room.stopRecording();  // siempre se corta: si no, la memoria crece sin parar
-    if (datos && datos.length > 200) enviar({ tipo: "rec", datos, modo, final });
+    if (datos && datos.length > 200) enviar({ tipo: "rec", datos, modo, motivo, final:partidosRec===1?ultimoFinal:null });
     return true;
   }
-  window.riverCerrar = () => cortarRec();  // la app lo llama antes de cerrar la sala
+  window.riverCerrar = () => cortarRec("cierre");  // la app lo llama antes de cerrar la sala
 
   // ---------- quién tocó la pelota (para el gol, la asistencia y la posesión) ----------
   let toques = [], posesion = { [ROJO]: 0, [AZUL]: 0 }, velocidades = {};
@@ -182,9 +182,9 @@ function riverCampHost(cfg) {
       decir(`🔴⚪ T3A juega de ${lado === ROJO ? "rojo" : "azul"}.`, null, ROJO_RIVER, "bold");
     } else if (o === "rec" && conScript) {
       if (soloAdmin()) return;
-      const habia = cortarRec();
-      if (room.getScores()) arrancarRec();
-      decir(habia ? "💾 Rec guardada en la PC del host." : "No había nada grabándose.", p.id, habia ? VERDE : GRIS);
+      const habia = cortarRec("manual");
+      if(!habia){arrancarRec();if(room.getScores())partidosRec=1;}
+      decir(habia ? "💾 Rec guardada en la PC del host." : "🔴 Grabación iniciada.", p.id, VERDE);
     } else if (o === "swap") {
       if (soloAdmin()) return;
       const enJuego = !!room.getScores(); if (enJuego) room.stopGame();
@@ -246,8 +246,8 @@ function riverCampHost(cfg) {
       }, 2500);
     };
   }
-  if(modo==="ofis"||modo==="amis")room.onTeamVictory=sc=>cortarRec({rojo:sc.red,azul:sc.blue});
-  room.onGameStart = () => { arrancarRec(); toques = []; posesion = { [ROJO]: 0, [AZUL]: 0 }; velocidades = {}; };
+  if(modo==="ofis"||modo==="amis")room.onTeamVictory=sc=>{if(grabando)ultimoFinal={rojo:sc.red,azul:sc.blue};};
+  room.onGameStart = () => { if(!recComenzada)arrancarRec();if(grabando){partidosRec++;ultimoFinal=null;} toques = []; posesion = { [ROJO]: 0, [AZUL]: 0 }; velocidades = {}; };
   room.onPositionsReset = () => { toques = []; pararTitila(); };
   room.onPlayerBallKick = (p) => {
     tocar(p);
@@ -263,7 +263,7 @@ function riverCampHost(cfg) {
     }
     const u = toques[toques.length - 1];
     if (u) posesion[u.equipo] += 1;
-    if (grabando && Date.now() - grabandoDesde > GRABACION_MAX_MS) { cortarRec(); arrancarRec(); }
+    if (grabando && Date.now() - grabandoDesde > GRABACION_MAX_MS) { cortarRec("limite"); arrancarRec();if(room.getScores())partidosRec=1; }
   };
   // ---------- gol de T3A: la pelota titila blanca y roja durante el festejo ----------
   // T3A es el equipo elegido en Ofis/Amis; en los otros modos, el que tiene más jugadores del plantel (por el nick)
@@ -304,5 +304,5 @@ function riverCampHost(cfg) {
     decir(texto, null, equipo === ROJO ? 0xFF8A8A : 0x8AB4FF, "bold", 2);
     toques = [];
   };
-  room.onGameStop = () => { toques = []; pararTitila(); if(modo==="ofis"||modo==="amis")cortarRec(); };
+  room.onGameStop = () => { toques = []; pararTitila(); };
 }

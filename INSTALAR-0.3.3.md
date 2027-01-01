@@ -14,21 +14,11 @@ Si se observan costuras, parpadeos o caídas, guarda la captura. Para el diagnó
 
 El cambio reduce trabajo gráfico y asignaciones de CPU; no garantiza una cifra concreta de FPS. No cambia el ping ni la simulación del host.
 
-## Prueba adicional: rec automática
-Este ZIP acumula también la optimización de rendimiento anterior. En Recs verifica que «Guardar automáticamente los partidos en mi PC» esté activado.
-1. Entra a una sala externa y, opcionalmente, en Recs introduce tipo, rival y horario y pulsa Guardar rival y horario localmente (no requiere webhook).
-2. Pide que inicien un partido. No pulses Grabar. Comprueba que el botón de grabación esté activo; termina un partido y comprueba el archivo HBR2 en Documentos/T3A app/Recs y su reproducción en Replays.
-3. Inicia otro partido, confirma la salida a mitad del partido y comprueba una segunda grabación con el texto parcial. Repite cerrando la ventana normalmente; el cierre espera hasta tres segundos para que termine el guardado.
-4. Prueba arrancar una grabación manual antes de comenzar, desactivar la opción y jugar en un anfitrión propio con script. No debe duplicar la grabación.
-5. Replays → selecciona el archivo → Enviar rec para editar rival/horario y compartir con los capitanes. No actives el envío automático si solo quieres copias locales. Las recs automáticas parciales se quedan en el PC.
-6. Comprueba que los clips, controles, FPS y demás ajustes mantienen su comportamiento. La detección y el guardado se probaron con botones/descargas simuladas, no en una sala real de Windows: no publiques antes de completar esta prueba.
-
-## Corrección de rec automática en salas públicas
-La primera prueba real mostró que el grabador manual funcionaba, pero la grabación automática no se activaba. Esta revisión captura la referencia al botón nativo cuando Haxball lo construye y escucha las transiciones del estado del motor, incluso con el menú cerrado. Conserva el respaldo DOM y de avisos del chat.
-- Instala la compilación nueva (cierra completamente la anterior primero); en Recs mantén marcada la opción de guardado automático.
-- Entra a una sala pública antes del inicio de un partido. No pulses Grabar. Debe aparecer «REC · Grabación automática iniciada» y el indicador en rojo. En Recs, la línea de estado debe decir «Grabación automática activa».
-- Termina el partido. Espera a que el estado indique «Rec automática guardada» y revisa la última grabación en Replays.
-- Si falla, captura la línea de estado de Recs. No publiques hasta comprobarlo en Windows. Si el motor de la sala no permite iniciar una rec nativa o cambia su estructura, la función debe informar el problema en lugar de ocultarlo.
-
-## Corrección del permiso interno
-Si Recs mostraba «No se autorizó el inicio de la grabación local» con la opción marcada, esta revisión corrige las respuestas síncronas de Electron. No se debe marcar «Tengo autorización para compartir las grabaciones» para guardar localmente. Repite la prueba en una sala pública; confirma el indicador rojo, la aparición del archivo HBR2 y que sea reproducible.
+## Prueba adicional: grabación por sesión
+1. En Recs, mantén activada la grabación local automática. Entra a una sala externa antes de un partido; no pulses Grabar. Comprueba que el botón se ponga rojo.
+2. Detén el partido, empieza otro y termina con victoria. Debe seguir rojo, sin generar archivos intermedios. Pulsa Guardar rec: debe aparecer el panel de envío y un HBR2 local reproducible. Comprueba que no se reactive solo en la misma sala.
+3. Repite en otra sala, primero saliendo normalmente y luego haciendo que se cierre el host. Debe intentar guardar y abrir el panel. Comprueba que la copia aparece en Replays y se reproduce (la desconexión real puede destruir el grabador antes del guardado).
+4. Comprueba con una cuenta del Primer Equipo sin los roles de capitán que el envío automático esté bloqueado. Con una cuenta que tenga uno de los dos roles de capitán y un webhook local configurado, completa rival y horario, marca autorización y activa el envío. Al cortar o cerrar la sala, comprueba una sola publicación y la copia local.
+5. Prueba desactivar el envío antes de guardar, simular falta de red y repetir en otro host sin activar el envío: no debe publicarse nada automáticamente. La rec debe quedar disponible localmente.
+6. Si usas el anfitrión T3A con script, prueba dos partidos, !rec y cierre del anfitrión. Se conserva el límite de seguridad de 100 minutos de su grabador (rotación local, sin envío automático por rotación).
+7. Comprueba controles, clips y FPS. No publiques antes de validar en Windows. Conserva las grabaciones y la configuración local; no compartas el webhook con otros usuarios.

@@ -26,8 +26,10 @@ const room={setTeamColors(){},setTeamsLock(){},sendAnnouncement(){},startRecordi
 const ctx=vm.createContext({clearInterval,window:{riverHost:{enviar:e=>eventos.push(e)}},HBInit:()=>room});
 vm.runInContext(host+"\nriverCampHost({modo:'ofis'});",ctx);
 room.onGameStart();room.onTeamVictory({red:3,blue:2});room.onGameStop();
-assert.equal(eventos.length,1);assert.equal(eventos[0].final.rojo,3);
-room.onGameStart();room.onGameStop();assert.equal(eventos[1].final,null);
+assert.equal(eventos.length,0);
+room.onGameStart();room.onGameStop();assert.equal(eventos.length,0);
+ctx.window.riverCerrar();assert.equal(eventos.length,1);assert.equal(eventos[0].final,null);assert.equal(eventos[0].motivo,"cierre");
+ctx.window.riverCerrar();assert.equal(eventos.length,1);
 const pkg=require("../package.json");assert(pkg.build.files.includes("discord-publicar.cjs"));assert(!pkg.build.files.some(s=>s.includes("grupos")||s.includes("social")));
 assert(!fs.existsSync("social"));assert(!fs.existsSync("render.yaml"));
 console.log("OK: webhook, adjunto, permisos de menciones, errores, eventos y ausencia de servidor social.");

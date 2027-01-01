@@ -1337,16 +1337,28 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   // ---------- la conexión con el host ----------
   // Haxball se conecta por el primer camino que anda, aunque haya otro mejor. Con «Sólo IPv4» no se ofrecen ni se prueban
   // los caminos IPv6 (en algunos proveedores andan peor). Vale desde la próxima sala. `red` dice por dónde está conectado.
-  const Original = window.RTCPeerConnection, conexiones = new Map();
+  const Original = window.RTCPeerConnection, conexiones = new Map(), peersRec=new WeakSet();
+  function avisarCierreRec(pc){
+    // Solo una conexión que llegó a estar activa, nunca un candidato fallido.
+    if(!peersRec.has(pc)||[...conexiones.keys()].some(p=>p!==pc&&p.connectionState==="connected"))return;
+    peersRec.delete(pc);
+    try{document.dispatchEvent(new Event("t3a-rec-cierre"));}catch{}
+  }
   const esIPv6 = c=>String(c?.address||String(c?.candidate||"").trim().split(/\s+/)[4]||"").includes(":");
   const filtrar = (pc,c) => (conexiones.get(pc)==="ipv4"||conexiones.get(pc)==="ipv4principal")&&esIPv6(c);
   if (typeof Original === "function") {
     window.RTCPeerConnection = class extends Original {
-      constructor(...a) { super(...a); conexiones.set(this,aj.conexion); }
+      constructor(...a) {
+        super(...a); conexiones.set(this,aj.conexion);
+        this.addEventListener?.("connectionstatechange",()=>{
+          if(this.connectionState==="connected")peersRec.add(this);
+          else if(this.connectionState==="failed"||this.connectionState==="closed")avisarCierreRec(this);
+        });
+      }
       set onicecandidate(f) { super.onicecandidate = f && ((e) => { if (!filtrar(this,e.candidate)) f.call(this, e); }); }
       get onicecandidate() { return super.onicecandidate; }
       addIceCandidate(c, ...r) { return filtrar(this,c) ? Promise.resolve() : super.addIceCandidate(c, ...r); }
-      close() { conexiones.delete(this); super.close(); }
+      close() { if(this.connectionState==="connected")peersRec.add(this);avisarCierreRec(this);conexiones.delete(this); super.close(); }
     };
   }
   function peerUnico(){let unico=null;for(const c of conexiones.keys()){if(c.connectionState!=="connected")continue;if(unico)return null;unico=c;}return unico;}

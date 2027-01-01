@@ -982,6 +982,11 @@ async function publicarRec(ruta,tipo,meta){
 }
 // Publicaciones de salas externas, por acción explícita. Sin temporizadores ni cambios al juego.
 let autoRecExterna=null, recMetaLocal=null, recAutoPendiente=null;
+let capitanRecConfirmado=false;
+async function permisoRecAutomatico(){
+  try{capitanRecConfirmado=await acceso?.puedeEnviarAutomatico?.()===true;}catch{capitanRecConfirmado=false;}
+  return capitanRecConfirmado;
+}
 const recAutoDescargas=new Set();
 function recAutoOrigen(e){return esDelJuego(e)&&esHaxball(e.senderFrame?.url||"")&&/^https:\/\//i.test(e.senderFrame?.url||"");}
 let estadoRecAutomatica="esperando",ultimaRecAutomatica="";
@@ -1007,13 +1012,13 @@ ipcMain.on("rec-auto-contexto",e=>{
 ipcMain.on("rec-auto-preparar",(e,d)=>{
  let token=null;
  try{
-  if(recAutoOrigen(e)&&Number.isFinite(d?.inicio)&&["victoria","detenido","salida","desactivada"].includes(d.motivo)){
+  if(recAutoOrigen(e)&&Number.isFinite(d?.inicio)&&["manual","salida","cierre","desactivada"].includes(d.motivo)){
    const ahora=Date.now(),inicio=Math.min(ahora,Math.max(ahora-86400000,d.inicio));
    const local=recMetaLocal?.sala===partido?recMetaLocal:null;
    const auto=autoRecExterna?.sala===partido?autoRecExterna:null;
    const dato=auto||local;
    const clave=crypto.randomBytes(12).toString("hex");
-   recAutoPendiente={token:clave,origen:e.sender,vence:ahora+10000,inicio,parcial:d.parcial===true||d.motivo!=="victoria",tipo:dato?.tipo||null,meta:dato?.meta||null};
+   recAutoPendiente={token:clave,origen:e.sender,vence:ahora+10000,inicio,parcial:d.parcial===true,motivo:d.motivo,tipo:dato?.tipo||null,meta:dato?.meta||null,envio:d.motivo!=="desactivada"?auto:null};
    token=clave;
   }
  }catch{}
@@ -1047,12 +1052,12 @@ function salaParaPublicar(){
  const propia=!!(codigo&&sala?.enviarRecs&&sala.link==="https://www.haxball.com/play?c="+codigo);
  const activa=!!(!propia&&autoRecExterna&&autoRecExterna.sala===partido&&autoRecExterna.codigo===codigo&&codigo);
  if(!activa)autoRecExterna=null;
- return {enSala:!!partido.enSala,link:codigo?"https://www.haxball.com/play?c="+codigo:"",autoTipo:activa?autoRecExterna.tipo:null,autoMeta:activa?autoRecExterna.meta:null,recs:configurada,propia,estadoRec:estadoRecAutomatica,ultimaRec:ultimaRecAutomatica,localMeta:recMetaLocal?.sala===partido?recMetaLocal.meta:null,localTipo:recMetaLocal?.sala===partido?recMetaLocal.tipo:null};
+ return {capitan:capitanRecConfirmado,enSala:!!partido.enSala,link:codigo?"https://www.haxball.com/play?c="+codigo:"",autoTipo:activa?autoRecExterna.tipo:null,autoMeta:activa?autoRecExterna.meta:null,recs:configurada,propia,estadoRec:estadoRecAutomatica,ultimaRec:ultimaRecAutomatica,localMeta:recMetaLocal?.sala===partido?recMetaLocal.meta:null,localTipo:recMetaLocal?.sala===partido?recMetaLocal.tipo:null};
 }
 ipcMain.handle("discord-partido-externo",async(e,accion,pedido)=>{
  if(e.sender!==interfaz?.webContents)throw Error("Origen no autorizado");
  try{
-  if(accion==="estado")return salaParaPublicar();
+  if(accion==="estado"){await permisoRecAutomatico();return salaParaPublicar();}
   if(accion==="local"){
    if(!partido.enSala)throw Error("Entra a una sala primero.");
    if(!["ofi","amistoso","entrenamiento"].includes(pedido?.tipo))throw Error("Elige el tipo de partido.");
@@ -1060,7 +1065,10 @@ ipcMain.handle("discord-partido-externo",async(e,accion,pedido)=>{
    return {ok:true,mensaje:"Datos guardados para esta sala. No se enviará nada a Discord sin autorización.",estado:salaParaPublicar()};
   }
   if(accion==="auto"){
-   if(pedido?.tipo==="off"){autoRecExterna=null;return {ok:true,mensaje:"Envío automático desactivado.",estado:salaParaPublicar()};}
+   if(pedido?.tipo==="off"){if(autoRecExterna)autoRecExterna.revocada=true;autoRecExterna=null;return {ok:true,mensaje:"Envío automático desactivado.",estado:salaParaPublicar()};}
+   const actual=partido;
+   if(!await permisoRecAutomatico())throw Error("Solo los capitanes con rol verificado en Discord pueden activar el envío automático.");
+   if(actual!==partido)throw Error("La sala cambió. Vuelve a configurar el envío.");
    const estado=salaParaPublicar();
    if(!estado.enSala||!estado.link)throw Error("Entra a una sala reconocida por T3A primero. Puedes enviar la rec manualmente.");
    if(estado.propia)throw Error("Tu anfitrión T3A ya tiene el envío automático habilitado.");
@@ -1089,7 +1097,9 @@ function vigilarDescargas(sesion) {
     for (let n = 2; fs.existsSync(destino); n++) destino = path.join(carpetaRecs(), nombre.replace(/(\.hbr2?)$/i, ` (${n})$1`));
     item.setSavePath(destino);  // sin el cartel de "Guardar como"
     // Autorizar solo grabaciones descargadas desde la vista real del juego, con la opción de esta sala.
-    const auto=juego&&origen===juego.webContents&&salaParaPublicar().autoTipo?autoRecExterna:null;
+    // Conservar el permiso de esta grabación incluso si el host cierra la sala
+    // antes de que termine la descarga. Nunca reutilizarlo en otra sala.
+    const auto=recAuto?recAuto.envio:(juego&&origen===juego.webContents&&salaParaPublicar().autoTipo?autoRecExterna:null);
     item.once("done", async (ev, estado) => {
       if (estado !== "completed"){if(recAuto){recAutoDescargas.delete(recAuto.token);estadoRecAutomatica="fallo-descarga";interfaz?.webContents.send("rec-auto-estado",estadoRecAutomatica);interfaz?.webContents.send("rec-publicada","No se pudo guardar la rec automática.");}return;}
       if (process.env.RIVERHAX_DEBUG) console.log("[rec]", destino);
@@ -1097,14 +1107,17 @@ function vigilarDescargas(sesion) {
       if(recAuto){
         const d=new Date(recAuto.inicio);
         estadoRecAutomatica="guardada";ultimaRecAutomatica=path.basename(destino);interfaz?.webContents.send("rec-auto-estado",estadoRecAutomatica,ultimaRecAutomatica);
-        rec.automatica=true;rec.tipo=recAuto.tipo;rec.meta=recAuto.meta||{rival:"",hora:String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
+        rec.automatica=true;rec.parcial=recAuto.parcial;rec.motivo=recAuto.motivo;rec.tipo=recAuto.tipo;rec.meta=recAuto.meta||{rival:"",hora:String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
         try{await fs.promises.writeFile(destino+".json",JSON.stringify({tipo:rec.tipo,meta:rec.meta,parcial:recAuto.parcial}),{flag:"wx"});}catch{}finally{recAutoDescargas.delete(recAuto.token);}
       }
-      if(auto&&(!recAuto||!recAuto.parcial)&&auto===autoRecExterna&&salaParaPublicar().autoTipo&&auto===autoRecExterna){
+      if(auto&&!auto.revocada&&(recAuto||auto===autoRecExterna&&auto.sala===partido)){
        rec.tipo=auto.tipo;rec.externa=true;rec.meta=auto.meta;
-       const r=await publicarRec(destino,auto.tipo,auto.meta);
-       if(r?.ok){interfaz?.webContents.send("rec-publicada",r.mensaje);return;}
-       rec.error=r?.mensaje||"Falta configurar el webhook de recs.";
+       const autorizado=await permisoRecAutomatico();
+       if(autorizado&&!auto.revocada&&(recAuto||auto===autoRecExterna&&auto.sala===partido)){
+        const r=await publicarRec(destino,auto.tipo,auto.meta);
+        if(r?.ok){interfaz?.webContents.send("rec-publicada",r.mensaje);return;}
+        rec.error=r?.mensaje||"Falta configurar el webhook de recs.";
+       }else rec.error="Envío automático no autorizado o desactivado. La rec se conserva en tu PC.";
       }
       interfaz?.webContents.send("rec",rec);
       if (!recAuto && ventana && !ventana.isFocused()) ventana.flashFrame(true);
@@ -1146,7 +1159,7 @@ async function crearSala(pedido) {
   const modo = ["ofis", "amis", "trains", "gana", "sin"].includes(pedido.modo) ? pedido.modo : "sin";
   let recMeta=null;
   const enviarRecs=pedido.enviarRecs===true&&(modo==="ofis"||modo==="amis");
-  if(enviarRecs){try{recMeta=DC.datosPartido(TIPO_DE_MODO[modo],pedido.recMeta);}catch(err){return {ok:false,mensaje:err.message};}}
+  if(enviarRecs){if(!await permisoRecAutomatico())return {ok:false,mensaje:"Solo los capitanes con rol verificado pueden activar el envío automático."};try{recMeta=DC.datosPartido(TIPO_DE_MODO[modo],pedido.recMeta);}catch(err){return {ok:false,mensaje:err.message};}}
   if (!datosClub) await traerProximos();
   const config = {
     // ofis, amis y trains llevan siempre el mismo nombre (así se reconocen en la lista de salas)
@@ -1190,7 +1203,7 @@ async function cerrarSala() {
   ventanaSala?.destroy();
 }
 
-async function guardarRecDeSala(datos, actual, final) {
+async function guardarRecDeSala(datos, actual, final, motivo=final?"manual":"limite") {
   if (!(datos instanceof Uint8Array) || datos.length < 200 || datos.length > 60 * 1024 * 1024) return;
   try{
    await fs.promises.mkdir(carpetaRecs(), { recursive: true });
@@ -1198,8 +1211,8 @@ async function guardarRecDeSala(datos, actual, final) {
    let ruta=path.join(carpetaRecs(), "HBReplay-"+fechaRec()+"-"+modo+"-"+crypto.randomBytes(4).toString("hex")+".hbr2");
    await fs.promises.writeFile(ruta,datos,{flag:"wx"});
    const rec={ruta,nombre:path.basename(ruta),tipo,meta:actual.recMeta||null};
-   if(actual.enviarRecs&&actual.recMeta&&final&&(modo==="ofis"||modo==="amis")){
-    const r=await publicarRec(ruta,tipo,{...actual.recMeta,rojo:final.rojo,azul:final.azul});
+   if(actual.enviarRecs&&actual.recMeta&&["manual","cierre"].includes(motivo)&&(modo==="ofis"||modo==="amis")){
+    const r=await permisoRecAutomatico()?await publicarRec(ruta,tipo,{...actual.recMeta,...(final?{rojo:final.rojo,azul:final.azul}:{})}):{ok:false,mensaje:"No se pudo verificar el rol de capitán. La rec sigue guardada."};
     if(r?.ok){interfaz?.webContents.send("rec-publicada",r.mensaje);return;}
     rec.error=r?.mensaje||"Falta configurar el webhook de recs.";
    }
@@ -1218,7 +1231,7 @@ ipcMain.on("sala-evento", (e, evento) => {
     sala.jugadores = Number(evento.cantidad) || 0;
     avisarSala();
   } else if (evento.tipo === "rec") {
-    void guardarRecDeSala(evento.datos,sala,evento.final || null);
+    void guardarRecDeSala(evento.datos,sala,evento.final || null,evento.motivo);
   }
 });
 ipcMain.handle("crear-sala", (e, pedido) => crearSala(pedido || {}));
