@@ -22,3 +22,10 @@ Este ZIP acumula también la optimización de rendimiento anterior. En Recs veri
 4. Prueba arrancar una grabación manual antes de comenzar, desactivar la opción y jugar en un anfitrión propio con script. No debe duplicar la grabación.
 5. Replays → selecciona el archivo → Enviar rec para editar rival/horario y compartir con los capitanes. No actives el envío automático si solo quieres copias locales. Las recs automáticas parciales se quedan en el PC.
 6. Comprueba que los clips, controles, FPS y demás ajustes mantienen su comportamiento. La detección y el guardado se probaron con botones/descargas simuladas, no en una sala real de Windows: no publiques antes de completar esta prueba.
+
+## Corrección de rec automática en salas públicas
+La primera prueba real mostró que el grabador manual funcionaba, pero la grabación automática no se activaba. Esta revisión captura la referencia al botón nativo cuando Haxball lo construye y escucha las transiciones del estado del motor, incluso con el menú cerrado. Conserva el respaldo DOM y de avisos del chat.
+- Instala la compilación nueva (cierra completamente la anterior primero); en Recs mantén marcada la opción de guardado automático.
+- Entra a una sala pública antes del inicio de un partido. No pulses Grabar. Debe aparecer «REC · Grabación automática iniciada» y el indicador en rojo. En Recs, la línea de estado debe decir «Grabación automática activa».
+- Termina el partido. Espera a que el estado indique «Rec automática guardada» y revisa la última grabación en Replays.
+- Si falla, captura la línea de estado de Recs. No publiques hasta comprobarlo en Windows. Si el motor de la sala no permite iniciar una rec nativa o cambia su estructura, la función debe informar el problema en lugar de ocultarlo.

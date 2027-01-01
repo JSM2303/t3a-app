@@ -983,7 +983,12 @@ async function publicarRec(ruta,tipo,meta){
 // Publicaciones de salas externas, por acción explícita. Sin temporizadores ni cambios al juego.
 let autoRecExterna=null, recMetaLocal=null, recAutoPendiente=null;
 const recAutoDescargas=new Set();
-function recAutoOrigen(e){return esDelJuego(e)&&esHaxball(e.senderFrame?.url||"")&&/\/game\.html(?:[?#]|$)/i.test(e.senderFrame?.url||"");}
+function recAutoOrigen(e){return esDelJuego(e)&&esHaxball(e.senderFrame?.url||"")&&/^https:\/\//i.test(e.senderFrame?.url||"");}
+let estadoRecAutomatica="esperando",ultimaRecAutomatica="";
+const REC_ESTADOS=new Set(["esperando","grabando","manual","anfitrion","desactivada","buscando-boton","esperando-sala","no-autorizado","fallo-iniciar","fallo-guardar","grabador-inactivo","sin-boton","guardando","guardada","fallo-descarga"]);
+ipcMain.on("rec-auto-estado",(e,estado)=>{
+ if(recAutoOrigen(e)&&REC_ESTADOS.has(estado)){estadoRecAutomatica=estado;interfaz?.webContents.send("rec-auto-estado",estado);}
+});
 function anfitrionGraba(){
  const codigo=partido.codigo;
  return !!(codigo&&sala?.modo&&sala.modo!=="sin"&&sala.link==="https://www.haxball.com/play?c="+codigo);
@@ -992,7 +997,7 @@ ipcMain.on("rec-auto-contexto",e=>{
  e.returnValue=false;
  if(!recAutoOrigen(e)||ajustes.recAutomatica===false)return;
  if(sala?.modo&&sala.modo!=="sin"&&sala.link&&!partido.codigo){e.returnValue="esperar";return;}
- e.returnValue=!anfitrionGraba();
+ e.returnValue=anfitrionGraba()?"anfitrion":true;
 });
 ipcMain.on("rec-auto-preparar",(e,d)=>{
  e.returnValue=null;
@@ -1033,7 +1038,7 @@ function salaParaPublicar(){
  const propia=!!(codigo&&sala?.enviarRecs&&sala.link==="https://www.haxball.com/play?c="+codigo);
  const activa=!!(!propia&&autoRecExterna&&autoRecExterna.sala===partido&&autoRecExterna.codigo===codigo&&codigo);
  if(!activa)autoRecExterna=null;
- return {enSala:!!partido.enSala,link:codigo?"https://www.haxball.com/play?c="+codigo:"",autoTipo:activa?autoRecExterna.tipo:null,autoMeta:activa?autoRecExterna.meta:null,recs:configurada,propia,localMeta:recMetaLocal?.sala===partido?recMetaLocal.meta:null,localTipo:recMetaLocal?.sala===partido?recMetaLocal.tipo:null};
+ return {enSala:!!partido.enSala,link:codigo?"https://www.haxball.com/play?c="+codigo:"",autoTipo:activa?autoRecExterna.tipo:null,autoMeta:activa?autoRecExterna.meta:null,recs:configurada,propia,estadoRec:estadoRecAutomatica,ultimaRec:ultimaRecAutomatica,localMeta:recMetaLocal?.sala===partido?recMetaLocal.meta:null,localTipo:recMetaLocal?.sala===partido?recMetaLocal.tipo:null};
 }
 ipcMain.handle("discord-partido-externo",async(e,accion,pedido)=>{
  if(e.sender!==interfaz?.webContents)throw Error("Origen no autorizado");
@@ -1077,11 +1082,12 @@ function vigilarDescargas(sesion) {
     // Autorizar solo grabaciones descargadas desde la vista real del juego, con la opción de esta sala.
     const auto=juego&&origen===juego.webContents&&salaParaPublicar().autoTipo?autoRecExterna:null;
     item.once("done", async (ev, estado) => {
-      if (estado !== "completed"){if(recAuto){recAutoDescargas.delete(recAuto.token);interfaz?.webContents.send("rec-publicada","No se pudo guardar la rec automática.");}return;}
+      if (estado !== "completed"){if(recAuto){recAutoDescargas.delete(recAuto.token);estadoRecAutomatica="fallo-descarga";interfaz?.webContents.send("rec-auto-estado",estadoRecAutomatica);interfaz?.webContents.send("rec-publicada","No se pudo guardar la rec automática.");}return;}
       if (process.env.RIVERHAX_DEBUG) console.log("[rec]", destino);
       const rec={ruta:destino,nombre:path.basename(destino)};
       if(recAuto){
         const d=new Date(recAuto.inicio);
+        estadoRecAutomatica="guardada";ultimaRecAutomatica=path.basename(destino);interfaz?.webContents.send("rec-auto-estado",estadoRecAutomatica,ultimaRecAutomatica);
         rec.automatica=true;rec.tipo=recAuto.tipo;rec.meta=recAuto.meta||{rival:"",hora:String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
         try{await fs.promises.writeFile(destino+".json",JSON.stringify({tipo:rec.tipo,meta:rec.meta,parcial:recAuto.parcial}),{flag:"wx"});}catch{}finally{recAutoDescargas.delete(recAuto.token);}
       }

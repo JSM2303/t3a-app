@@ -720,6 +720,7 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
       <div class="tarjeta campos">
         <h3>Grabación automática</h3>
         <label><input type="checkbox" id="recAutoLocal" checked> Guardar automáticamente los partidos en mi PC</label>
+        <p id="recAutoEstado" class="nota" role="status">Esperando un partido.</p><p id="recAutoUltima" class="nota" style="overflow-wrap:anywhere" hidden></p>
         <p class="nota">Usa el grabador nativo de Haxball en salas propias y externas (sin duplicar el anfitrión T3A). Si entras tarde o sales antes del final, la copia se marca como parcial. No necesita webhook.</p>
         <h3>Datos de esta sala</h3>
         <p class="nota" id="extSalaEstado">Comprobando la sala actual…</p>
@@ -1888,7 +1889,14 @@ for(const [t,n] of Object.entries(dcNombres)){
 river.discordPublicaciones("estado").then(pintarDC).catch(()=>{});
 river.alRecPublicada(m=>avisar(m));
 // Panel de publicaciones de salas externas. Solo consulta mediante acciones, no hay sondeo.
+const mensajesRecAuto={esperando:"Esperando un partido",grabando:"🔴 Grabación automática activa",manual:"Grabador manual activo o controlado por el usuario",anfitrion:"Grabando desde tu anfitrión T3A",desactivada:"Grabación automática desactivada",["buscando-boton"]:"Partido detectado · Buscando el grabador",["esperando-sala"]:"Identificando la sala",["no-autorizado"]:"No se autorizó el inicio de la grabación local",["fallo-iniciar"]:"No se pudo activar el grabador",["fallo-guardar"]:"No se pudo detener el grabador para guardar",["grabador-inactivo"]:"El grabador dejó de estar activo",["sin-boton"]:"No se encontró el grabador · Abre el menú de la sala",guardando:"Guardando archivo HBR2…",guardada:"✓ Rec automática guardada",["fallo-descarga"]:"Falló la descarga del archivo"};
+function pintarRecAuto(estado,nombre){
+ if(mensajesRecAuto[estado])$("recAutoEstado").textContent=mensajesRecAuto[estado];
+ if(nombre){$("recAutoUltima").hidden=false;$("recAutoUltima").textContent="Última rec automática: "+nombre;}
+}
+river.alRecAutoEstado?.(pintarRecAuto);
 function pintarExterna(d){
+ pintarRecAuto(d?.estadoRec,d?.ultimaRec);
  $("extSalaEstado").textContent=d?.autoTipo?"Envío automático activo: "+recTipos[d.autoTipo]+".":d?.propia?"Tu anfitrión T3A ya tiene el envío automático activo.":d?.link?(d.recs?"Sala reconocida.":"Configura el webhook de Recs."):"No se reconoce la sala actual; el envío manual sigue disponible.";
  $("extAuto").disabled=!d?.link||!d?.recs||!!d?.autoTipo||!!d?.propia;
  $("extAutoOff").disabled=!d?.autoTipo;

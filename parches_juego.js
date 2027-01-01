@@ -67,7 +67,35 @@ function escucharPatadas(js, N) {
   return nuevo;
 }
 
+// Conserva el botón nativo desde que Haxball resuelve su data-hook, incluso antes
+// de insertarlo en el DOM. No modifica el manejador de grabación ni la descarga.
+function registrarRecNativa(b){
+  try{
+    if(b?.matches?.('[data-hook="rec-btn"]')&&window.__t3aRecBoton!==b){
+      window.__t3aRecBoton=b;
+      // Puente de eventos booleanos: funciona incluso si contextIsolation no
+      // permite pasar la referencia HTMLElement mediante CustomEvent.detail.
+      if(!window.__t3aRecPuente){
+        window.__t3aRecPuente=true;
+        document.addEventListener("t3a-rec-nativo-disponible",e=>{if(window.__t3aRecBoton)e.preventDefault();});
+        document.addEventListener("t3a-rec-nativo-activo",e=>{const x=window.__t3aRecBoton;if(x&&(x.classList.contains("active")||/stop|parar|detener/i.test(x.textContent||"")))e.preventDefault();});
+        document.addEventListener("t3a-rec-nativo-deshabilitado",e=>{if(window.__t3aRecBoton?.disabled)e.preventDefault();});
+        document.addEventListener("t3a-rec-nativo-click",e=>{const x=window.__t3aRecBoton;if(x&&!x.disabled){x.click();e.preventDefault();}});
+      }
+      b.addEventListener("click",()=>{if(window.__t3aRecBoton===b)document.dispatchEvent(new Event("t3a-rec-nativo-manual"));},true);
+      queueMicrotask(()=>{try{document.dispatchEvent(new CustomEvent("t3a-rec-boton",{detail:b}));}catch{}});
+    }
+  }catch{}
+  return b;
+}
+function engancharRecNativa(js){
+  const re=/(?<![\w$.])[\w$]+(?:\.[\w$]+)*\.get\(["']rec-btn["']\)/g;
+  if(!re.test(js))return null;
+  return js.replace(re,m=>`(${registrarRecNativa})(${m})`);
+}
+
 const PARCHES = [
+  ["rec-nativa", "Conservar el grabador nativo aunque se cierre el menú de la sala", engancharRecNativa],
   ["zoom89", "Zoom con 8 y 9 (2,75x y 3x), además del 0 al 7 de Haxball", (js) => {
     // en las salas y en el visor de recs: «case 55:<si es tecla de control, al juego; si no> b.ia(7);break;»
     const re = /case 55:([^;]{1,80}?)\.ia\(7\);break;/g;
@@ -200,4 +228,4 @@ function instalar(sesion, { activo = () => true, activos = () => true, avisar = 
   });
 }
 
-module.exports = { aplicar, instalar, PARCHES, ES_JUEGO,audioLocal,respuestaAudio,engancharRespuesta };
+module.exports = { engancharRecNativa, aplicar, instalar, PARCHES, ES_JUEGO,audioLocal,respuestaAudio,engancharRespuesta };

@@ -32,7 +32,7 @@ c=nuevo();b=boton();c.mirar(r,b,true);c.cortar("detenido");c.nuevo();c.mirar(r,b
  vm.runInContext(extraer(main,"const recEnviadas=new Set()","// ---------- la sala de T3A"),c);
  c.vigilarDescargas({on:(k,f)=>listeners[k]=f});
  assert.equal(emitir("rec-auto-contexto"),true);assert.equal(emitir("rec-auto-contexto",null,{sender:{},senderFrame:ev.senderFrame}),false);
- c.sala={modo:"ofis",link:"https://www.haxball.com/play?c=ROOM123"};assert.equal(emitir("rec-auto-contexto"),false);c.sala=null;
+ c.sala={modo:"ofis",link:"https://www.haxball.com/play?c=ROOM123"};assert.equal(emitir("rec-auto-contexto"),"anfitrion");c.sala=null;
  const datos={tipo:"ofi",rival:"EXILED",hora:"22:30"};
  assert.equal((await handlers["discord-partido-externo"](ui,"local",datos)).ok,true);
  assert(emitir("rec-auto-preparar",{inicio:Date.now(),motivo:"victoria",parcial:false}));

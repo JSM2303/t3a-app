@@ -20,3 +20,7 @@
 - Las grabaciones automáticas se guardan en Documentos/T3A app/Recs con fecha, horario, rival (si se configuró) y marca parcial cuando corresponde. No abren el panel al terminar.
 - Rival y horario se pueden configurar en Recs sin webhook. Las recs locales se pueden abrir o enviar después desde Replays. No se envían sin la autorización existente; las automáticas parciales nunca se envían automáticamente.
 - Validación en Windows: entrar a una sala externa, empezar sin pulsar Grabar, confirmar que el indicador está activo, terminar y reproducir el archivo. La grabación perdida por un fallo brusco del PC o desconexión no puede garantizarse.
+## Corrección del inicio automático en salas públicas
+- Captura temprana del botón nativo del grabador, con puente de eventos para los contextos aislados de Electron. La identidad de grabación ya no depende de la vista visible del juego.
+- Señales de transición del motor para empezar y detener la rec; confirmación de activación nativa y respaldo DOM/chat. Sin captura de vídeo ni nuevo trabajo de grabación por frame.
+- Recs muestra el estado de activación y el último archivo automático guardado; aviso visible al iniciar. La prueba real de Windows sigue pendiente.

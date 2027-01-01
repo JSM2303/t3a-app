@@ -514,6 +514,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
       escalasCompetitivas.delete(dib);
     }
   }
+  let estadoRecNativo=null, dibujoRecNativo=null;
   const inicio = cuidado((s, miId, dibujador) => {
     if(prueba&&!prueba.fin&&dibujador!==aparte&&s[N.juego]&&vistaDisponible())prueba.cpuInicio=performance.now();
     if (dibujador !== aparte || !aparte) ultimaSala = s;
@@ -528,6 +529,13 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     if (yo !== miId) { yo = miId; window.__TE?.identidad(miId);document.documentElement.dataset.rvYo = miId; }  // para el VOS de la lista: hay quien juega con tu mismo nick
     if (aj.graba) guardarCuadro(s, dibujador);
     const juego = s[N.juego];
+    // Una señal por transición real del motor; ningún IPC, DOM ni sondeo por frame.
+    const jugandoRec=!!juego;
+    if(jugandoRec!==estadoRecNativo||dibujoRecNativo!==dibujador){
+      const primera=dibujoRecNativo!==dibujador||estadoRecNativo===null;
+      dibujoRecNativo=dibujador;estadoRecNativo=jugandoRec;
+      queueMicrotask(()=>{try{document.dispatchEvent(new CustomEvent("t3a-rec-partido",{detail:jugandoRec?(primera?"parcial":"inicio"):"fin"}));}catch{}});
+    }
     if(juego&&vistaDisponible()&&aj.fps&&!AB.guardiaOff&&AB.reloj!=="original"&&aj.protegerLatencia!==false)guardia.latido();else guardia.parar();
     if (window.__RE) window.__RE.mirar(s, miId);
     window.__TP?.observar(s);
