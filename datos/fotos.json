@@ -1,4 +1,9 @@
 {
   "version": 1,
-  "fotos": []
+  "fotos": [
+    {
+      "nick": "JSM",
+      "foto": "https://cdn.discordapp.com/avatars/1506153463195897980/414cf3886e7b4adab033a2493a5d411e.png?size=64"
+    }
+  ]
 }
