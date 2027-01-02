@@ -157,3 +157,18 @@ for(const hz of [60,144,180]){
   done=true;run(4700);assert.equal(tasks.size,0);
   console.log("Adaptativo simulado",hz,"Hz:",rapido.nativos+rapido.extras,"dibujos en 1 s; protección y recuperación OK.");
 }
+
+// Equipo modesto: cuota fraccionaria, carga medida, entrada antes de cuadros adicionales.
+for(const hz of [60,144,180]){
+  clock=0;tasks.clear();active=true;done=false;common=true;inputPending=false;cost=.4;refresh=1000/hz;
+  const ligero=crearPlanificadorFluido(env,()=>active,()=>common,()=>false,()=>240,()=>1,true,()=>false,()=>true);
+  function dib(){clock+=cost;if(!done)ligero.pedir(dib);}
+  ligero.pedir(dib);run(1500);const a=ligero.estado();run(2500);const b=ligero.estado();
+  assert(b.nativos+b.extras-a.nativos-a.extras>=235);
+  assert(b.nativos+b.extras-a.nativos-a.extras<=242);
+  inputPending=true;run(2750);const c=ligero.estado();assert.equal(c.extras,b.extras);assert(c.nativos>b.nativos);
+  inputPending=false;cost=refresh*.8;run(3750);const d=ligero.estado();assert(d.extras-c.extras<10);
+  cost=.4;run(4750);assert(ligero.estado().extras>d.extras);
+  done=true;run(4850);assert.equal(tasks.size,0);
+  console.log("OK: ligero",hz,"Hz: cuota de 240, prioridad de entrada, carga y recuperación.");
+}

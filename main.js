@@ -22,7 +22,7 @@ const HEADLESS = process.env.RIVERHAX_HEADLESS || "https://www.haxball.com/headl
 // ---------- ajustes ----------
 const AJUSTES_BASE = {
   discordPresencia: true, discordAppId: "", discordMostrarSala: false, discordUnirse: false,
-  cacheCanchaCompleta:true,memoriaFluida:true,placaPotente:true,actualizacionesAutomaticas:true,prioridadVideo:"normal",pantallaActiva:false,medirDibujo:false,menuLigero:false,cacheCompacta:false,cacheEstadio:true,cacheCancha:true,franjasCercanas:false,materialCercanoOrigen:true,cacheArcosCercanos:false,zoomRueda:false,pasoZoom:20,calidadCancha:"alta",calidadArena:"alta",camaraCercanaRapida:true,protegerLatencia:true,priorizarRed:true, fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 5000,
+  cacheCanchaCompleta:true,memoriaFluida:true,placaPotente:true,actualizacionesAutomaticas:true,prioridadVideo:"normal",pantallaActiva:false,medirDibujo:false,menuLigero:false,modoEquipoLigero:false,cacheCompacta:false,cacheEstadio:true,cacheCancha:true,franjasCercanas:false,materialCercanoOrigen:true,cacheArcosCercanos:false,zoomRueda:false,pasoZoom:20,calidadCancha:"alta",calidadArena:"alta",camaraCercanaRapida:true,protegerLatencia:true,priorizarRed:true, fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 5000,
   nickManual: "", marcarVos: true, salasRecientes: [], sinAnuncios: true,
   salasFavoritas: [], favoritasLista: [], perfiles: [], perfilActivo: "", limitesSala: "clasico", discordCuenta: null, fotosCancha: true, avisosPartido: true, clips: true, recAutomatica: true, arrancarConWindows: false, tema: "noche", silenciados: [],
   estadisticas:true,estadisticasAvanzadas:true,mvpPartido:true,repeticionCine:true,repeticionLenta:true,perfilCompetitivo:true,modoCompetitivo:false,camaraPanoramica:true,
@@ -323,7 +323,7 @@ function crearVentana() {
 // ---------- lo que piden la interfaz y el juego ----------
 // el juego (Haxball) recibe los ajustes sin las claves de identidad de los perfiles: esas sólo las ve la interfaz de T3A
 const kitsParaJuego = () => { const k = camisetas.paraCapa(ajustes.camisetas); if (!k) return null; const l = camisetas.limpiar(ajustes.camisetas); return { ...k, fondoRojo: camisetas.degrade(l.rojo), fondoAzul: camisetas.degrade(l.azul) }; };
-const ajustesParaJuego = () => { const {pelFotoOrigen, pelFotoEncuadre, ...ajustesJuego}=ajustes; return ({ ...ajustesJuego, ab, acento: colorTema.acento(ajustes.colorTema), kits: kitsParaJuego(), mapaTeclas: teclas.mapa(ajustes.teclas, ajustes.macros), perfiles: (ajustes.perfiles || []).map(({ clave, ...resto }) => ({ ...resto, conClave: !!clave })) }); };
+const ajustesParaJuego = () => { const {pelFotoOrigen, pelFotoEncuadre, ...ajustesJuego}=ajustes; return ({ ...video.aplicarModoLigero(ajustesJuego), ab, acento: colorTema.acento(ajustes.colorTema), kits: kitsParaJuego(), mapaTeclas: teclas.mapa(ajustes.teclas, ajustes.macros), perfiles: (ajustes.perfiles || []).map(({ clave, ...resto }) => ({ ...resto, conClave: !!clave })) }); };
 const esDelJuego = (e) => juego && e.sender === juego.webContents;
 const competitivo = require("./competitivo").crearRegistro(path.join(app.getPath("userData"),"competitivo.json"));
 ipcMain.handle("competitivo-leer",(e,id)=>{
@@ -359,7 +359,7 @@ let pruebasRendimiento=[],pruebaActual=null;
 try{const r=JSON.parse(fs.readFileSync(ARCHIVO_PRUEBAS,"utf8"));if(Array.isArray(r))pruebasRendimiento=r.slice(-24);}catch{}
 const confPrueba=()=>({
   grafica:videoAhora.grafica,placaPotente:videoAhora.placaPotente,escala:videoAhora.escala,ab,revisionGpu:2,
-  fps:ajustes.fps,prioridad:ajustes.prioridadVideo||"normal",competitivo:ajustes.modoCompetitivo===true,
+  fps:ajustes.fps,prioridad:ajustes.prioridadVideo||"normal",competitivo:ajustes.modoCompetitivo===true,ligero:ajustes.modoEquipoLigero===true,
   protección:ajustes.protegerLatencia!==false,red:ajustes.priorizarRed!==false,cercana:ajustes.camaraCercanaRapida!==false,calidadCancha:ajustes.calidadCancha,calidadArena:ajustes.calidadArena,
   // Comparar efectos y resolución bajo las mismas condiciones.
   capa:require("crypto").createHash("sha256").update(JSON.stringify(ajustes.capa||{})).digest("hex").slice(0,16)
@@ -531,6 +531,7 @@ function visualCancha() {
       fuegosBienvenida:ajustes.fuegosBienvenida!==false,pirotecnia:ajustes.pirotecnia!==false,marcarVos:ajustes.marcarVos!==false,camisetasEntreno:camisetas.limpiar(ajustes.camisetas)};
     // Only visual options are used in the offline exercise. No profile credentials are sent.
     if(v.modoCompetitivo)Object.assign(v,{arenaT3A:false,estadio:"no",redT3A:false,sombraFichas:false,relieveFichas:false,pisadas:false,sueloRasgado:false,genteT3A:false,pastoRealista:false,pisoFutsal:"no",fuegosBienvenida:false,pirotecnia:false,camisetasEntreno:null,escala:Math.min(.75,Number(v.escala)||1)});
+    if(ajustes.modoEquipoLigero===true)Object.assign(v,video.VISUAL_LIGERO,{calidadCancha:"baja",calidadArena:"baja",cacheCompacta:true,escala:Math.min(.5,Number(v.escala)||1)});
     return v;
 }
 entrenar.registrar({

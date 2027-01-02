@@ -996,6 +996,7 @@ body[data-menu-ligero="1"] *,body[data-menu-ligero="1"] *::before,body[data-menu
         <div class="opcion-col"><span class="txt"><b>GPU detectada</b><small id="gpuEstado" role="status">Consultando el motor gráfico…</small><small id="gpuRender"></small></span>
         <div class="fila-btns"><button class="btn chico" id="gpuVerificar">Verificar GPU</button><button class="btn chico" id="gpuWindows" hidden>Gráficos de Windows</button></div></div>
         <div class="opcion-col"><span class="txt"><b>Recomendación para tu PC</b><small id="hardwareDatos">Consultando hardware…</small><small id="hardwareRecomendacion" role="status"></small><small>Se aplica sólo a FPS y protección de latencia. No reduce la calidad gráfica.</small></span><button class="btn chico" id="hardwareAplicar" disabled>Aplicar recomendación</button></div>
+        <label class="opcion"><span class="txt"><b>Modo equipos modestos</b><small>Prioriza la respuesta de la ficha: escala interna hasta 50%, cancha y balón simples, sin estadio ni efectos. Conserva fotos de jugadores, camisetas, estadísticas y RECS (si estaban habilitadas; el modo competitivo mantiene sus propias restricciones). Los clips y la repetición instantánea quedan en pausa; se pierde su búfer reciente. Al desactivarlo recuperas tus ajustes.</small><small id="equipoLigeroEstado" role="status"></small></span><span class="switch"><input type="checkbox" id="optEquipoLigero"><span></span></span></label>
         <div class="reiniciar" id="reiniciarVideo"><span>Se aplica al reiniciar la app.</span><button class="btn chico rojo">Reiniciar ahora</button></div>
 <div class="opcion-col"><span class="txt"><b>Prioridad en Windows</b><small>Sólo procesos de T3A. Alta es opcional y puede perjudicar otras apps, audio o red si el PC está saturado. Normal es el valor de fábrica. Nunca usa tiempo real.</small></span><div class="elegir" id="prioridadVideo" role="group" aria-label="Prioridad en Windows"><button class="chip" data-v="normal">Normal</button><button class="chip" data-v="superior">Por encima de normal</button><button class="chip" data-v="alta">Alta</button></div></div>
 <label class="opcion"><span class="txt"><b>Mantener la pantalla encendida</b><small>Evita suspensión y apagado automático mientras T3A está abierta. Consume más batería.</small></span><span class="switch"><input type="checkbox" id="optPantallaActiva"><span></span></span></label>
@@ -2612,13 +2613,14 @@ function pintarVideo() {
   const v = { grafica: aj.grafica || "auto", alEmpezar: aj.alEmpezar || "no" };
   for (const k of Object.keys(v)) $(k).querySelectorAll(".chip").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === v[k])));
   for(const [id,key,def] of [["prioridadVideo","prioridadVideo","normal"],["calidadCancha","calidadCancha","alta"],["calidadArena","calidadArena","alta"],["pasoZoom","pasoZoom","20"]]) $(id).querySelectorAll(".chip").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===String(aj[key]||def))));
-  for(const [id,key] of [["optPantallaActiva","pantallaActiva"],["optMenuLigero","menuLigero"],["optZoomRueda","zoomRueda"],["optCacheCompacta","cacheCompacta"]]) $(id).checked=aj[key]===true;
-  document.body.dataset.menuLigero=aj.menuLigero===true?"1":"0";
+  for(const [id,key] of [["optEquipoLigero","modoEquipoLigero"],["optPantallaActiva","pantallaActiva"],["optMenuLigero","menuLigero"],["optZoomRueda","zoomRueda"],["optCacheCompacta","cacheCompacta"]]) $(id).checked=aj[key]===true;
+  document.body.dataset.menuLigero=aj.menuLigero===true||aj.modoEquipoLigero===true?"1":"0";
+  $("equipoLigeroEstado").textContent=aj.modoEquipoLigero===true?"Activo · "+(Number(aj.fps)===0?"ritmo del monitor":"objetivo hasta "+Math.min(240,Number(aj.fps)||240)+" dibujos/s")+". Los FPS reales dependen del PC."+(aj.parchesJuego===false?" Activa las mejoras de juego y vuelve a entrar para aplicar la optimización de cancha.":""):"Desactivado · conserva la configuración habitual.";
   $("optPlaca").checked = aj.placaPotente !== false; $("optCompleta").checked = aj.abrirCompleta === true;
   $("reiniciarVideo").classList.toggle("visible", !!videoAhora && (videoAhora.escala !== Number(aj.escala||1) || videoAhora.grafica !== v.grafica || videoAhora.placaPotente !== (aj.placaPotente === true)));
 }
 for (const k of ["grafica", "alEmpezar","prioridadVideo","calidadCancha","calidadArena","pasoZoom"]) $(k).querySelectorAll(".chip").forEach((b) => (b.onclick = () => guardar({ [k]: k==="pasoZoom"?Number(b.dataset.v):b.dataset.v })));
-for(const [id,key] of [["optPantallaActiva","pantallaActiva"],["optMenuLigero","menuLigero"],["optZoomRueda","zoomRueda"],["optCacheCompacta","cacheCompacta"]]) $(id).onchange=e=>guardar({[key]:e.target.checked});
+for(const [id,key] of [["optEquipoLigero","modoEquipoLigero"],["optPantallaActiva","pantallaActiva"],["optMenuLigero","menuLigero"],["optZoomRueda","zoomRueda"],["optCacheCompacta","cacheCompacta"]]) $(id).onchange=e=>guardar({[key]:e.target.checked});
 $("optPlaca").onchange = (e) => guardar({ placaPotente: e.target.checked });
 $("optCompleta").onchange = (e) => guardar({ abrirCompleta: e.target.checked });
 $("reiniciarVideo").querySelector("button").onclick = () => river.reiniciarApp();
@@ -2626,7 +2628,7 @@ $("limpiarCacheVideo").onclick=async()=>{const r=await river.limpiarCacheVideo()
 function pintarHardware(h){
   const recomendacion=h?.recomendacion;
   $("hardwareDatos").textContent=h?[h.cpu,h.hilos?h.hilos+" hilos":"",h.ramGB?h.ramGB+" GB RAM":"",h.hz?h.hz+" Hz":""].filter(Boolean).join(" · "):"Hardware no disponible.";
-  $("hardwareRecomendacion").textContent=recomendacion?.mensaje||"Verifica la GPU para obtener una recomendación.";
+  $("hardwareRecomendacion").textContent=(recomendacion?.mensaje||"Verifica la GPU para obtener una recomendación.")+(recomendacion?.modoEquipoLigero?" Para este equipo recomendamos activar también el modo equipos modestos.":"");
   $("hardwareAplicar").disabled=!recomendacion;
 }
 $("hardwareAplicar").onclick=async()=>{

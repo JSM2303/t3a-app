@@ -9,3 +9,12 @@
 7. Verifica que cronograma, fotos de Discord, RECS manuales y automáticas sigan como antes.
 
 No se importó código de las aplicaciones ajenas. FPS Lite declara líneas finas y sugiere quitar el límite global del navegador, opción que previamente generó problemas de entrada en T3A; no se aplica. Performance-Plus es un RAR sólido no legible íntegramente en el entorno. No se ejecutaron extensiones ni se incluyeron sus archivos. El ASAR de CerviApp no permitió confirmar su implementación interna de rendimiento en los fragmentos legibles.
+
+## Parche opcional: equipos modestos
+Si ya tienes la 0.3.7 de prueba, extrae el ZIP de equipos modestos sobre la raíz del repositorio y acepta reemplazar solamente los archivos del parche. Mantén los datos sincronizados del club y la corrección del cronograma.
+- Abre `probar_app.bat` o ejecuta **Compilar T3A 0.3.7 (sin publicar)** tras subir los cambios.
+- Ajustes → Video → Equipo y gráficos → Modo equipos modestos. Está desactivado por defecto. Activa las mejoras de juego si las habías apagado; en ese caso vuelve a entrar a la sala.
+- Para un PC con recursos limitados, compara el mismo mapa y cámara durante 60 segundos con el modo apagado y encendido. Si todavía hay tirones, elige Monitor o 120 FPS en Video. El objetivo es conservar fluidez, no generar un número alto a costa de la respuesta de la ficha.
+- Verifica que se guarde una REC nativa durante un partido y que el cronograma y las fotos sigan visibles. Los clips de video y la repetición instantánea están disponibles nuevamente al desactivar el modo, pero no se recupera el búfer descartado.
+- La escala de juego se restaura al desactivar el modo; si estás entrenando, vuelve a abrir Entrenar para aplicar el perfil.
+- Las pruebas de código y simulación no equivalen a pruebas reales de FPS o latencia en hardware Windows.

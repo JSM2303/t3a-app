@@ -26,7 +26,7 @@ let ajustes = { marcarVos: true, nickManual: "", festejoGol: true, festejoVictor
                 silenciados: [], atajosChat: [], clips: true, escala: 1 };
 try { ajustes = ipcRenderer.sendSync("ajustes-ya") || ajustes; } catch { /* se piden de nuevo abajo */ }
 ipcRenderer.invoke("ajustes").then((a) => { ajustes = a; revisar(); }).catch(() => {});
-ipcRenderer.on("ajustes", (e, a) => { if(a.perfilCompetitivo===false||a.estadisticas===false||a.perfilActivo!==ajustes.perfilActivo)perfilCompetitivoPartido=null;ajustes = a; if(a.modoCompetitivo===true){cancelarRepeticion();cerrarFestejo();quitarGO3L();} ponerCapa(); ponerEscala(); if(a.modoCompetitivo===true)apagarClips(); sincronizarHinchada(!!enPartido); ponerTema(); ponerMarcador(); ponerChat(); setTimeout(() => pedirFotos(true), 300); limpiarVos(); mostrarSilenciados(); revisar(); });
+ipcRenderer.on("ajustes", (e, a) => { if(a.perfilCompetitivo===false||a.estadisticas===false||a.perfilActivo!==ajustes.perfilActivo)perfilCompetitivoPartido=null;ajustes = a; if(a.modoCompetitivo===true||a.modoEquipoLigero===true){cancelarRepeticion();cerrarFestejo();quitarGO3L();} ponerCapa(); ponerEscala(); if(a.modoCompetitivo===true||a.modoEquipoLigero===true)apagarClips(); sincronizarHinchada(!!enPartido); ponerTema(); ponerMarcador(); ponerChat(); setTimeout(() => pedirFotos(true), 300); limpiarVos(); mostrarSilenciados(); revisar(); });
 
 const clipSeg = () => ([15, 30, 45, 60].includes(ajustes.clipSeg) ? ajustes.clipSeg : 30);
 // ---------- la capa de T3A en la cancha (capa_sala.js): sus ajustes ----------
@@ -36,6 +36,8 @@ function ponerCapa() {
     const capa = { pisadas:false,sueloRasgado:true,...(ajustes.capa || {}), estadisticas:ajustes.estadisticas!==false,estadisticasAvanzadas:ajustes.estadisticasAvanzadas!==false, pelFoto:ajustes.pelFoto||"", cacheCompacta:ajustes.cacheCompacta===true,cacheEstadio:ajustes.cacheEstadio!==false,cacheCancha:ajustes.cacheCancha!==false,franjasCercanas:ajustes.franjasCercanas===true,materialCercanoOrigen:ajustes.materialCercanoOrigen!==false,camaraCercanaRapida:ajustes.camaraCercanaRapida!==false,cacheArcosCercanos:ajustes.cacheArcosCercanos===true,calidadArena:ajustes.calidadArena||"alta",calidadCancha:ajustes.calidadCancha||"alta",medirDibujo:ajustes.medirDibujo===true,zoomRueda:ajustes.zoomRueda===true,pasoZoom:ajustes.pasoZoom||20, protegerLatencia:ajustes.protegerLatencia!==false,priorizarRed:ajustes.priorizarRed!==false, fuegosBienvenida:ajustes.fuegosBienvenida!==false, pirotecnia:ajustes.pirotecnia!==false, festejoVisual: true, golVisual: ajustes.festejoGol !== false, victoriaVisual: ajustes.festejoVictoria !== false, fps: Number(ajustes.fps) || 0, conexion: ajustes.conexion || "auto", camisetas: ajustes.kits || null, clipSeg: clipSeg(), graba: ajustes.clips !== false || ajustes.repeticionGol !== false };
     capa.escalaPreferida=[1,.75,.5,.35,.25].includes(Number(ajustes.escala))?Number(ajustes.escala):1;
     capa.modoCompetitivo=ajustes.modoCompetitivo===true;
+    capa.modoEquipoLigero=ajustes.modoEquipoLigero===true;
+    if(capa.modoEquipoLigero){capa.festejoVisual=false;capa.golVisual=false;capa.victoriaVisual=false;}
     // Combinar sólo arcos y gradas inmóviles cerca de la cámara; misma optimización para todos los backends.
     capa.cacheArcosCercanos=ajustes.ab?.arcosOff!==true;
     capa.cacheCanchaCompleta=ajustes.cacheCanchaCompleta!==false;
@@ -2567,7 +2569,7 @@ function marcarGO3L(eq){
 }
 window.addEventListener("resize",quitarGO3L);
 function festejar(tipo, prueba = false, datos = {}) {
-  if (!["gol","victoria","bienvenida"].includes(tipo)||ajustes.modoCompetitivo===true) return;
+  if (!["gol","victoria","bienvenida"].includes(tipo)||ajustes.modoCompetitivo===true||ajustes.modoEquipoLigero===true) return;
   if (!prueba && ((tipo === "gol" && ajustes.festejoGol === false) ||
     (tipo === "victoria" && ajustes.festejoVictoria === false) || (tipo === "bienvenida" && !ajustes.fuegosBienvenida))) return;
   if (!document.body || !document.querySelector(".game-view")) return;
@@ -3008,7 +3010,7 @@ async function revisarClips() {
   if(!enSala||(ajustes.clips===false&&ajustes.repeticionGol===false)){if(clipActivo||codificador)apagarClips();actualizarRelojRepe();return;}
   if(document.hidden){actualizarRelojRepe();return;}
   if(revisandoClips)return;revisandoClips=true;try{await mirarCapa();}finally{revisandoClips=false;actualizarRelojRepe();}
-  if (ajustes.modoCompetitivo===true||capaGraba) { if (clipActivo) apagarClips(); return; }
+  if (ajustes.modoCompetitivo===true||ajustes.modoEquipoLigero===true||capaGraba) { if (clipActivo) apagarClips(); return; }
   const cancha = ajustes.clips !== false && enSala ? canchaDelJuego() : null;
   if (cancha && clipActivo && cancha !== canchaClip) apagarClips();  // Haxball cambió la cancha: se graba la nueva
   if (cancha && !clipActivo) prenderClips(cancha);
@@ -3132,6 +3134,7 @@ function clipDelGol(nuestro) {
   setTimeout(probar, 6500);
 }
 ipcRenderer.on("clip", async () => {
+  if(ajustes.modoEquipoLigero===true)return cartelito("Clips en pausa por el modo equipos modestos. Las RECS siguen disponibles.");
   if(ajustes.modoCompetitivo===true&&!capaGraba)return cartelito("Clips ligeros no disponibles; sal del modo competitivo para usar el respaldo de video.");
   if (capaGraba && ajustes.clips !== false) {
     if (!document.querySelector(".game-view")) return;

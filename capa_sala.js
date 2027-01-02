@@ -106,14 +106,15 @@ function crearPlanificador(env, rapido, fps, alDibujar) {
 
 // Modo 5000: ancla la presentación al monitor, pero intercala trabajo en tareas independientes.
  // MessageChannel evita el mínimo de 4 ms de los timers encadenados en Chromium/Windows.
-function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, objetivo=()=>0, factorRed=()=>1, optimizado=true, adaptativo=()=>false) {
+function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, objetivo=()=>0, factorRed=()=>1, optimizado=true, adaptativo=()=>false, ligero=()=>false) {
   const pendientes=new Map(), canal=new env.MessageChannel();
   let id=-1000000000,raf=null,extra=null,epoca=0,ultimo=null,periodo=16.67,muestras=[],lentos=[],
       coste=.6,pico=.6,estable=0,frioHasta=0,fallos=0,nativos=0,extras=0,intermedios=0,ancla=0,mensaje=false,ultimaEntrada=-Infinity,cedidos=0,mediciones=0;
+  let cuotaLigera=0,restoLigero=0;
   let factor=1,recuperacion=0,ultimoSalto=-Infinity,saltos=0,limites=0,ultimaDOM=-Infinity,rawHasta=0,pulsos=0,reservas=0;
   const entradas=[];let ultimaTarde=-Infinity,proteccionesEntrada=0,entradaHasta=0,entradaFrenoHasta=0,urgenteHasta=0,extraUrgente=false;
   const ahora=()=>env.performance.now();
-  const extremo=()=>Number(objetivo())===1100||adaptativo();
+  const extremo=()=>Number(objetivo())===1100||adaptativo()||ligero();
   function reducir(){factor=Math.max(.25,factor*.65);recuperacion=0;limites++;cancelarExtra();}
   function cancelarExtra(){epoca++;mensaje=false;if(extra!==null){env.clearTimeout(extra);extra=null;}}
   function enfriar(ms=450){cancelarExtra();estable=0;frioHasta=Math.max(frioHasta,ahora()+ms);}
@@ -143,22 +144,23 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
     // Modo adaptativo: dimensiona el trabajo por el coste observado y el refresco real.
     // Deja reserva al compositor, al teclado y a la siguiente actualización.
     const reserva=Math.max(1.1,periodo*.18);
-    const base=adaptativo()?Math.min(18,Math.max(0,Math.floor((periodo-reserva)/Math.max(.45,coste*1.16,pico*.92))-1)):
-      n>0?Math.min(18,Math.max(0,Math.ceil(n*periodo/1000)-1)):(turbo()?6:2);
+    const fijo=n>0?Math.min(18,Math.max(0,Math.ceil(n*periodo/1000)-1)):(turbo()?6:2);
+    const medido=()=>Math.min(18,Math.max(0,Math.floor((periodo-reserva)/Math.max(.45,coste*1.16,pico*.92))-1));
+    const base=adaptativo()?medido():ligero()?Math.min(cuotaLigera,medido()):fijo;
     const adaptado=extremo()?Math.min(base,Math.max(1,Math.floor(base*factor))):base;
     const presupuesto=Math.floor(adaptado*factorRed());
     return ahora()<entradaHasta?Math.floor(presupuesto/2):presupuesto;
   }
   function margenOriginal(){return activo()&&canvasComun()&&estable>=8&&ahora()>=frioHasta&&ahora()>=entradaFrenoHasta&&ahora()>=rawHasta&&
     pendientes.size&&(intermedios<limiteExtras()||
-      (!extraUrgente&&ahora()<urgenteHasta&&ahora()>=entradaHasta&&factor===1&&factorRed()===1&&intermedios===limiteExtras()&&intermedios<18&&coste<periodo*.22&&pico<periodo*.35))&&ahora()+margen()<ancla+periodo;}
+      (!ligero()&&!extraUrgente&&ahora()<urgenteHasta&&ahora()>=entradaHasta&&factor===1&&factorRed()===1&&intermedios===limiteExtras()&&intermedios<18&&coste<periodo*.22&&pico<periodo*.35))&&ahora()+margen()<ancla+periodo;}
   function hayMargen(){
     if(!optimizado)return margenOriginal();
     if(!activo()||!canvasComun()||estable<8||!pendientes.size)return false;
     const t=ahora();
     if(t<frioHasta||t<entradaFrenoHasta||t<rawHasta||t+margen()>=ancla+periodo)return false;
     const n=limiteExtras();
-    return intermedios<n||(!extraUrgente&&t<urgenteHasta&&t>=entradaHasta&&factor===1&&factorRed()===1&&intermedios===n&&intermedios<18&&coste<periodo*.22&&pico<periodo*.35);
+    return intermedios<n||(!ligero()&&!extraUrgente&&t<urgenteHasta&&t>=entradaHasta&&factor===1&&factorRed()===1&&intermedios===n&&intermedios<18&&coste<periodo*.22&&pico<periodo*.35);
   }
   // isInputPending es una pista del navegador, nunca sustituye los manejadores del juego.
   function entradaPendiente(){
@@ -172,7 +174,7 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
     if(mensaje||extra!==null||!hayMargen())return;
     const token=epoca,resto=ancla+periodo-ahora()-margen();
     // Competitivo: tareas cortas y cooperativas, sin espera artificial si sobra margen.
-    if(adaptativo()||turbo()&&(extremo()||coste<periodo*.30&&pico<periodo*.40)){enviarExtra();return;}
+    if(adaptativo()||ligero()||turbo()&&(extremo()||coste<periodo*.30&&pico<periodo*.40)){enviarExtra();return;}
     // Si hay tiempo, separar el extra del cuadro nativo aproximadamente medio refresco.
     // Al llegar una tecla se adelanta la tarea, no se ejecuta dentro de su manejador.
     const espera=intermedios===0?periodo*.44-(ahora()-ancla):1;
@@ -228,7 +230,7 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
   function recalibrar(){
     cancelarExtra();ultimo=null;muestras=[];lentos=[];periodo=16.67;estable=0;mediciones=0;
     // Una nueva vista no hereda el presupuesto ni las pausas del menú anterior.
-    coste=pico=.6;factor=1;recuperacion=0;fallos=0;
+    coste=pico=.6;factor=1;recuperacion=0;fallos=0;cuotaLigera=restoLigero=0;
     frioHasta=entradaHasta=entradaFrenoHasta=rawHasta=urgenteHasta=0;extraUrgente=false;
     ultimaEntrada=ultimaDOM=ultimaTarde=ultimoSalto=-Infinity;
   }
@@ -254,6 +256,12 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
       }
     }
     if(!activo())estable=0;
+    if(ligero()){
+      // Reparte los extras fraccionarios sin acumular deuda por cuadros perdidos.
+      const presupuesto=Math.max(0,Number(objetivo())*periodo/1000-1)+restoLigero;
+      cuotaLigera=Math.min(18,Math.floor(presupuesto+1e-8));
+      restoLigero=Math.max(0,presupuesto-cuotaLigera);
+    }
     if(dibujarPendientes(t))nativos++;
     agendar();
     // Si el cuadro principal fue demasiado caro no entra otro, pero probamos de nuevo en el siguiente.
@@ -505,13 +513,13 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   function aplicarEscalaCompetitiva(dib){
     if(!dib||!N.escala)return;
     const n=N.escala;let control=escalasCompetitivas.get(dib);
-    if(aj.modoCompetitivo===true){
+    if(aj.modoCompetitivo===true||aj.modoEquipoLigero===true){
       if(!control){
         const desc=Object.getOwnPropertyDescriptor(dib,n);
         if(!desc||!desc.configurable||!desc.writable||!Number.isFinite(desc.value))return;
         control={desc,valor:desc.value};
         Object.defineProperty(dib,n,{configurable:true,enumerable:desc.enumerable,
-          get:()=>aj.modoCompetitivo===true?Math.min(control.valor,Math.min(.75,aj.escalaPreferida||1)):control.valor,set:v=>{control.valor=v;}});
+          get:()=>aj.modoEquipoLigero===true?Math.min(control.valor,Math.min(.5,aj.escalaPreferida||1)):aj.modoCompetitivo===true?Math.min(control.valor,Math.min(.75,aj.escalaPreferida||1)):control.valor,set:v=>{control.valor=v;}});
         escalasCompetitivas.set(dib,control);
       }
     }else if(control){
@@ -1219,7 +1227,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     }
     return infoCanvas.get(ctx);
   }
-  const fluido=crearPlanificadorFluido(window,esFluido,frena,()=>aj.modoCompetitivo===true||aj.fps===1100,()=>AB.reloj==="legacy"?(aj.fps===1100?1100:0):(aj.fps===5000?0:aj.fps),()=>aj.priorizarRed===false||aj.protegerLatencia===false?1:protectorRed.factor(),!AB.dibujoOriginal,()=>aj.fps===5000&&AB.reloj!=="legacy");
+  const fluido=crearPlanificadorFluido(window,esFluido,frena,()=>aj.modoCompetitivo===true||aj.fps===1100,()=>AB.reloj==="legacy"?(aj.fps===1100?1100:0):(aj.fps===5000?0:aj.fps),()=>aj.priorizarRed===false||aj.protegerLatencia===false?1:protectorRed.factor(),!AB.dibujoOriginal,()=>aj.fps===5000&&AB.reloj!=="legacy",()=>aj.modoEquipoLigero===true&&AB.reloj!=="legacy");
   const rapido=()=>!AB.canvasOriginal&&(aj.arenaT3A!==false || !!aj.fps);
   const plan=crearPlanificador(window,()=>manualRapido()&&frena(),()=>aj.fps?Math.min(aj.fps,Math.max(1000/intervaloMonitor,aj.fps*(aj.priorizarRed===false||aj.protegerLatencia===false?1:protectorRed.factor()))):0,()=>{dibujados++;});
   const estadoTeclado=()=>AB.reloj!=="original"&&modoFluido()?fluido.estadoEntrada():plan.estadoEntrada();
@@ -1410,7 +1418,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
       if(v.camaraPanoramica===false)panorama=false;
       window.__TP?.ajustar(v);
       window.__TE?.ajustar(v);
-      const cambiaFPS=v.fps!==aj.fps||v.modoCompetitivo!==aj.modoCompetitivo;
+      const cambiaFPS=v.fps!==aj.fps||v.modoCompetitivo!==aj.modoCompetitivo||v.modoEquipoLigero!==aj.modoEquipoLigero;
       if(v.medirDibujo!==true&&aj.medirDibujo===true)limpiarMedicion();
       const pelotaAnterior=[aj.pelota,aj.pelColor,aj.pelColor2,aj.pelFoto].join("|");
       if(cambiaFPS){pausaHasta=0;resetHistorial();}
