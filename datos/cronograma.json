@@ -1,21 +1,5 @@
 {
-  "fecha": "2027-01-01",
-  "filas": [
-    {
-      "hora": "22:00",
-      "partido": ""
-    },
-    {
-      "hora": "22:30",
-      "partido": "OFI VS DEPORTIVO LA CORUÑA"
-    },
-    {
-      "hora": "23:00",
-      "partido": ""
-    },
-    {
-      "hora": "23:30",
-      "partido": ""
-    }
-  ]
+  "fecha": "2027-01-02",
+  "filas": [],
+  "estado": "esperando"
 }
