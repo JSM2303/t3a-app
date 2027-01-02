@@ -9,6 +9,8 @@ function limpio(t){
  let s=String(t||"").replace(/<[@#][!&]?\d+>/g,"").replace(/\*|_|~|`/g,"").replace(/\s+@[^\s]+/g,"").trim();
  // No trasladar enlaces, contraseñas, menciones ni comentarios al repositorio público.
  s=s.split(/https?:\/\/|discord\.gg|\b(?:pw|pass(?:word)?|clave|contraseña|link|id)\s*[:=]|[|;]/i)[0].trim();
+ // Las marcas de confirmación al final no forman parte del nombre del rival.
+ s=s.replace(/(?:\s*(?:✅|✔\uFE0F?|☑\uFE0F?))+\s*$/u,"").trim();
  if(!s)return "";
  if(/^(?:amis(?:toso)?s?\s*[/–-]\s*interno|interno|train(?:s)?|entrenamiento)$/i.test(s))return "AMISTOSO / INTERNO";
  const m=s.match(/^(ofi(?:cial)?|amis(?:toso)?s?)\s+(?:vs\.?\s+)?([\p{L}\p{N} .'-]{1,48})$/iu);

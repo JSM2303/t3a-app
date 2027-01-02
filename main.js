@@ -22,7 +22,7 @@ const HEADLESS = process.env.RIVERHAX_HEADLESS || "https://www.haxball.com/headl
 // ---------- ajustes ----------
 const AJUSTES_BASE = {
   discordPresencia: true, discordAppId: "", discordMostrarSala: false, discordUnirse: false,
-  cacheCanchaCompleta:true,memoriaFluida:true,placaPotente:true,actualizacionesAutomaticas:true,prioridadVideo:"normal",pantallaActiva:false,medirDibujo:false,menuLigero:false,cacheCompacta:false,cacheEstadio:true,cacheCancha:true,franjasCercanas:false,materialCercanoOrigen:true,cacheArcosCercanos:false,zoomRueda:false,pasoZoom:20,calidadCancha:"alta",calidadArena:"alta",camaraCercanaRapida:true,protegerLatencia:true,priorizarRed:true, fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 0,
+  cacheCanchaCompleta:true,memoriaFluida:true,placaPotente:true,actualizacionesAutomaticas:true,prioridadVideo:"normal",pantallaActiva:false,medirDibujo:false,menuLigero:false,cacheCompacta:false,cacheEstadio:true,cacheCancha:true,franjasCercanas:false,materialCercanoOrigen:true,cacheArcosCercanos:false,zoomRueda:false,pasoZoom:20,calidadCancha:"alta",calidadArena:"alta",camaraCercanaRapida:true,protegerLatencia:true,priorizarRed:true, fuegosBienvenida: true, festejoGol: true, festejoVictoria: true, pirotecnia: true, escala: 1, fps: 5000,
   nickManual: "", marcarVos: true, salasRecientes: [], sinAnuncios: true,
   salasFavoritas: [], favoritasLista: [], perfiles: [], perfilActivo: "", limitesSala: "clasico", discordCuenta: null, fotosCancha: true, avisosPartido: true, clips: true, recAutomatica: true, arrancarConWindows: false, tema: "noche", silenciados: [],
   estadisticas:true,estadisticasAvanzadas:true,mvpPartido:true,repeticionCine:true,repeticionLenta:true,perfilCompetitivo:true,modoCompetitivo:false,camaraPanoramica:true,
@@ -62,7 +62,7 @@ if (ajustes.fpsSinLimite) ajustes.fps = 240;
 delete ajustes.fpsSinLimite;
 if (![0, 120, 144, 165, 240, 360, 480, 1100, 5000].includes(ajustes.fps)) ajustes.fps = 0;
 if (![1, 0.75, 0.5, 0.35, 0.25].includes(ajustes.escala)) ajustes.escala = 1;
-if (!ajustes.t3aBaja) { ajustes.fps = 0; ajustes.t3aBaja = true; }  // T3A: FPS del monitor, para que Haxball use el canvas de baja latencia (una sola vez)
+if (!ajustes.t3aBaja) ajustes.t3aBaja = true; // Respetar el modo guardado; instalaciones nuevas usan el adaptativo.
 // Lo recomienda la wiki del headless de Haxball: sin esto a algunos jugadores les cuesta conectarse a la sala que hostea la PC
 app.commandLine.appendSwitch("disable-features", "WebRtcHideLocalIpsWithMdns");
 const video = require("./video"), MARCA_CACHE=path.join(app.getPath("userData"),"limpiar-cache-grafica"), MARCA_VIDEO = path.join(app.getPath("userData"), "probando-video");
@@ -475,8 +475,17 @@ ipcMain.handle("visor-nativo-t3a",(e,accion)=>{
   if(accion!=="cerrar")presentador.cerrar();
   return accion==="cerrar"?visorNativo.cerrar():visorNativo.abrir();
 });
-ipcMain.handle("video-ahora", async (e) => ({ ...videoAhora, volvio: arranqueVideo.volvio||videoSeguro, resultadoCache, fallosGpuD3D12,
-  gpu: e.sender===interfaz?.webContents ? await video.detectarGpu(app) : null, windows:process.platform==="win32" }));
+ipcMain.handle("video-ahora", async (e) => {
+  const autorizado=e.sender===interfaz?.webContents&&e.senderFrame===interfaz.webContents.mainFrame;
+  const gpu=autorizado?await video.detectarGpu(app):null;
+  let hardware=null;
+  if(autorizado){
+    try{const pantalla=ventana&&!ventana.isDestroyed()?screen.getDisplayMatching(ventana.getBounds()):screen.getPrimaryDisplay();
+      hardware=video.detectarHardware(require("os"),pantalla,gpu);
+    }catch{hardware=video.detectarHardware(require("os"),null,gpu);}
+  }
+  return {...videoAhora,volvio:arranqueVideo.volvio||videoSeguro,resultadoCache,fallosGpuD3D12,gpu,hardware,windows:process.platform==="win32"};
+});
 // Ventana desechable e independiente: sin preload, sin cookies/perfiles T3A, sin protocolo parcheado.
 // No sustituye ni altera la sesión de juego; diagnóstico visual, no comparativa de rendimiento.
 let ventanaDx12=null;
@@ -1613,7 +1622,7 @@ const claveDeHaxball = (t) => /^idkey\.[\w-]+\.[\w-]+\.[\w-]+$/.test(String(t ||
 function limpiarPerfil(p) {
   const n = (v, max) => String(v ?? "").trim().slice(0, max);
   const bandera = PAISES.some(([c]) => c === p.bandera) ? p.bandera : "auto";
-  const extra = Number.isFinite(Number(p.extrapolacion)) && String(p.extrapolacion).trim() !== "" ? Math.max(0, Math.min(1000, Math.round(Number(p.extrapolacion)))) : null;
+  const extra = p.extrapolacion != null && Number.isFinite(Number(p.extrapolacion)) && String(p.extrapolacion).trim() !== "" ? Math.max(0, Math.min(1000, Math.round(Number(p.extrapolacion)))) : null;
   return { id: n(p.id, 40) || crypto.randomUUID(), nombre: n(p.nombre, 25), avatar: [...n(p.avatar, 8)].slice(0, 2).join(""), bandera,
            extrapolacion: extra, nota: n(p.nota, 200), clave: claveDeHaxball(p.clave) ? String(p.clave).trim() : null,
            foto: ["discord", "propia"].includes(p.foto) ? p.foto : "",
@@ -1626,6 +1635,7 @@ ipcMain.handle("perfiles", async (e, accion, dato) => {
   if (accion === "clave-nueva") return nuevaClave();
   if (accion === "clave-valida") return claveDeHaxball(dato);
   if (accion === "importar") {
+    if(ajustes.perfiles.length>=30)return {ok:false,mensaje:"Ya tienes 30 perfiles. Borra uno antes de importar."};
     // el primer perfil: lo que Haxball ya tiene guardado
     const d = await leerDeHaxball();
     if (!d) return { ok: false, mensaje: "Entrá una vez a Haxball (con tu nick) y probá de nuevo." };
@@ -1641,7 +1651,8 @@ ipcMain.handle("perfiles", async (e, accion, dato) => {
     const p = limpiarPerfil(dato || {});
     if (!p.nombre) return { ok: false, mensaje: "Ponele un nombre." };
     const i = ajustes.perfiles.findIndex((x) => x.id === p.id);
-    if (i >= 0) ajustes.perfiles[i] = p; else ajustes.perfiles = [...ajustes.perfiles, p].slice(0, 30);
+    if(i<0&&ajustes.perfiles.length>=30)return {ok:false,mensaje:"Ya tienes 30 perfiles. Borra uno antes de crear otro."};
+    if (i >= 0) ajustes.perfiles[i] = p; else ajustes.perfiles = [...ajustes.perfiles, p];
     guardarYAvisar();
     return { ok: true, id: p.id };
   }

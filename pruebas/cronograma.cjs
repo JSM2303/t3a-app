@@ -26,3 +26,14 @@ assert.equal(c.validar({...vacio,hasta:"2027-02-01"}),null);
 assert.equal(c.validar({...vacio,fecha:"2026-13-01"}),null);
 assert.equal(c.extraer({timestamp:sin.timestamp,content:"¿HOY NO HAY PARTIDOS?"}),null);
 console.log("OK: aviso real, cambio de año, precedencia, eliminación de prueba, caducidad y permisos.");
+// Marcas de asistencia/confirmación de Discord no se publican como parte del rival.
+const real={timestamp:"2027-01-02T00:54:00Z",content:"**CRONOGRAMA**\n```H O Y```\n1️⃣ 22:00:\n2️⃣ 22:30: **OFI vs DEPORTIVO LA CORUÑA** <@&123456789012345678> ✅\n3️⃣ 23:00:\n4️⃣ 23:30:"};
+assert.deepEqual(c.extraer(real),{fecha:"2027-01-01",filas:[{hora:"22:00",partido:""},{hora:"22:30",partido:"OFI VS DEPORTIVO LA CORUÑA"},{hora:"23:00",partido:""},{hora:"23:30",partido:""}]});
+assert.deepEqual(c.seleccionar([sin,real],"2027-01-02T00:59:00Z"),c.extraer(real));
+for(const marca of ["✅","✔️","☑️","✅✅"]){
+ const d=c.extraer({...real,content:"CRONOGRAMA\n22:30: OFI VS NORTE "+marca});
+ assert.equal(d.filas[0].partido,"OFI VS NORTE");
+}
+assert.equal(c.extraer({...real,content:"CRONOGRAMA\n22:30: OFI VS NORTE ❌"}).filas[0].partido,"POR CONFIRMAR");
+assert.equal(c.extraer({...real,content:"CRONOGRAMA\n22:30: OFI VS NORTE ✅ | PW: 1234"}).filas[0].partido,"OFI VS NORTE");
+console.log("OK: horario de La Coruña, marcas de confirmación, precedencia del nuevo cronograma y privacidad.");

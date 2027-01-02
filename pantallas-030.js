@@ -15,11 +15,16 @@ function pintarPerfil030(p,r){
     b.onclick=()=>{abrir("ajustes");irCat("camisetas");kitLado=l;pintarKits();};return b;
   }));
   $("perfilKitsNota").textContent=k.para==="no"?"Usas las camisetas de la sala.":"Camisetas locales configuradas para el juego.";
-  $("perfilEditarNombre").disabled=$("perfilEditarAvatar").disabled=!p;
+  $("perfilEditarNombre").disabled=$("perfilEditarAvatar").disabled=false;
 }
 function editarPerfil030(campo){
-  const p=perfilesDe().find(x=>x.id===(compSeleccion||aj.perfilActivo))||perfilesDe().find(x=>x.id===aj.perfilActivo);
-  if(!p)return;editarPerfil(p);$("editorPerfil").scrollIntoView({block:"start"});$(campo).focus();
+  const p=perfilElegido030();
+  if(p){if(perfilEditado?.id!==p.id||$("editorPerfil").hidden)editarPerfil(p);}
+  else if(!perfilEditado||$("editorPerfil").hidden){
+    editarPerfil({nombre:aj.nickManual||"",avatar:"",bandera:"auto",extrapolacion:null,nota:"",clave:null});
+    avisoPerfil("Completa tu apodo y guarda el perfil local. No necesitas vincular Discord.");
+  }
+  $("editorPerfil").scrollIntoView({block:"start"});$(campo).focus();
 }
 $("perfilEditarNombre").onclick=()=>editarPerfil030("pNombre");
 $("perfilEditarAvatar").onclick=()=>editarPerfil030("pAvatar");

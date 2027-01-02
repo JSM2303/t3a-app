@@ -138,3 +138,22 @@ for(const optimizado of [false,true]){
   assert.equal(a.estado().pendientes,0);
 }
 console.log("OK: A/B del camino de callback único, cancelación y snapshot nativo.");
+
+// 0.3.7: presupuesto medido, sin espera fija, en equipos y refrescos distintos.
+for(const hz of [60,144,180]){
+  clock=0;tasks.clear();active=true;done=false;common=true;inputPending=false;cost=.4;refresh=1000/hz;
+  const auto=crearPlanificadorFluido(env,()=>active,()=>common,()=>false,()=>0,()=>1,true,()=>true);
+  function dAuto(){clock+=cost;if(!done)auto.pedir(dAuto);}
+  auto.pedir(dAuto);run(1000);const rapido=auto.estado();
+  assert(rapido.extras>rapido.nativos*2,"El adaptativo no debe quedar limitado a dos extras");
+  assert(rapido.nativos>=hz-2&&rapido.nativos<=hz+1);
+  inputPending=true;run(1250);const cede=auto.estado();assert.equal(cede.extras,rapido.extras);assert(cede.nativos>rapido.nativos);
+  inputPending=false;cost=refresh*.42;run(2250);const medio=auto.estado();
+  assert(medio.extras-cede.extras<rapido.extras*.55);
+  cost=refresh*.8;run(3250);const lento=auto.estado();assert(lento.extras-medio.extras<10);
+  cost=.4;run(4250);assert(auto.estado().extras-lento.extras>rapido.nativos*2);
+  auto.entrada(15,true);const pausa=auto.estado().extras;run(4350);assert.equal(auto.estado().extras,pausa);
+  run(4600);assert(auto.estado().extras>pausa);
+  done=true;run(4700);assert.equal(tasks.size,0);
+  console.log("Adaptativo simulado",hz,"Hz:",rapido.nativos+rapido.extras,"dibujos en 1 s; protección y recuperación OK.");
+}

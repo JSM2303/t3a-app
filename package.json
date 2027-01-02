@@ -1,7 +1,7 @@
 {
   "name": "t3a-app",
   "productName": "T3A app",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "description": "T3A app",
   "main": "main.js",
   "author": "T3A",

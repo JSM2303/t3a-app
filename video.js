@@ -123,4 +123,20 @@ function escenaDiagnostico(){
 function htmlPruebaCanvas(){
   return '<!doctype html><html lang="es"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; img-src data:"><title>T3A · Diagnóstico Canvas</title><style>body{margin:28px;background:#101824;color:#eee;font:16px system-ui}main{display:flex;flex-wrap:wrap;gap:16px}section{background:#243247;padding:16px;border-radius:10px}canvas{display:block;width:320px;max-width:100%;height:auto;border:1px solid #777}small{display:block;margin-bottom:10px}img{width:48px;height:48px;vertical-align:middle;image-rendering:pixelated}p{line-height:1.5}</style><h1>Prueba gráfica de T3A</h1><p>Debes ver dos tarjetas oscuras, un cuadrado verde, mosaico amarillo, texto y una barra roja en movimiento. La imagen PNG debe ser amarilla y gris: <img id="imagen" alt="PNG"></p><main><section><h2>Canvas 2D normal</h2><small id="normalestado"></small><canvas id="normal" width="320" height="232"></canvas></section><section><h2>Canvas de baja latencia</h2><small id="directoestado"></small><canvas id="directo" width="320" height="232"></canvas></section></main><p id="estado">Preparando PNG…</p><p>Cierra esta ventana para detener la animación. No mide FPS de HaxBall.</p><script>('+escenaDiagnostico.toString()+')();</script></html>';
 }
-module.exports = { GRAFICAS_PUBLICAS, graficaPublica, htmlPruebaCanvas, esD3D12, falloGpuD3D12, switchesD3D12, prepararGpu, resumirGpu, detectarGpu, limpiarCaches, crearPrioridad, GRAFICAS, alArrancar, probar, anduvo, dondeEstaba };
+// Recomendación local, orientativa: no mide la potencia real de la GPU.
+function recomendarHardware({hilos=0,ramGB=0,gpu=null}={}){
+  if(gpu?.software||/^(disabled|unavailable)/i.test(gpu?.canvas||""))
+    return {fps:0,mensaje:"Monitor sincronizado: la aceleración de Canvas no está confirmada. Revisa el controlador o la GPU de Windows."};
+  if((hilos>0&&hilos<=4)||(ramGB>0&&ramGB<6)||!gpu)
+    return {fps:240,mensaje:"240 FPS como punto de partida conservador. Si el equipo responde bien, prueba el modo adaptativo."};
+  return {fps:5000,mensaje:"Sin límite adaptativo: aprovecha el margen real del equipo y reduce trabajo extra si la entrada se retrasa."};
+}
+function detectarHardware(os,pantalla,gpu){
+  const cpus=os.cpus()||[],hilos=cpus.length;
+  const ramGB=Math.round(os.totalmem()/1073741824*10)/10;
+  const cpu=String(cpus[0]?.model||"").trim().slice(0,150);
+  const hz=Number(pantalla?.displayFrequency)||null;
+  const resolucion=pantalla?.size?{ancho:pantalla.size.width,alto:pantalla.size.height}:null;
+  return {cpu,hilos,ramGB,hz,resolucion,recomendacion:recomendarHardware({hilos,ramGB,gpu})};
+}
+module.exports = { recomendarHardware, detectarHardware, GRAFICAS_PUBLICAS, graficaPublica, htmlPruebaCanvas, esD3D12, falloGpuD3D12, switchesD3D12, prepararGpu, resumirGpu, detectarGpu, limpiarCaches, crearPrioridad, GRAFICAS, alArrancar, probar, anduvo, dondeEstaba };

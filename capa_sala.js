@@ -106,14 +106,14 @@ function crearPlanificador(env, rapido, fps, alDibujar) {
 
 // Modo 5000: ancla la presentación al monitor, pero intercala trabajo en tareas independientes.
  // MessageChannel evita el mínimo de 4 ms de los timers encadenados en Chromium/Windows.
-function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, objetivo=()=>0, factorRed=()=>1, optimizado=true) {
+function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, objetivo=()=>0, factorRed=()=>1, optimizado=true, adaptativo=()=>false) {
   const pendientes=new Map(), canal=new env.MessageChannel();
   let id=-1000000000,raf=null,extra=null,epoca=0,ultimo=null,periodo=16.67,muestras=[],lentos=[],
       coste=.6,pico=.6,estable=0,frioHasta=0,fallos=0,nativos=0,extras=0,intermedios=0,ancla=0,mensaje=false,ultimaEntrada=-Infinity,cedidos=0,mediciones=0;
   let factor=1,recuperacion=0,ultimoSalto=-Infinity,saltos=0,limites=0,ultimaDOM=-Infinity,rawHasta=0,pulsos=0,reservas=0;
   const entradas=[];let ultimaTarde=-Infinity,proteccionesEntrada=0,entradaHasta=0,entradaFrenoHasta=0,urgenteHasta=0,extraUrgente=false;
   const ahora=()=>env.performance.now();
-  const extremo=()=>Number(objetivo())===1100;
+  const extremo=()=>Number(objetivo())===1100||adaptativo();
   function reducir(){factor=Math.max(.25,factor*.65);recuperacion=0;limites++;cancelarExtra();}
   function cancelarExtra(){epoca++;mensaje=false;if(extra!==null){env.clearTimeout(extra);extra=null;}}
   function enfriar(ms=450){cancelarExtra();estable=0;frioHasta=Math.max(frioHasta,ahora()+ms);}
@@ -140,7 +140,11 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
   function margen(){return Math.max(.8,coste*1.22,pico*1.06)+Math.max(.65,periodo*.13);}
   function limiteExtras(){
     const n=Number(objetivo());
-    const base=n>0?Math.min(18,Math.max(0,Math.ceil(n*periodo/1000)-1)):(turbo()?6:2);
+    // Modo adaptativo: dimensiona el trabajo por el coste observado y el refresco real.
+    // Deja reserva al compositor, al teclado y a la siguiente actualización.
+    const reserva=Math.max(1.1,periodo*.18);
+    const base=adaptativo()?Math.min(18,Math.max(0,Math.floor((periodo-reserva)/Math.max(.45,coste*1.16,pico*.92))-1)):
+      n>0?Math.min(18,Math.max(0,Math.ceil(n*periodo/1000)-1)):(turbo()?6:2);
     const adaptado=extremo()?Math.min(base,Math.max(1,Math.floor(base*factor))):base;
     const presupuesto=Math.floor(adaptado*factorRed());
     return ahora()<entradaHasta?Math.floor(presupuesto/2):presupuesto;
@@ -168,7 +172,7 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
     if(mensaje||extra!==null||!hayMargen())return;
     const token=epoca,resto=ancla+periodo-ahora()-margen();
     // Competitivo: tareas cortas y cooperativas, sin espera artificial si sobra margen.
-    if(turbo()&&(extremo()||coste<periodo*.30&&pico<periodo*.40)){enviarExtra();return;}
+    if(adaptativo()||turbo()&&(extremo()||coste<periodo*.30&&pico<periodo*.40)){enviarExtra();return;}
     // Si hay tiempo, separar el extra del cuadro nativo aproximadamente medio refresco.
     // Al llegar una tecla se adelanta la tarea, no se ejecuta dentro de su manejador.
     const espera=intermedios===0?periodo*.44-(ahora()-ancla):1;
@@ -198,6 +202,7 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
       if(demora>=5){urgenteHasta=0;if(!confirmada)return;} 
       if(proteger&&demora<5&&t>=entradaHasta&&t>=entradaFrenoHasta)urgenteHasta=t+Math.min(8,periodo);
     }
+    if(adaptativo()&&confirmada&&!Number.isFinite(demora)&&proteger&&t>=entradaHasta&&t>=entradaFrenoHasta)urgenteHasta=t+Math.min(8,periodo);
     ultimaEntrada=t;
     if(!hayMargen())return;
     if(extra!==null){env.clearTimeout(extra);extra=null;}
@@ -1214,7 +1219,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     }
     return infoCanvas.get(ctx);
   }
-  const fluido=crearPlanificadorFluido(window,esFluido,frena,()=>aj.modoCompetitivo===true||aj.fps===1100,()=>AB.reloj==="legacy"?(aj.fps===1100?1100:0):(aj.fps===5000?0:aj.fps),()=>aj.priorizarRed===false||aj.protegerLatencia===false?1:protectorRed.factor(),!AB.dibujoOriginal);
+  const fluido=crearPlanificadorFluido(window,esFluido,frena,()=>aj.modoCompetitivo===true||aj.fps===1100,()=>AB.reloj==="legacy"?(aj.fps===1100?1100:0):(aj.fps===5000?0:aj.fps),()=>aj.priorizarRed===false||aj.protegerLatencia===false?1:protectorRed.factor(),!AB.dibujoOriginal,()=>aj.fps===5000&&AB.reloj!=="legacy");
   const rapido=()=>!AB.canvasOriginal&&(aj.arenaT3A!==false || !!aj.fps);
   const plan=crearPlanificador(window,()=>manualRapido()&&frena(),()=>aj.fps?Math.min(aj.fps,Math.max(1000/intervaloMonitor,aj.fps*(aj.priorizarRed===false||aj.protegerLatencia===false?1:protectorRed.factor()))):0,()=>{dibujados++;});
   const estadoTeclado=()=>AB.reloj!=="original"&&modoFluido()?fluido.estadoEntrada():plan.estadoEntrada();

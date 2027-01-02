@@ -15,7 +15,7 @@ try{
 }finally{fs.rmSync(tmp,{recursive:true,force:true});}
 const cfg={escala:.25,fps:144,prioridadVideo:'superior',calidadArena:'baja',calidadCancha:'media',pantallaActiva:true,menuLigero:true,cacheCompacta:true,medirDibujo:true,zoomRueda:true,pasoZoom:30};
 assert.deepEqual(perfil.importar(perfil.exportar(cfg,{},'0.1.7')).app,cfg);
-assert.equal(perfil.fabrica().video.app.fps,0);assert.equal(perfil.fabrica().video.app.calidadArena,'alta');assert(!perfil.fabrica().rendimiento.app.fps);
+assert.equal(perfil.fabrica().video.app.fps,5000);assert.equal(perfil.fabrica().video.app.calidadArena,'alta');assert(!perfil.fabrica().rendimiento.app.fps);
 assert.deepEqual(perfil.limpiarApp({fps:1234,calidadArena:'mal',pasoZoom:90}),{});
 const html=fs.readFileSync(path.join(__dirname,'../interfaz.html'),'utf8');
 const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]).filter(x=>!x.includes('$'));
@@ -39,3 +39,13 @@ console.log("OK: GPU dedicada por defecto, migración única, fallback seguro y 
 
 for(const modo of ["d3d12","d3d12original","vulkan","desconocido",undefined])assert.equal(require("../video").graficaPublica(modo),"auto");
 for(const modo of ["auto","d3d11","d3d11on12","gl"])assert.equal(require("../video").graficaPublica(modo),modo);
+const {recomendarHardware,detectarHardware}=require("../video");
+assert.equal(recomendarHardware({hilos:12,ramGB:16,gpu:{software:false,canvas:"enabled"}}).fps,5000);
+assert.equal(recomendarHardware({hilos:4,ramGB:4,gpu:{canvas:"enabled"}}).fps,240);
+assert.equal(recomendarHardware({hilos:12,ramGB:16,gpu:{software:true}}).fps,0);
+assert.equal(recomendarHardware({hilos:12,ramGB:16,gpu:{canvas:"disabled_software"}}).fps,0);
+assert.equal(recomendarHardware({hilos:12,ramGB:16,gpu:null}).fps,240);
+const pcDetectado=detectarHardware({cpus:()=>Array(12).fill({model:"CPU de prueba"}),totalmem:()=>16*1073741824},{size:{width:1920,height:1080},displayFrequency:180},{canvas:"enabled"});
+assert.deepEqual([pcDetectado.hilos,pcDetectado.ramGB,pcDetectado.hz,pcDetectado.recomendacion.fps],[12,16,180,5000]);
+assert.equal(detectarHardware({cpus:()=>[],totalmem:()=>0},null,null).hz,null);
+console.log("OK: recomendación de equipo local, GPU por software y datos faltantes.");

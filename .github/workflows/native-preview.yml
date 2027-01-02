@@ -1,4 +1,4 @@
-name: Compilar T3A 0.3.6 (sin publicar)
+name: Compilar T3A 0.3.7 (sin publicar)
 on:
   workflow_dispatch:
 permissions:
@@ -22,7 +22,7 @@ jobs:
       - run: npm run armar
       - uses: actions/upload-artifact@v4
         with:
-          name: T3A-0.3.6-Instalador
+          name: T3A-0.3.7-Instalador
           path: |
             dist/*.exe
             dist/*.blockmap
