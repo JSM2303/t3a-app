@@ -20,7 +20,7 @@ jobs:
       - run: cmake --build native/build --config Release --parallel
       - run: ctest --test-dir native/build -C Release --output-on-failure
       - run: npm run armar
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: T3A-0.3.8-Instalador
           path: |
