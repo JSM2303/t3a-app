@@ -1179,7 +1179,7 @@ function presentacionSala(N,reconocerVictoria,crearCacheCanchaEstatica) {
   // independiente ni en el simulador local; el resto del renderer sigue igual.
   const cacheCompleta=typeof crearCacheCanchaEstatica==="function"&&typeof OffscreenCanvas!=="undefined"?crearCacheCanchaEstatica({
     crear:(w,h)=>new OffscreenCanvas(w,h),path:typeof Path2D==="function"?()=>new Path2D():null,now:()=>performance.now(),
-    entrada:()=>navigator.scheduling?.isInputPending?.({includeContinuous:true})===true
+    entrada:()=>performance.now()<pausaRasgado||navigator.scheduling?.isInputPending?.({includeContinuous:true})===true
   }):null;
   let fondoNativo=null,envolverFondo=null,segmentosNativos=null,cantidadSegmentos=-1;
   function canchaCompleta(dib,ctxKey,fn,est,segFn,seg){

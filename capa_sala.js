@@ -106,17 +106,29 @@ function crearPlanificador(env, rapido, fps, alDibujar) {
 
 // Modo 5000: ancla la presentación al monitor, pero intercala trabajo en tareas independientes.
  // MessageChannel evita el mínimo de 4 ms de los timers encadenados en Chromium/Windows.
-function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, objetivo=()=>0, factorRed=()=>1, optimizado=true, adaptativo=()=>false, ligero=()=>false) {
+function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, objetivo=()=>0, factorRed=()=>1, optimizado=true, adaptativo=()=>false, ligero=()=>false, colaEntrada=false, dibujoInmediato=false) {
   const pendientes=new Map(), canal=new env.MessageChannel();
   let id=-1000000000,raf=null,extra=null,epoca=0,ultimo=null,periodo=16.67,muestras=[],lentos=[],
       coste=.6,pico=.6,estable=0,frioHasta=0,fallos=0,nativos=0,extras=0,intermedios=0,ancla=0,mensaje=false,ultimaEntrada=-Infinity,cedidos=0,mediciones=0;
   let cuotaLigera=0,restoLigero=0;
+  let mensajePrioritario=false,priorizados=0,reintentoEntrada=false,serialMensaje=0,prioridadFallida=false;
+  let leveDesde=-Infinity,sanas=0,ultimaSana=-Infinity,recuperadas=0;
+  let solicitudesPrioridad=0,sinMargenEntrada=0;
+  // A/B: un único turno microtask por refresco, tras entrega confirmada,
+  // sólo si el navegador puede avisar de entradas pendientes.
+  const microCompatible=dibujoInmediato&&optimizado&&!colaEntrada&&typeof env.queueMicrotask==="function"&&typeof env.navigator?.scheduling?.isInputPending==="function";
+  let microUsada=false,microSolicitudes=0,microEjecutados=0,microCedidos=0,microCaducados=0;
+  // Experimento A/B: una única tarea de dibujo de prioridad modificable.
+  const colaCompatible=colaEntrada&&optimizado&&typeof env.scheduler?.postTask==="function"&&typeof env.TaskController==="function";
+  let controladorTarea=null,colaFallida=false,tareasCola=0,promociones=0,ejecutadasCola=0,fallosCola=0;
+  function cancelarTareaCola(){const c=controladorTarea;controladorTarea=null;if(c)try{c.abort();}catch{}}
   let factor=1,recuperacion=0,ultimoSalto=-Infinity,saltos=0,limites=0,ultimaDOM=-Infinity,rawHasta=0,pulsos=0,reservas=0;
   const entradas=[];let ultimaTarde=-Infinity,proteccionesEntrada=0,entradaHasta=0,entradaFrenoHasta=0,urgenteHasta=0,extraUrgente=false;
   const ahora=()=>env.performance.now();
-  const extremo=()=>Number(objetivo())===1100||adaptativo()||ligero();
+  const cuotaFija=()=>ligero()||(!adaptativo()&&Number(objetivo())>0&&Number(objetivo())<=480);
+  const extremo=()=>Number(objetivo())===1100||adaptativo()||cuotaFija();
   function reducir(){factor=Math.max(.25,factor*.65);recuperacion=0;limites++;cancelarExtra();}
-  function cancelarExtra(){epoca++;mensaje=false;if(extra!==null){env.clearTimeout(extra);extra=null;}}
+  function cancelarExtra(){epoca++;serialMensaje++;mensaje=false;mensajePrioritario=false;cancelarTareaCola();if(extra!==null){env.clearTimeout(extra);extra=null;}}
   function enfriar(ms=450){cancelarExtra();estable=0;frioHasta=Math.max(frioHasta,ahora()+ms);}
   function agendar(){if(raf===null&&pendientes.size)raf=env.requestAnimationFrame(principal);}
   function medirCoste(inicio){const dur=Math.max(.05,ahora()-inicio);coste=coste*.86+dur*.14;pico=Math.max(dur,pico*.90);}
@@ -146,35 +158,105 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
     const reserva=Math.max(1.1,periodo*.18);
     const fijo=n>0?Math.min(18,Math.max(0,Math.ceil(n*periodo/1000)-1)):(turbo()?6:2);
     const medido=()=>Math.min(18,Math.max(0,Math.floor((periodo-reserva)/Math.max(.45,coste*1.16,pico*.92))-1));
-    const base=adaptativo()?medido():ligero()?Math.min(cuotaLigera,medido()):fijo;
+    const base=adaptativo()?medido():cuotaFija()?Math.min(cuotaLigera,medido()):fijo;
     const adaptado=extremo()?Math.min(base,Math.max(1,Math.floor(base*factor))):base;
     const presupuesto=Math.floor(adaptado*factorRed());
     return ahora()<entradaHasta?Math.floor(presupuesto/2):presupuesto;
   }
   function margenOriginal(){return activo()&&canvasComun()&&estable>=8&&ahora()>=frioHasta&&ahora()>=entradaFrenoHasta&&ahora()>=rawHasta&&
     pendientes.size&&(intermedios<limiteExtras()||
-      (!ligero()&&!extraUrgente&&ahora()<urgenteHasta&&ahora()>=entradaHasta&&factor===1&&factorRed()===1&&intermedios===limiteExtras()&&intermedios<18&&coste<periodo*.22&&pico<periodo*.35))&&ahora()+margen()<ancla+periodo;}
+      (!cuotaFija()&&!extraUrgente&&ahora()<urgenteHasta&&ahora()>=entradaHasta&&factor===1&&factorRed()===1&&intermedios===limiteExtras()&&intermedios<18&&coste<periodo*.22&&pico<periodo*.35))&&ahora()+margen()<ancla+periodo;}
   function hayMargen(){
     if(!optimizado)return margenOriginal();
     if(!activo()||!canvasComun()||estable<8||!pendientes.size)return false;
     const t=ahora();
     if(t<frioHasta||t<entradaFrenoHasta||t<rawHasta||t+margen()>=ancla+periodo)return false;
     const n=limiteExtras();
-    return intermedios<n||(!ligero()&&!extraUrgente&&t<urgenteHasta&&t>=entradaHasta&&factor===1&&factorRed()===1&&intermedios===n&&intermedios<18&&coste<periodo*.22&&pico<periodo*.35);
+    return intermedios<n||(!cuotaFija()&&!extraUrgente&&t<urgenteHasta&&t>=entradaHasta&&factor===1&&factorRed()===1&&intermedios===n&&intermedios<18&&coste<periodo*.22&&pico<periodo*.35);
   }
   // isInputPending es una pista del navegador, nunca sustituye los manejadores del juego.
   function entradaPendiente(){
     try{return env.navigator?.scheduling?.isInputPending?.()===true;}catch{return false;}
   }
-  function enviarExtra(){
-    if(mensaje||!hayMargen())return;
-    mensaje=true;canal.port2.postMessage(epoca);
+  // Sólo el dibujo solicitado tras un cambio de control real puede adelantar
+  // una tarea normal. Se conserva el presupuesto y la reserva del monitor.
+  // No se ejecuta dentro del teclado ni se generan comandos del juego.
+  function adelantarConfirmada(){
+    if(!microCompatible||microUsada||!hayMargen()||cuotaFija())return false;
+    microUsada=true;microSolicitudes++;
+    // El turno normal permanece como salida segura. Ambos comparten un token,
+    // por lo que no se ejecutan dos dibujos por la misma solicitud.
+    const token=mensaje?serialMensaje:++serialMensaje;
+    if(!mensaje){mensaje=true;canal.port2.postMessage(token);}
+    try{
+      env.queueMicrotask(()=>{
+        if(token!==serialMensaje||!mensaje){microCaducados++;return;}
+        ejecutarExtra(token,true,true);
+      });
+    }catch{microCedidos++;}
+    return true;
+  }
+  function enviarExtra(prioritario=false){
+    // Los cuadros nativos no pasan por esta cola. El dibujo extra ordinario
+    // queda por debajo de la interacción del navegador; una entrada real
+    // eleva la MISMA tarea, sin competir con un segundo MessageChannel.
+    if(colaCompatible&&!colaFallida){
+      if(!hayMargen())return;
+      if(mensaje){
+        if(prioritario&&controladorTarea&&!mensajePrioritario){
+          try{controladorTarea.setPriority("user-blocking");mensajePrioritario=true;promociones++;}catch{fallosCola++;}
+        }
+        return;
+      }
+      const token=++serialMensaje;mensaje=true;mensajePrioritario=prioritario;
+      let iniciado=false;
+      const fallback=()=>{
+        if(iniciado||token!==serialMensaje||!mensaje)return;
+        controladorTarea=null;colaFallida=true;fallosCola++;mensajePrioritario=false;
+        canal.port2.postMessage(token);
+      };
+      try{
+        const c=new env.TaskController({priority:prioritario?"user-blocking":"background"});
+        controladorTarea=c;tareasCola++;if(prioritario)promociones++;
+        env.scheduler.postTask(()=>{
+          iniciado=true;
+          if(token!==serialMensaje||!mensaje)return;
+          controladorTarea=null;ejecutadasCola++;
+          ejecutarExtra(token,mensajePrioritario);
+        },{signal:c.signal}).catch(fallback);
+        return;
+      }catch{fallback();return;}
+    }
+    const prioridad=prioritario&&optimizado&&!prioridadFallida&&typeof env.scheduler?.postTask==="function";
+    if(mensaje&&(!prioridad||mensajePrioritario))return;
+    if(!hayMargen())return;
+    // Si ya hay un mensaje normal, no se cancela: las dos tareas comparten
+    // un identificador y sólo la primera puede consumir el dibujo.
+    const normalPendiente=mensaje;
+    const token=normalPendiente?serialMensaje:++serialMensaje;
+    mensaje=true;
+    if(prioridad){
+      mensajePrioritario=true;
+      let iniciado=false;
+      const fallback=()=>{
+        if(iniciado)return;
+        prioridadFallida=true;
+        if(token!==serialMensaje||!mensaje)return;
+        mensajePrioritario=false;
+        if(!normalPendiente)canal.port2.postMessage(token);
+      };
+      try{
+        env.scheduler.postTask(()=>{iniciado=true;ejecutarExtra(token,true);},{priority:"user-blocking"}).catch(fallback);
+        return;
+      }catch{fallback();return;}
+    }
+    canal.port2.postMessage(token);
   }
   function pedirExtra(urgente=false){
     if(mensaje||extra!==null||!hayMargen())return;
     const token=epoca,resto=ancla+periodo-ahora()-margen();
     // Competitivo: tareas cortas y cooperativas, sin espera artificial si sobra margen.
-    if(adaptativo()||ligero()||turbo()&&(extremo()||coste<periodo*.30&&pico<periodo*.40)){enviarExtra();return;}
+    if(adaptativo()||cuotaFija()||turbo()&&(extremo()||coste<periodo*.30&&pico<periodo*.40)){enviarExtra();return;}
     // Si hay tiempo, separar el extra del cuadro nativo aproximadamente medio refresco.
     // Al llegar una tecla se adelanta la tarea, no se ejecuta dentro de su manejador.
     const espera=intermedios===0?periodo*.44-(ahora()-ancla):1;
@@ -194,48 +276,85 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
   }
   function entrada(demora,proteger=true,confirmada=false){
     const t=ahora();ultimaDOM=t;rawHasta=0;
-    if(Number.isFinite(demora)&&demora>=0&&demora<=10000){
+    const valida=Number.isFinite(demora)&&demora>=0&&demora<=10000;
+    const prioritario=optimizado&&confirmada&&proteger&&valida&&demora<=12;
+    if(valida){
       entradas.push({t,demora});if(entradas.length>64)entradas.shift();
-      if(proteger&&demora>12){urgenteHasta=0;proteccionesEntrada++;ultimaTarde=-Infinity;cancelarExtra();entradaFrenoHasta=Math.max(entradaFrenoHasta,t+120);entradaHasta=Math.max(entradaHasta,t+220);return;}
-      if(demora>=6){
-        if(proteger&&t-ultimaTarde<=500){proteccionesEntrada++;ultimaTarde=-Infinity;entradaHasta=Math.max(entradaHasta,t+150);return;}
-        ultimaTarde=t;
+      if(proteger&&demora>12){
+        urgenteHasta=0;proteccionesEntrada++;ultimaTarde=-Infinity;cancelarExtra();
+        entradaFrenoHasta=Math.max(entradaFrenoHasta,t+120);entradaHasta=Math.max(entradaHasta,t+220);
+        leveDesde=-Infinity;sanas=0;ultimaSana=-Infinity;return;
       }
-      if(demora>=5){urgenteHasta=0;if(!confirmada)return;} 
+      if(demora>=6){
+        sanas=0;ultimaSana=-Infinity;
+        if(proteger&&t-ultimaTarde<=500){
+          const grave=t<entradaHasta&&leveDesde===-Infinity;
+          proteccionesEntrada++;ultimaTarde=-Infinity;entradaHasta=Math.max(entradaHasta,t+150);
+          leveDesde=grave?-Infinity:t;urgenteHasta=0;
+          // El comando confirmado ya salió. Puede anticipar un dibujo de
+          // la cuota REDUCIDA (nunca añadir otro por encima de ella).
+          if(!prioritario)return;
+        }else ultimaTarde=t;
+      }
+      // Una reducción leve puede recuperarse antes sólo con evidencia de
+      // tres entregas sanas separadas, 60 ms de protección cumplidos,
+      // cadencia estable y sin congestión. Los frenos graves no se acortan.
+      if(prioritario&&extremo()&&!cuotaFija()&&t<entradaHasta&&t>=entradaFrenoHasta&&
+        Number.isFinite(leveDesde)&&t-leveDesde>=60&&estable>=8&&t>=frioHasta&&
+        factor===1&&factorRed()===1&&t-ultimoSalto>500){
+        if(demora<4){
+          if(t-ultimaSana>=8){sanas++;ultimaSana=t;}
+          if(sanas>=3){entradaHasta=0;leveDesde=-Infinity;sanas=0;ultimaSana=-Infinity;ultimaTarde=-Infinity;recuperadas++;}
+        }else{sanas=0;ultimaSana=-Infinity;}
+      }else{sanas=0;ultimaSana=-Infinity;if(t>=entradaHasta)leveDesde=-Infinity;}
+      if(demora>=5){urgenteHasta=0;if(!confirmada)return;}
       if(proteger&&demora<5&&t>=entradaHasta&&t>=entradaFrenoHasta)urgenteHasta=t+Math.min(8,periodo);
     }
     if(adaptativo()&&confirmada&&!Number.isFinite(demora)&&proteger&&t>=entradaHasta&&t>=entradaFrenoHasta)urgenteHasta=t+Math.min(8,periodo);
     ultimaEntrada=t;
-    if(!hayMargen())return;
+    if(prioritario)solicitudesPrioridad++;
+    if(!hayMargen()){if(prioritario)sinMargenEntrada++;return;}
     if(extra!==null){env.clearTimeout(extra);extra=null;}
+    if(prioritario){if(!(demora<4&&adelantarConfirmada()))enviarExtra(!(microCompatible&&!cuotaFija()));return;}
     pedirExtra(true);
   }
-  canal.port1.onmessage=({data})=>{
-    if(data!==epoca)return;
-    mensaje=false;
+  function ejecutarExtra(data,prioritario=false,desdeMicro=false){
+    if(data!==serialMensaje||!mensaje)return;
+    if(desdeMicro){
+      let libre=false;try{libre=env.navigator.scheduling.isInputPending()===false;}catch{}
+      if(!libre||!hayMargen()){microCedidos++;return;}
+    }
+    mensaje=false;mensajePrioritario=false;
     if(!hayMargen())return;
-    if(entradaPendiente()){
+    if(!desdeMicro&&entradaPendiente()){
       cedidos++;
-      // No consumir otro cuadro si el navegador tiene entrada que entregar.
+      // Una sola nueva oportunidad cooperativa por refresco si una entrada
+      // pendiente acaba de bloquear la tarea. Evita el timer encadenado de
+      // 4 ms sin crear un bucle ocupado ni saltarse la cola de teclado.
+      if(optimizado&&!reintentoEntrada&&ancla+periodo-ahora()-margen()>.35){
+        reintentoEntrada=true;enviarExtra();return;
+      }
       if(ancla+periodo-ahora()-margen()>4.3){const token=epoca;extra=env.setTimeout(()=>{extra=null;if(token===epoca)enviarExtra();},1);}
       return;
     }
     const k=pendientes.keys().next();if(k.done)return;
     if(intermedios>=limiteExtras())extraUrgente=true;
+    if(prioritario)priorizados++;if(desdeMicro)microEjecutados++;
     urgenteHasta=0;if(optimizado)dibujarUno(k.value,ahora());else dibujar([k.value],ahora());extras++;intermedios++;
     if(ahora()>ancla+periodo){if(extremo())reducir();else enfriar(150);return;}
     if(ahora()>ancla+periodo*.92)return;
     agendar();pedirExtra();
-  };
+  }
+  canal.port1.onmessage=({data})=>ejecutarExtra(data);
   function recalibrar(){
     cancelarExtra();ultimo=null;muestras=[];lentos=[];periodo=16.67;estable=0;mediciones=0;
     // Una nueva vista no hereda el presupuesto ni las pausas del menú anterior.
     coste=pico=.6;factor=1;recuperacion=0;fallos=0;cuotaLigera=restoLigero=0;
-    frioHasta=entradaHasta=entradaFrenoHasta=rawHasta=urgenteHasta=0;extraUrgente=false;
+    frioHasta=entradaHasta=entradaFrenoHasta=rawHasta=urgenteHasta=0;extraUrgente=false;reintentoEntrada=false;microUsada=false;leveDesde=-Infinity;sanas=0;ultimaSana=-Infinity;
     ultimaEntrada=ultimaDOM=ultimaTarde=ultimoSalto=-Infinity;
   }
   function principal(t){
-    raf=null;cancelarExtra();ancla=ahora();intermedios=0;extraUrgente=false;urgenteHasta=0;
+    raf=null;cancelarExtra();ancla=ahora();intermedios=0;extraUrgente=false;urgenteHasta=0;reintentoEntrada=false;microUsada=false;
     if(!activo()){if(ultimo!==null)recalibrar();dibujarPendientes(t);agendar();return;}
     const delta=ultimo===null?0:t-ultimo;ultimo=t;
     if(delta>0){
@@ -256,7 +375,7 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
       }
     }
     if(!activo())estable=0;
-    if(ligero()){
+    if(cuotaFija()){
       // Reparte los extras fraccionarios sin acumular deuda por cuadros perdidos.
       const presupuesto=Math.max(0,Number(objetivo())*periodo/1000-1)+restoLigero;
       cuotaLigera=Math.min(18,Math.floor(presupuesto+1e-8));
@@ -275,11 +394,11 @@ function crearPlanificadorFluido(env, activo, canvasComun, turbo=()=>false, obje
   return {
     pedir(fn){const k=--id;pendientes.set(k,fn);agendar();return k;},
     cancelar(k){pendientes.delete(k);if(!pendientes.size){if(raf!==null){env.cancelAnimationFrame(raf);raf=null;}cancelarExtra();}},
-    actualizar(){recalibrar();entradas.length=0;proteccionesEntrada=0;saltos=limites=pulsos=reservas=0;agendar();},
+    actualizar(){recalibrar();entradas.length=0;proteccionesEntrada=0;saltos=limites=pulsos=reservas=priorizados=recuperadas=solicitudesPrioridad=sinMargenEntrada=tareasCola=promociones=ejecutadasCola=fallosCola=microSolicitudes=microEjecutados=microCedidos=microCaducados=0;agendar();},
     enfriar,entrada,estadoEntrada,pulsoNativo,recalibrar,
     congestión(ms,demora){if(extremo()&&demora<20){reducir();}else enfriar(extremo()?Math.min(700,ms):ms);},
     acelerando:()=>activo()&&ahora()>=frioHasta,
-    estado:()=>({hz:muestras.length>=8?Math.round(1000/periodo):null,muestrasHz:muestras.length,coste,pico,nativos,extras,cedidos,saltos,limites,factor,pulsos,reservas,acelerado:activo()&&ahora()>=frioHasta,frio:ahora()<frioHasta,pendientes:pendientes.size})
+    estado:()=>({hz:muestras.length>=8?Math.round(1000/periodo):null,muestrasHz:muestras.length,coste,pico,nativos,extras,cedidos,saltos,limites,factor,pulsos,reservas,priorizados,recuperadas,solicitudesPrioridad,sinMargenEntrada,colaEntrada,colaCompatible,colaFallida,tareasCola,promociones,ejecutadasCola,fallosCola,dibujoInmediato,microCompatible,microSolicitudes,microEjecutados,microCedidos,microCaducados,acelerado:activo()&&ahora()>=frioHasta,frio:ahora()<frioHasta,pendientes:pendientes.size})
   };
 }
 
@@ -724,7 +843,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
       if (antesPelota) { const dx=p.x-antesPelota.x,dy=p.y-antesPelota.y,d=Math.hypot(dx,dy);
         if(d<40){const signo=Math.sign(Math.abs(dx)>=Math.abs(dy)?dx:dy)||1;giro=(giro+(d/r)*.35*signo)%(2*Math.PI);roll=(roll+(d/r)*signo/(2*Math.PI))%1;}
       }
-      antesPelota={x:p.x,y:p.y};
+      if(antesPelota){antesPelota.x=p.x;antesPelota.y=p.y;}else antesPelota={x:p.x,y:p.y};
     }
     c.save();
     const es3d=modoEsfera()&&esfera;
@@ -1103,8 +1222,8 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   let pausaHasta=0, dibujados=0, mostrados=0, contando=false, desdeCuenta=0, ultimoMonitor=0, intervaloMonitor=16.7, saltos=0;
   let enPantalla=null, contextoReal=null;
   const modoFluido=()=>!!aj.fps&&(AB.reloj!=="legacy"||aj.fps===5000||aj.fps===1100);
-  const manualRapido=()=>!!aj.fps&&!modoFluido()&&vistaDisponible()&&performance.now()>=pausaHasta;
-  const esFluido=()=>AB.reloj!=="original"&&fallas<3&&modoFluido()&&vistaDisponible();
+  const manualRapido=()=>!!sala&&!!aj.fps&&!modoFluido()&&vistaDisponible()&&performance.now()>=pausaHasta;
+  const esFluido=()=>!!sala&&AB.reloj!=="original"&&fallas<3&&modoFluido()&&vistaDisponible();
   function contar(t) {
     if(!manualRapido()){contando=false;ultimoMonitor=0;return;}
     window.requestAnimationFrame(contar);
@@ -1227,7 +1346,7 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
     }
     return infoCanvas.get(ctx);
   }
-  const fluido=crearPlanificadorFluido(window,esFluido,frena,()=>aj.modoCompetitivo===true||aj.fps===1100,()=>AB.reloj==="legacy"?(aj.fps===1100?1100:0):(aj.fps===5000?0:aj.fps),()=>aj.priorizarRed===false||aj.protegerLatencia===false?1:protectorRed.factor(),!AB.dibujoOriginal,()=>aj.fps===5000&&AB.reloj!=="legacy",()=>aj.modoEquipoLigero===true&&AB.reloj!=="legacy");
+  const fluido=crearPlanificadorFluido(window,esFluido,frena,()=>aj.modoCompetitivo===true||aj.fps===1100,()=>AB.reloj==="legacy"?(aj.fps===1100?1100:0):(aj.fps===5000?0:aj.fps),()=>aj.priorizarRed===false||aj.protegerLatencia===false?1:protectorRed.factor(),!AB.dibujoOriginal,()=>aj.fps===5000&&AB.reloj!=="legacy",()=>aj.modoEquipoLigero===true&&AB.reloj!=="legacy",AB.colaEntrada===true,AB.dibujoInmediato===true);
   const rapido=()=>!AB.canvasOriginal&&(aj.arenaT3A!==false || !!aj.fps);
   const plan=crearPlanificador(window,()=>manualRapido()&&frena(),()=>aj.fps?Math.min(aj.fps,Math.max(1000/intervaloMonitor,aj.fps*(aj.priorizarRed===false||aj.protegerLatencia===false?1:protectorRed.factor()))):0,()=>{dibujados++;});
   const estadoTeclado=()=>AB.reloj!=="original"&&modoFluido()?fluido.estadoEntrada():plan.estadoEntrada();
@@ -1334,11 +1453,10 @@ function capaSala(N, BASE, crearPlanificador, crearPlanificadorFluido, crearGuar
   window.addEventListener("keydown",e=>{
     const direccion=direccionZoom(e);
     if(direccion){if(aplicarZoom(direccion)){e.preventDefault();e.stopImmediatePropagation();}return;}
-    if(e.altKey||e.metaKey||e.ctrlKey||e.defaultPrevented||e.repeat||e.shiftKey||!document.querySelector(".game-view")||!ultimaSala?.[N.juego])return;
+    if(!/^[0-9]$/.test(e.key)||e.altKey||e.metaKey||e.ctrlKey||e.defaultPrevented||e.repeat||e.shiftKey||!document.querySelector(".game-view")||!ultimaSala?.[N.juego])return;
     const el=e.target,activo=document.activeElement;
     // Un botón enfocado no es un campo de escritura.
     if([el,activo].some(n=>n?.isContentEditable||n?.closest?.("textarea,select,input:not([type=button]):not([type=checkbox]):not([type=radio]),[contenteditable=true]")))return;
-    if(!/^[0-9]$/.test(e.key))return;
     panorama=e.key==="9"&&aj.camaraPanoramica!==false;panoramaZoom=1;zoomManual=1;
   },true);
   window.addEventListener("wheel",e=>{

@@ -87,6 +87,9 @@ const ab=Object.freeze({
   arcosOff:envAB.T3A_AB_ARCOS==="off",
   dibujoOriginal:envAB.T3A_AB_DIBUJO==="original",
   respuestaOriginal:envAB.T3A_AB_RESPUESTA==="original",
+  colaEntrada:envAB.T3A_AB_COLA_ENTRADA==="1"&&envAB.T3A_AB_DIBUJO_INMEDIATO!=="1",
+  // 0.3.8: mismo modo que probar_respuesta_4.bat, ahora predeterminado.
+  dibujoInmediato:envAB.T3A_AB_DIBUJO_INMEDIATO==="1"||(envAB.T3A_AB_DIBUJO_INMEDIATO!=="0"&&envAB.T3A_AB_COLA_ENTRADA!=="1"),
   gpuAuto:envAB.T3A_AB_GPU==="auto"
 });
 const arranqueVideo = video.alArrancar({ ...ajustes, grafica: ab.gpuAuto?"auto":(ajustes.grafica || "auto"), placaPotente:!ab.gpuAuto&&ajustes.placaPotente }, MARCA_VIDEO);

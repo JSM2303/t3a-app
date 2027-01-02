@@ -2377,19 +2377,28 @@ function programar() {
 try {
   if(!ajustes.ab?.fotosOriginal)webFrame.executeJavaScript(`(() => {
     if (window.__riverFotos) return;
-    const fotos = new Map(), spritesConFoto = new Set();
+    let fotos = new Map(), fuentes = new Map(), vistos = new WeakSet();
+    const spritesConFoto = new Set();
     let version = 0, miNombre = "";
+    const vigente = (nombre,url) => {
+      const img = fotos.get(nombre);
+      return img && fuentes.get(nombre) === url && !(img.complete && !img.naturalWidth);
+    };
     window.__riverFotos = (mapa, nombreMio) => {
-      for(const sprite of spritesConFoto){delete sprite.__t3aFoto;delete sprite.__t3aFotoHD;}
-      spritesConFoto.clear();
-      fotos.clear();
-      miNombre = nombreMio || "";
-      for (const [nombre, url] of Object.entries(mapa || {})) {
+      const entradas = Object.entries(mapa || {}), mio = nombreMio || "";
+      if (miNombre === mio && entradas.length === fuentes.size && entradas.every(([n,u])=>vigente(n,u))) return;
+      for(const ref of spritesConFoto){const sprite=ref.deref();if(sprite){delete sprite.__t3aFoto;delete sprite.__t3aFotoHD;}}
+      spritesConFoto.clear();vistos=new WeakSet();
+      const nuevas = new Map();
+      miNombre = mio;
+      for (const [nombre, url] of entradas) {
+        if(vigente(nombre,url)){nuevas.set(nombre,fotos.get(nombre));continue;}
         const img = new Image();
-        img.onload = () => { version++; };
+        img.onload = () => { if(fotos.get(nombre)===img)version++; };
         img.src = url;
-        fotos.set(nombre, img);
+        nuevas.set(nombre, img);
       }
+      fotos = nuevas;fuentes = new Map(entradas);
       version++;
     };
     const getContext = HTMLCanvasElement.prototype.getContext;
@@ -2448,7 +2457,10 @@ try {
       const lado = Math.min(foto.naturalWidth, foto.naturalHeight);
       drawImage.call(g, foto, (foto.naturalWidth - lado) / 2, (foto.naturalHeight - lado) / 2, lado, lado, 6, 6, 52, 52);
       g.restore();
-      spritesConFoto.add(dato.avatar);
+      if(!vistos.has(dato.avatar)){
+        vistos.add(dato.avatar);spritesConFoto.add(new WeakRef(dato.avatar));
+        if(spritesConFoto.size%128===0)for(const ref of spritesConFoto)if(!ref.deref())spritesConFoto.delete(ref);
+      }
       dato.avatar.__t3aFoto = dato.lienzo = c;
       dato.avatar.__t3aFotoHD={foto,base:dato.base};
       dato.hecho = createPattern.call(g, c, "no-repeat");
@@ -2467,10 +2479,11 @@ try {
       } });
   })();`);
 } catch { /* sin fotos: Haxball pinta como siempre */ }
-let fotosJugadores = Object.create(null), fotosPedidas = 0, solicitudFotos = 0;
+let fotosJugadores = Object.create(null), fotosPedidas = 0, solicitudFotos = 0, fotosDesactivadas = false;
 function pedirFotos(ya) {
   if(ajustes.ab?.fotosOriginal)return;
-  if(ajustes.modoCompetitivo===true||ajustes.fotosCancha===false){solicitudFotos++;fotosJugadores=Object.create(null);webFrame.executeJavaScript('window.__riverFotos&&window.__riverFotos({},"")').catch(()=>{});fotosPedidas=0;return;}
+  if(ajustes.modoCompetitivo===true||ajustes.fotosCancha===false){if(fotosDesactivadas)return;fotosDesactivadas=true;const solicitud=++solicitudFotos;fotosJugadores=Object.create(null);webFrame.executeJavaScript('window.__riverFotos&&window.__riverFotos({},"")').catch(()=>{if(solicitud===solicitudFotos)fotosDesactivadas=false;});fotosPedidas=0;return;}
+  fotosDesactivadas=false;
   if (!ya && Date.now() - fotosPedidas < 10 * 60 * 1000) return;
   fotosPedidas = Date.now();
   const solicitud=++solicitudFotos;

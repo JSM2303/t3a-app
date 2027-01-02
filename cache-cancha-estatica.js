@@ -3,6 +3,7 @@
 function crearCacheCanchaEstatica(env) {
   const stats={canchaHits:0,canchaBuild:0,canchaDirect:0,canchaFallos:0,canchaMovil:0,canchaSubpixel:0,canchaReanclajes:0,canchaPixeles:0};
   const propiedades=["fillStyle","strokeStyle","lineWidth","lineCap","lineJoin","miterLimit","lineDashOffset","globalAlpha","globalCompositeOperation","imageSmoothingEnabled","imageSmoothingQuality","shadowBlur","shadowColor","shadowOffsetX","shadowOffsetY","filter","font","textAlign","textBaseline","direction"];
+  const propiedadesBase=propiedades.slice(2), baseTemporal=new Array(propiedadesBase.length);
   const caminos=new Set(["moveTo","lineTo","arc","arcTo","rect","roundRect","ellipse","quadraticCurveTo","bezierCurveTo","closePath"]);
   const prohibidos=new Set(["clearRect","putImageData","getImageData","isPointInPath","isPointInStroke","reset","drawFocusIfNeeded","drawImage","fillText","strokeText","clip"]);
   let cache=null, intento=null, ultimo=-Infinity, fallo=null, vectores=null, posicion=null;
@@ -21,7 +22,7 @@ function crearCacheCanchaEstatica(env) {
       if(!axial(t)||w<1||h<1||w*h>8294400||c.globalAlpha!==1||c.globalCompositeOperation!=="source-over"||
         (c.filter&&c.filter!=="none")||c.shadowBlur||c.shadowOffsetX||c.shadowOffsetY||c.isContextLost?.())return directo();
       // El estado de mezcla, trazo y filtros inicial debe ser idéntico.
-      base=propiedades.slice(2).map(k=>c[k]);lista=c.getLineDash();
+      base=baseTemporal;for(let i=0;i<propiedadesBase.length;i++)base[i]=c[propiedadesBase[i]];lista=c.getLineDash();
       const n=ahora();
       // El seguimiento nativo conserva coordenadas fraccionales. Una vez
       // quieto, se vuelve a construir en ESA fase exacta (no se redondea la cámara).
@@ -32,7 +33,8 @@ function crearCacheCanchaEstatica(env) {
         x.w===w&&x.h===h&&x.cercana===cercana&&x.a===t.a&&x.d===t.d&&iguales(x.base,base)&&iguales(x.lista,lista)&&
         (!x.heredaFill||x.fill===c.fillStyle)&&(!x.heredaStroke||x.stroke===c.strokeStyle);
       let reanclar=false;
-      if(coincide(cache)){
+      const coincideCache=coincide(cache);
+      if(coincideCache){
         const dx=t.e-cache.e,dy=t.f-cache.f;
         const exacta=Number.isInteger(dx)&&Number.isInteger(dy);
         const dentro=Math.abs(dx)<=cache.margen-1&&Math.abs(dy)<=cache.margen-1;
@@ -68,8 +70,8 @@ function crearCacheCanchaEstatica(env) {
         if(dentro&&!exacta&&!reanclar)return directo();
       }
       // No reconstruir durante cada cuadro de un cambio de zoom o mapa.
-      if(cache&&!coincide(cache))liberar();
-      const clave={c,dib,est,seg,fnFondo,fnSeg,w,h,a:t.a,d:t.d,e:t.e,f:t.f,base,lista,cercana};
+      if(cache&&!coincideCache)liberar();
+      const clave={c,dib,est,seg,fnFondo,fnSeg,w,h,a:t.a,d:t.d,e:t.e,f:t.f,base:base.slice(),lista,cercana};
       if(fallo&&coincide(fallo))return directo();
       if(!coincide(intento)){intento={...clave,desde:n};return directo();}
       if(n-intento.desde<32||n-ultimo<120||env.entrada?.())return directo();
@@ -148,6 +150,7 @@ function crearCacheCanchaEstatica(env) {
     const directo=()=>fn.call(dib,est);
     if(typeof env.path!=="function"||!c?.canvas?.isConnected)return directo();
     if(!vectores||vectores.est!==est||vectores.dib!==dib||vectores.fn!==fn){
+      if(env.entrada?.())return directo();
       try{
         let path=null,ops=null,color=null,ultimo=null,lista=[];
         const ctx=new Proxy({},{

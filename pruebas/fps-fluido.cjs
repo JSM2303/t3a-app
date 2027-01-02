@@ -172,3 +172,18 @@ for(const hz of [60,144,180]){
   done=true;run(4850);assert.equal(tasks.size,0);
   console.log("OK: ligero",hz,"Hz: cuota de 240, prioridad de entrada, carga y recuperación.");
 }
+
+// Cuotas manuales: no redondear cada refresco hacia arriba (240 a 144 Hz no son 288).
+for(const hz of [60,144,180])for(const objetivo of [120,240,360,480]){
+  clock=0;tasks.clear();active=true;done=false;common=true;inputPending=false;cost=.15;refresh=1000/hz;
+  const fija=crearPlanificadorFluido(env,()=>active,()=>common,()=>false,()=>objetivo);
+  function df(){clock+=cost;if(!done)fija.pedir(df);}
+  fija.pedir(df);run(1500);const a=fija.estado();run(3500);const b=fija.estado();
+  const dibujos=(b.nativos+b.extras-a.nativos-a.extras)/2,esperado=Math.max(hz,objetivo);
+  assert(Math.abs(dibujos-esperado)<=2, hz+" Hz / "+objetivo+": "+dibujos);
+  inputPending=true;run(3750);const c=fija.estado();assert.equal(c.extras,b.extras);
+  inputPending=false;cost=refresh*.8;run(4750);const d=fija.estado();assert(d.extras-c.extras<10);
+  cost=.15;run(5750);const e=fija.estado();assert((e.extras-d.extras)+(e.nativos-d.nativos)<=esperado+2);
+  done=true;run(5850);assert.equal(tasks.size,0);
+}
+console.log("OK: cuotas manuales 120/240/360/480 a 60/144/180 Hz, sin exceso ni deuda.");
