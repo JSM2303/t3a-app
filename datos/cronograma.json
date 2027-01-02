@@ -1,6 +1,21 @@
 {
-  "fecha": "2026-12-31",
-  "filas": [],
-  "estado": "sin_actividad",
-  "hasta": "2027-01-01"
+  "fecha": "2027-01-01",
+  "filas": [
+    {
+      "hora": "22:00",
+      "partido": ""
+    },
+    {
+      "hora": "22:30",
+      "partido": "POR CONFIRMAR"
+    },
+    {
+      "hora": "23:00",
+      "partido": ""
+    },
+    {
+      "hora": "23:30",
+      "partido": ""
+    }
+  ]
 }
